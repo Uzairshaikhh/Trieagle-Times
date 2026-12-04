@@ -24,6 +24,8 @@ import { CATEGORY_SEEDS } from './seed/categories.js';
 import { ARGON2_OPTIONS } from './password.js';
 import { OFFICIAL_DESIGNS, TEMPLATE_LIBRARY } from '@trieagle/template-schema';
 import { syncTemplateLibrary } from './jobs/sync-templates.js';
+import { sitePageDraft } from './seed/site-page-drafts.js';
+import { SITE_PAGE_KEYS } from '@trieagle/shared';
 
 const prisma = new PrismaClient();
 
@@ -229,6 +231,24 @@ async function seedSiteLanguages() {
   console.log(`✓ ${SITE_LANGUAGE_CATALOGUE.length} website languages in the catalogue (only English and Hindi switched on)`);
 }
 
+/**
+ * Website pages: creates the TRIEAGLE TIMES starting drafts for pages that do not exist yet.
+ * Always as DRAFT (never published); existing pages, published or not, are never touched.
+ */
+async function seedSitePageDrafts() {
+  let created = 0;
+  for (const language of ['en', 'hi'] as const) {
+    for (const key of SITE_PAGE_KEYS) {
+      const exists = await prisma.staticPage.findUnique({ where: { language_key: { language, key } }, select: { id: true } });
+      if (exists) continue;
+      const d = sitePageDraft(language, key);
+      await prisma.staticPage.create({ data: { language, key, title: d.title, body: d.body as Prisma.InputJsonValue, status: 'DRAFT', source: 'PLATFORM_DRAFT' } });
+      created++;
+    }
+  }
+  console.log(`✓ website pages: ${created} starting draft${created === 1 ? '' : 's'} created (unpublished; review and publish in Pages & policies)`);
+}
+
 async function main() {
   await seedPermissionsAndRoles();
   await seedSuperAdmin();
@@ -237,6 +257,7 @@ async function main() {
   await seedComplianceRules();
   await seedHomepageSections();
   await seedSiteLanguages();
+  await seedSitePageDrafts();
   const t = await syncTemplateLibrary(prisma, [...OFFICIAL_DESIGNS, ...TEMPLATE_LIBRARY]);
   console.log(`✓ template library: ${t.families} famil${t.families === 1 ? 'y' : 'ies'} (${t.newVersions} new versions, ${t.unchanged} unchanged)`);
 }

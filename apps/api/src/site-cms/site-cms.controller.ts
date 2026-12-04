@@ -7,7 +7,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AnalyticsService } from '../public-site/analytics.service.js';
 import { ReportsService } from '../advertising/reports.service.js';
 import { SiteCmsService } from './site-cms.service.js';
-import { GalleryDto, GalleryItemsDto, GalleryUpdateDto, SectionsDto, SlotDto, SlotUpdateDto, StaticPageDto, TopicDto } from './site-cms.dto.js';
+import { GalleryDto, GalleryItemsDto, GalleryUpdateDto, SectionsDto, SlotDto, SlotUpdateDto, StaticPageDto, TopicDto, SiteContactDto } from './site-cms.dto.js';
 
 const lang = (l?: string): Language | undefined => (l === 'en' || l === 'hi' ? l : undefined);
 const reqLang = (l: string): Language => {
@@ -98,6 +98,18 @@ export class SiteCmsController {
   @Get('pages') @RequirePermissions('pages.read')
   pages() {
     return this.svc.pages();
+  }
+  @Get('pages/:lang/:key/draft') @RequirePermissions('pages.update')
+  pageDraft(@Param('lang') l: string, @Param('key') key: string) {
+    return this.svc.draft(reqLang(l), key);
+  }
+  @Get('settings/site-contact') @RequirePermissions('pages.read')
+  siteContact() {
+    return this.svc.siteContact();
+  }
+  @Put('settings/site-contact') @RequirePermissions('pages.publish')
+  setSiteContact(@Body() dto: SiteContactDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.setSiteContact(dto, u);
   }
   @Put('pages/:lang/:key') @RequirePermissions('pages.update')
   savePage(@Param('lang') l: string, @Param('key') key: string, @Body() dto: StaticPageDto, @CurrentUser() u: AuthenticatedUser) {

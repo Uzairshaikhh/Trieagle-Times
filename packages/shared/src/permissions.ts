@@ -24,7 +24,7 @@ export const PERMISSION_CATALOGUE = {
   videos: { label: 'Videos & Shorts', actions: ['read', 'create', 'update', 'delete', 'publish'] },
   galleries: { label: 'Photo Galleries & Stories', actions: ['read', 'create', 'update', 'delete'] },
   homepage: { label: 'Homepage Curation', actions: ['manage'] },
-  pages: { label: 'Static & Policy Pages', actions: ['read', 'update'] },
+  pages: { label: 'Static & Policy Pages', actions: ['read', 'update', 'publish'] },
   editions: { label: 'Editions', actions: ['read', 'create', 'update', 'delete'] },
   schedules: { label: 'Publication Schedules', actions: ['read', 'manage'] },
   issues: {

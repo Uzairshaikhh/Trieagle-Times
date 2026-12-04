@@ -121,7 +121,13 @@ Internet ──443──▶ Caddy ─┬─▶ web:3000   (public website, e-pap
 - [ ] DNS correct; `https://` works on the site and the admin domain (padlock shown).
 - [ ] Super Admin 2FA enrolled; the seed password changed.
 - [ ] Publication profile and imprint complete; registration verified against the certificate.
-- [ ] Legal pages (privacy, terms, grievance officer, corrections) written by you or your counsel and published from the CMS. The platform does not invent them.
+- [ ] **Email ready:** mailboxes or aliases for contact@, editor@, ads@, grievance@ and privacy@ your domain (for example Zoho Mail or Hostinger Email; the VPS does not provide email). Send and receive a test message on each.
+- [ ] **Website pages** (newsroom → Website → Pages & policies):
+  1. **Contact details** tab: fill in the real legal name, registration details, address, emails, Editor, Grievance Officer (appointed by you and resident in India), hosting and email providers, how long complaints and enquiries are kept, and the courts' city.
+  2. Each page (About Us, Contact Us, Advertise with Us, Editorial Standards, Corrections and Complaints, Grievance Redressal, Privacy Policy, Terms and Conditions, Disclaimer, in English and Hindi): read the starting draft, replace any `[[TO PROVIDE: …]]` note, and adjust the text.
+  3. Legal pages: have them reviewed by your legal adviser; when publishing, confirm the review and record who reviewed it and when.
+  4. Publish. Published pages appear in the website footer automatically; unpublished pages stay hidden.
+  5. Send yourself a test complaint from the Contact page, and a test advertising enquiry, and check both appear in the newsroom (Grievances, Ad enquiries).
 - [ ] Backups scheduled and one restore tested.
 - [ ] `.env` copied somewhere safe.
 

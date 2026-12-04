@@ -42,7 +42,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     requiresMfa: true,
     permissions: ALL_PERMISSIONS.filter(
       // Final newspaper authority (approve, publish, print files) stays with the Super Admin.
-      (x) => !['roles.manage', 'settings.update_system', 'compliance.override', 'designer.edit_protected_zones', 'issues.approve', 'issues.publish', 'issues.export_print', 'epaper.publish', 'epaper.replace', 'templates.approve', 'languages.manage'].includes(x),
+      (x) => !['roles.manage', 'settings.update_system', 'compliance.override', 'designer.edit_protected_zones', 'issues.approve', 'issues.publish', 'issues.export_print', 'epaper.publish', 'epaper.replace', 'templates.approve', 'languages.manage', 'pages.publish'].includes(x),
     ),
   },
   {
@@ -65,7 +65,8 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       ...all('videos'),
       ...all('galleries'),
       'homepage.manage',
-      ...all('pages'),
+      // Edits website pages; publishing them (legal text) is Super Admin only.
+      ...all('pages').filter((x) => x !== 'pages.publish'),
       'editions.read',
       'schedules.read',
       // Prepares and submits issues; final approval, publication and print files are Super Admin only.

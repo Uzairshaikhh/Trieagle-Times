@@ -13,3 +13,4 @@ export * from './media-embed.js';
 export * from './links.js';
 export * from './issue-workflow.js';
 export * from './translation.js';
+export * from './site-pages.js';

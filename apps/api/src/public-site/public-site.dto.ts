@@ -1,3 +1,4 @@
+import { GRIEVANCE_CATEGORIES, type GrievanceCategory } from '@trieagle/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsOptional, IsString, IsUrl, IsUUID, Length, Matches, MaxLength } from 'class-validator';
@@ -22,6 +23,7 @@ export class GrievanceDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(5, 200) subject!: string;
   @ApiProperty() @Transform(trim) @IsString() @Length(20, 5000) details!: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsUrl({ protocols: ['http', 'https'], require_protocol: true }) @MaxLength(500) relatedUrl?: string | null;
+  @ApiPropertyOptional({ enum: GRIEVANCE_CATEGORIES }) @IsOptional() @IsIn(GRIEVANCE_CATEGORIES as unknown as string[]) category?: GrievanceCategory;
   @ApiProperty() @IsIn([true, 'true']) consent!: true | 'true';
   /** Honeypot */
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) website?: string;

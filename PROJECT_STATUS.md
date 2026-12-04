@@ -554,8 +554,52 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
   - the print route is always light.
 - **Full regression after dark mode (2026-12-04): 39 suites, 1,554 checks, 0 failures.** Type checks and 188 unit tests pass, and the production build succeeds. The only fix needed was one test selector that used a renamed colour class.
 
+### Done: website About, contact and policy pages (2026-12-04)
+- **Nine pages, in English and Hindi:** About Us, Contact Us, Advertise with Us, Editorial Standards, Corrections and Complaints Policy, Grievance Redressal, Privacy Policy, Terms and Conditions, Disclaimer. They are professionally written starting drafts, created by the seed as **drafts only** (never published automatically, and existing pages are never overwritten).
+- **Nothing invented:**
+  - Publisher details appear as `{{field}}` placeholders, filled from **Pages & policies → Contact details**, so they can be updated without code.
+  - Text only the publisher can write is marked `[[TO PROVIDE: …]]`.
+  - The drafts contain no names, emails, phone numbers, addresses, registrations or officers.
+- **Publish safeguards:**
+  - Publishing is refused while a required detail is empty or a `[[TO PROVIDE]]` note remains.
+  - Legal pages (Privacy, Terms, Disclaimer, Grievance, Corrections, Editorial Standards) also need a confirmed legal review, recording who reviewed the text and when. The confirmation is stored and audit-logged.
+  - Publishing pages and editing contact details are **Super Admin only** (new permission `pages.publish`). The Editor-in-Chief and Administrator can edit and save drafts.
+- **The Privacy Policy matches the real data handling:**
+  - readership counted with a daily-rotating hash deleted after two days; Do Not Track and Global Privacy Control respected;
+  - only the `tt_edition` cookie, plus the theme choice and session video view stored in the browser;
+  - YouTube/Vimeo privacy modes and the thumbnail caveat;
+  - first-party ads with daily totals only;
+  - what the contact, grievance, ad-enquiry, comment, poll and careers forms collect;
+  - consent records;
+  - local AI;
+  - DPDP Act 2023 rights and the Data Protection Board.
+- **Grievance Redressal** follows the IT Rules, 2021 timelines (acknowledgement within 24 hours, decision within 15 days). If no appeal body is set, it says so honestly.
+- **Forms:**
+  - The contact/grievance form now has a request type (complaint, correction, privacy request, other); a link can preselect it, e.g. `/en/contact?type=privacy`.
+  - The Grievance and Corrections pages include the form.
+  - Every form shows a privacy notice and link, with a consent checkbox.
+  - The newsroom grievance list shows the request type.
+- **Footer:** Contact Us and Advertise with Us always appear; the other pages appear once published, in a fixed order. `/page/contact` and `/page/advertise` redirect to their dedicated pages.
+- **Advertise with Us** lists only placements the site really has:
+  - five homepage positions;
+  - after-story and sidebar on article pages;
+  - top of section pages;
+  - below the player on video pages (no ads inside videos);
+  - print and e-paper ads;
+  - labelled sponsored content.
+- **Migration:** `20261205100000_site_pages` (legal review fields, `published_at` and `source` on pages; `category` on grievances).
+- **Test:** new suite `tests/integration/site-pages.e2e.cjs` (62 checks). It covers:
+  - drafts unpublished and free of invented details;
+  - the required topics;
+  - permissions and the publish safeguards;
+  - placeholder filling and live updates;
+  - footer links, redirects and forms;
+  - phone, tablet and desktop layout;
+  - every header and footer link in English and Hindi.
+- **Full regression (2026-12-04): 40 suites, 1,616 checks, 0 failures.** Type checks, 188 unit tests and the production build pass. Two older tests were updated: one now confirms the legal review when publishing, and the other matches the new consent wording.
+
 ### Still to do from this brief
-- Static pages (Advertise with us, Editorial standards) once the publisher supplies the text. The CMS for them already exists under Pages & Policies.
+- The publisher fills in Contact details, completes the `[[TO PROVIDE]]` note on About Us, has the legal pages reviewed, and publishes the pages.
 
 ## Social media links and favicon (2026-11-30)
 - **Settings → Social media links** (Super Admin, `settings.update_system`): Facebook, X, Instagram, YouTube, WhatsApp channel, LinkedIn, Telegram, Threads.
@@ -980,7 +1024,7 @@ Specs, defaults and the export/preflight data model are defined. Pipeline: Phase
 4a. **Applicant privacy notice:** the careers notice (EN + HI, `CAREERS_NOTICE` in `apps/web/lib/careers.ts`) is a draft describing what the system does; legal review against the DPDP Act 2023 and rules is needed before go-live. Bump `CAREERS_NOTICE_VERSION` whenever it changes. Also confirm the retention period (default 12 months).
 5. **Printer specification:** PDF/X level, ICC profile, ink limit.
 5a. **Tax set-up:** confirm with the tax adviser the SAC code (pre-filled suggestion only when entered), the GST rate(s) for print and digital advertising, and the invoice wording; enter the publisher's real GSTIN and bank details in Settings → Billing identity.
-6. **Policy page texts:** the Pages & policies editor is ready, but the publisher must supply legally reviewed texts for privacy, terms, corrections, grievance officer (name, contact, address), ethics, disclaimer, about and advertise, in EN and HI. Until then those footer links stay hidden.
+6. **Website pages:** starting drafts for all nine pages (EN + HI) are in Pages & policies. The publisher must enter real Contact details (legal name, registration, address, emails, Editor, an appointed Grievance Officer resident in India, hosting and email providers, retention periods, courts' city), write the About Us history paragraph, have the legal pages reviewed by counsel, and publish. Until then the pages stay hidden.
 7. **Website ad creatives:** real campaigns and click-through URLs come from the sales team (the Phase 4 booking flow).
 
 ## Known issues / limitations

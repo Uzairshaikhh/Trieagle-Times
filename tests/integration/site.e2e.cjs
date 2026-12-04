@@ -153,7 +153,7 @@ async function photo(colour, alt) {
   const clean = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Write to ' }, { type: 'text', text: 'our grievance officer', marks: [{ type: 'link', attrs: { href: '/en/contact', target: '_blank', onclick: 'x()' } }] }] }] };
   await call('/pages/en/privacy', { method: 'PUT', token: sa, body: { title: 'Privacy Policy', body: clean, status: 'DRAFT' } });
   check('draft policy page is not public', (await call('/public/page/en/privacy')).status === 404);
-  await call('/pages/en/privacy', { method: 'PUT', token: sa, body: { title: 'Privacy Policy', body: clean, status: 'PUBLISHED' } });
+  await call('/pages/en/privacy', { method: 'PUT', token: sa, body: { title: 'Privacy Policy', body: clean, status: 'PUBLISHED', legalReviewConfirmed: true, legalReviewNote: 'Reviewed by test counsel' } });
   const pp = (await call('/public/page/en/privacy')).json;
   check('published page is public', pp?.title === 'Privacy Policy', JSON.stringify(pp)?.slice(0, 200));
   check('link attributes other than href are stripped', JSON.stringify(pp?.body ?? {}).includes('"href":"/en/contact"') && !JSON.stringify(pp?.body ?? {}).includes('onclick'));

@@ -1370,6 +1370,13 @@ model StaticPage {
   status      ContentStatus @default(DRAFT)
   updatedById String?       @map("updated_by_id") @db.Uuid
   updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Legal pages: publishing records who confirmed the legal adviser's review.
+  legalReviewedAt   DateTime? @map("legal_reviewed_at") @db.Timestamptz(3)
+  legalReviewedById String?   @map("legal_reviewed_by_id") @db.Uuid
+  legalReviewNote   String?   @map("legal_review_note")
+  publishedAt       DateTime? @map("published_at") @db.Timestamptz(3)
+  /// PLATFORM_DRAFT: the platform's starting text (never published automatically) · PUBLISHER: edited by the publisher.
+  source            String    @default("PUBLISHER")
 
   @@unique([language, key])
   @@map("static_pages")
@@ -2179,6 +2186,8 @@ model GrievanceRequest {
   subject         String
   details         String
   relatedUrl      String?         @map("related_url")
+  /// COMPLAINT · CORRECTION · PRIVACY · OTHER
+  category        String          @default("COMPLAINT")
   status          GrievanceStatus @default(RECEIVED)
   assignedToId    String?         @map("assigned_to_id") @db.Uuid
   response        String?
@@ -2193,6 +2202,7 @@ model GrievanceRequest {
   consent    ConsentRecord? @relation(fields: [consentRecordId], references: [id], onDelete: SetNull)
 
   @@index([status, dueBy])
+  @@index([category])
   @@map("grievance_requests")
 }
 

@@ -1,12 +1,13 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { articleBodySchema, sanitizeArticleBody, slugify } from '@trieagle/validation';
-import type { Language, Prisma } from '@trieagle/database';
+import { sitePageDraft, type Language, type Prisma } from '@trieagle/database';
+import { CONTACT_FIELDS, LEGAL_PAGE_KEYS, hasGaps, pageGaps, type SiteContact, type SitePageKey } from '@trieagle/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MediaService } from '../media/media.service.js';
 import { PublicContentService } from '../public-site/public-content.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
-import { STATIC_PAGE_KEYS, type GalleryDto, type GalleryItemDto, type GalleryUpdateDto, type SectionsDto, type SlotDto, type SlotUpdateDto, type StaticPageDto, type TopicDto } from './site-cms.dto.js';
+import { STATIC_PAGE_KEYS, type GalleryDto, type GalleryItemDto, type GalleryUpdateDto, type SectionsDto, type SlotDto, type SlotUpdateDto, type StaticPageDto, type TopicDto, type SiteContactDto } from './site-cms.dto.js';
 
 /** Homepage curation, videos, photo galleries and static pages. Every change clears the public cache. */
 @Injectable()
@@ -180,14 +181,61 @@ export class SiteCmsService {
   }
 
   // ── Static pages ────────────────────────────────────────────
+  /** The publisher's contact details used by the pages (never defaulted or invented). */
+  async siteContact(): Promise<SiteContact> {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: 'site.contact' } });
+    return (row?.value ?? {}) as SiteContact;
+  }
+
+  async setSiteContact(dto: SiteContactDto, actor: AuthenticatedUser) {
+    const before = await this.siteContact();
+    const value: SiteContact = { ...before };
+    for (const [k, raw] of Object.entries(dto.values ?? {})) {
+      const f = CONTACT_FIELDS.find((x) => x.key === k);
+      if (!f) throw new BadRequestException({ message: `Unknown contact field: ${k}`, code: 'UNKNOWN_FIELD', field: k });
+      const v = typeof raw === 'string' ? raw.normalize('NFC').trim() : '';
+      if (!v) {
+        delete value[k];
+        continue;
+      }
+      if (v.length > (f.kind === 'multiline' ? 1000 : 200)) throw new BadRequestException({ message: `${f.label}: too long`, code: 'TOO_LONG', field: k });
+      if (f.kind === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) throw new BadRequestException({ message: `${f.label}: enter a valid email address`, code: 'INVALID_EMAIL', field: k });
+      if (f.kind === 'phone' && !/^[+\d][\d\s()-]{6,24}$/.test(v)) throw new BadRequestException({ message: `${f.label}: enter a valid phone number`, code: 'INVALID_PHONE', field: k });
+      if (/[{}\[\]<>]/.test(v)) throw new BadRequestException({ message: `${f.label}: brackets are not allowed`, code: 'INVALID_TEXT', field: k });
+      value[k] = v;
+    }
+    await this.prisma.systemSetting.upsert({ where: { key: 'site.contact' }, update: { value, updatedById: actor.id }, create: { key: 'site.contact', value, updatedById: actor.id } });
+    await this.changed('settings.site_contact.update', actor, 'SystemSetting', 'site.contact', { changed: Object.keys(dto.values ?? {}) });
+    return value;
+  }
+
   async pages() {
-    const rows = await this.prisma.staticPage.findMany();
+    const [rows, contact] = await Promise.all([this.prisma.staticPage.findMany(), this.siteContact()]);
     return (['en', 'hi'] as const).flatMap((language) =>
       STATIC_PAGE_KEYS.map((key) => {
         const p = rows.find((r) => r.language === language && r.key === key);
-        return { language, key, title: p?.title ?? null, status: p?.status ?? null, updatedAt: p?.updatedAt ?? null, body: p?.body ?? null };
+        return {
+          language,
+          key,
+          title: p?.title ?? null,
+          status: p?.status ?? null,
+          updatedAt: p?.updatedAt ?? null,
+          body: p?.body ?? null,
+          legal: LEGAL_PAGE_KEYS.includes(key),
+          source: p?.source ?? null,
+          publishedAt: p?.publishedAt ?? null,
+          legalReviewedAt: p?.legalReviewedAt ?? null,
+          legalReviewNote: p?.legalReviewNote ?? null,
+          gaps: p ? pageGaps(p.body, p.title, contact) : null,
+        };
       }),
     );
+  }
+
+  /** The platform's starting draft (for "Restore draft" in the editor); not saved. */
+  draft(language: Language, key: string) {
+    if (!(STATIC_PAGE_KEYS as readonly string[]).includes(key)) throw new NotFoundException();
+    return sitePageDraft(language, key as SitePageKey);
   }
 
   async savePage(language: Language, key: string, dto: StaticPageDto, actor: AuthenticatedUser) {
@@ -195,12 +243,41 @@ export class SiteCmsService {
     const parsed = articleBodySchema.safeParse(dto.body);
     if (!parsed.success) throw new BadRequestException({ message: `Invalid page content: ${parsed.error.issues[0]?.message}`, code: 'INVALID_BODY' });
     const body = sanitizeArticleBody(parsed.data) as Prisma.InputJsonValue;
-    const p = await this.prisma.staticPage.upsert({
-      where: { language_key: { language, key } },
-      update: { title: dto.title, body, status: dto.status, updatedById: actor.id },
-      create: { language, key, title: dto.title, body, status: dto.status, updatedById: actor.id },
-    });
-    await this.changed('page.save', actor, 'StaticPage', p.id, { language, key, status: dto.status });
+    const existing = await this.prisma.staticPage.findUnique({ where: { language_key: { language, key } } });
+    const legal = LEGAL_PAGE_KEYS.includes(key as SitePageKey);
+    let review: { legalReviewedAt: Date; legalReviewedById: string; legalReviewNote: string } | null = null;
+    if (dto.status === 'PUBLISHED') {
+      // Publishing (and keeping a page live while editing it) is Super Admin only.
+      if (!actor.permissions.has('pages.publish')) throw new ForbiddenException({ message: 'Only a Super Admin can publish website pages. Save it as a draft for review.', code: 'PERMISSION_DENIED' });
+      const gaps = pageGaps(body, dto.title, await this.siteContact());
+      if (hasGaps(gaps))
+        throw new BadRequestException({
+          message: [
+            gaps.missingFields.length ? `Fill in these contact details first (Pages & policies → Contact details): ${gaps.missingFields.join(', ')}` : '',
+            gaps.toProvide.length ? `Replace the [[TO PROVIDE: …]] notes with your own text: ${gaps.toProvide.join('; ')}` : '',
+            gaps.unknownFields.length ? `Unknown placeholders: ${gaps.unknownFields.map((x) => `{{${x}}}`).join(', ')}` : '',
+          ].filter(Boolean).join(' · '),
+          code: 'PAGE_INCOMPLETE',
+          gaps,
+        });
+      if (legal) {
+        if (dto.legalReviewConfirmed !== true || !dto.legalReviewNote?.trim())
+          throw new BadRequestException({ message: 'This is a legal page. Confirm that your legal adviser has reviewed this text, and record who reviewed it and when, before publishing.', code: 'LEGAL_REVIEW_REQUIRED' });
+        review = { legalReviewedAt: new Date(), legalReviewedById: actor.id, legalReviewNote: dto.legalReviewNote.trim() };
+      }
+    }
+    const publishing = dto.status === 'PUBLISHED';
+    const data = {
+      title: dto.title,
+      body,
+      status: dto.status,
+      updatedById: actor.id,
+      source: 'PUBLISHER',
+      ...(publishing ? { publishedAt: existing?.status === 'PUBLISHED' && existing.publishedAt ? existing.publishedAt : new Date() } : {}),
+      ...(review ?? {}),
+    };
+    const p = await this.prisma.staticPage.upsert({ where: { language_key: { language, key } }, update: data, create: { language, key, ...data } });
+    await this.changed(publishing ? 'page.publish' : 'page.save', actor, 'StaticPage', p.id, { language, key, status: dto.status, legalReview: review?.legalReviewNote ?? null });
     return p;
   }
 }

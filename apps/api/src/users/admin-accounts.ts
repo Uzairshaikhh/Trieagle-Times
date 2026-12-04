@@ -16,7 +16,7 @@ import { UsersService } from './users.service.js';
  * configuration, and final newspaper authority (approval, publication, e-paper release,
  * and every PDF download — admins preview inside the platform).
  */
-export const SUPER_ADMIN_ONLY: readonly Permission[] = ['roles.manage', 'settings.update_system', 'issues.approve', 'issues.publish', 'issues.export_print', 'issues.export_proof', 'epaper.publish', 'epaper.replace', 'templates.approve', 'languages.manage'];
+export const SUPER_ADMIN_ONLY: readonly Permission[] = ['roles.manage', 'settings.update_system', 'issues.approve', 'issues.publish', 'issues.export_print', 'issues.export_proof', 'epaper.publish', 'epaper.replace', 'templates.approve', 'languages.manage', 'pages.publish'];
 export const NORMAL_ADMIN_ROLE_PREFIX = 'NORMAL_ADMIN__';
 
 class CreateAdminDto {

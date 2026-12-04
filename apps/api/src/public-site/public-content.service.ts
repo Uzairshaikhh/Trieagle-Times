@@ -1,3 +1,4 @@
+import { FOOTER_PAGE_ORDER, fillContact, fillContactText, type SiteContact } from '@trieagle/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { vimeoEmbedUrl, youTubeEmbedUrl, youTubeThumbnail } from '@trieagle/shared';
 import { Prisma, type Language, type Media } from '@trieagle/database';
@@ -643,14 +644,24 @@ export class PublicContentService {
   }
 
   // ── Static pages & sitemap ──────────────────────────────────
+  /** The publisher's published contact details (only fields that have been filled in). */
+  async siteContact(): Promise<SiteContact> {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: 'site.contact' } });
+    return (row?.value ?? {}) as SiteContact;
+  }
+
   async staticPage(language: Language, key: string) {
     const p = await this.prisma.staticPage.findUnique({ where: { language_key: { language, key } } });
     if (!p || p.status !== 'PUBLISHED') throw new NotFoundException();
-    return { key: p.key, title: p.title, body: p.body, updatedAt: p.updatedAt.toISOString() };
+    // Contact placeholders are filled at read time, so updating a detail updates every page.
+    const contact = await this.siteContact();
+    return { key: p.key, title: fillContactText(p.title, contact, language), body: fillContact(p.body, contact, language), updatedAt: p.updatedAt.toISOString() };
   }
 
-  pageList(language: Language) {
-    return this.prisma.staticPage.findMany({ where: { language, status: 'PUBLISHED' }, select: { key: true, title: true } });
+  async pageList(language: Language) {
+    const rows = await this.prisma.staticPage.findMany({ where: { language, status: 'PUBLISHED' }, select: { key: true, title: true } });
+    const order = (k: string) => { const i = (FOOTER_PAGE_ORDER as readonly string[]).indexOf(k); return i < 0 ? 99 : i; };
+    return rows.sort((a, b) => order(a.key) - order(b.key));
   }
 
   async sitemap(language: Language) {

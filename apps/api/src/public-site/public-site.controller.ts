@@ -119,6 +119,11 @@ export class PublicSiteController {
     const row = await this.prisma.systemSetting.findUnique({ where: { key: 'site.social' } });
     return (row?.value ?? {}) as Record<string, string>;
   }
+  /** Publisher contact details for the Contact page (only what has been filled in). */
+  @Public() @Get('site-contact')
+  siteContact() {
+    return this.content.siteContact();
+  }
   @Public() @Get('pages/:lang')
   pages(@Param('lang') l: string) {
     return this.content.pageList(lang(l));
@@ -160,7 +165,7 @@ export class PublicSiteController {
     const meta = requestMeta(req);
     const g = await this.prisma.$transaction(async (tx) => {
       const consent = await tx.consentRecord.create({
-        data: { purpose: 'GRIEVANCE', noticeVersion: 'grievance-form-2026-11', subjectEmail: dto.email, granted: true, ipHash: this.analytics.hashIp(meta.ip, 'grievance') },
+        data: { purpose: 'GRIEVANCE', noticeVersion: 'grievance-form-2026-12', subjectEmail: dto.email, granted: true, ipHash: this.analytics.hashIp(meta.ip, 'grievance') },
       });
       return tx.grievanceRequest.create({
         data: {
@@ -171,13 +176,14 @@ export class PublicSiteController {
           subject: dto.subject,
           details: dto.details,
           relatedUrl: dto.relatedUrl ?? null,
+          category: dto.category ?? 'COMPLAINT',
           dueBy,
           consentRecordId: consent.id,
         },
       });
     });
     await this.audit.log({ action: 'grievance.received', entityType: 'GrievanceRequest', entityId: g.id, metadata: { ticket: g.ticketNumber } });
-    await this.notifications.toPermission('grievances.read', { type: 'grievance', title: `New grievance ${g.ticketNumber}`, body: dto.subject, link: '/grievances' });
+    await this.notifications.toPermission('grievances.read', { type: 'grievance', title: `New ${(dto.category ?? 'COMPLAINT').toLowerCase()} request ${g.ticketNumber}`, body: dto.subject, link: '/grievances' });
     return { ticket: g.ticketNumber, dueBy: dueBy.toISOString() };
   }
 }

@@ -42,8 +42,8 @@ export async function Footer({ lang }: { lang: LanguageCode }) {
           <ul className={col}>
             <li><Link href={`/${lang}/team`} className="hover:text-brand-red-fg">{d.ui.team}</Link></li>
             <li><Link href={`/${lang}/careers`} className="hover:text-brand-red-fg">{d.footer.careers}</Link></li>
-            <li><Link href={`/${lang}/contact`} className="hover:text-brand-red-fg">{d.ui.contact}</Link></li>
-            <li><Link href={`/${lang}/advertise`} className="hover:text-brand-red-fg">{lang === 'hi' ? 'विज्ञापन दें' : 'Advertise with us'}</Link></li>
+            <li><Link href={`/${lang}/contact`} className="hover:text-brand-red-fg">{lang === 'hi' ? 'संपर्क करें' : 'Contact Us'}</Link></li>
+            <li><Link href={`/${lang}/advertise`} className="hover:text-brand-red-fg">{lang === 'hi' ? 'हमारे साथ विज्ञापन दें' : 'Advertise with Us'}</Link></li>
             {pages.filter((p) => p.key !== 'contact' && p.key !== 'advertise').map((p) => <li key={p.key}><Link href={`/${lang}/page/${p.key}`} className="hover:text-brand-red-fg">{p.title}</Link></li>)}
           </ul>
         </nav>

@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useState } from 'react';
+import { GRIEVANCE_CATEGORY_LABEL, type GrievanceCategory } from '@trieagle/shared';
 import { Button } from '@trieagle/ui';
 import { PageHeader } from '@/components/PageHeader';
 import { Notice, Select, td, th } from '@/components/Kit';
@@ -8,7 +9,7 @@ import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, useApi } from '@/lib/use-api';
 
-interface G { id: string; ticketNumber: string; name: string; email: string; phone: string | null; subject: string; details: string; relatedUrl: string | null; status: string; response: string | null; dueBy: string | null; createdAt: string; acknowledgedAt: string | null; respondedAt: string | null; overdue: boolean; assignedTo: { id: string; displayName: string } | null }
+interface G { id: string; ticketNumber: string; name: string; email: string; phone: string | null; subject: string; details: string; relatedUrl: string | null; category?: string; status: string; response: string | null; dueBy: string | null; createdAt: string; acknowledgedAt: string | null; respondedAt: string | null; overdue: boolean; assignedTo: { id: string; displayName: string } | null }
 const STATUS: Record<string, string> = { RECEIVED: 'Received', ACKNOWLEDGED: 'Acknowledged', IN_PROGRESS: 'In progress', RESOLVED: 'Resolved', REJECTED: 'Rejected' };
 
 /** Reader grievances for the Grievance Officer: deadlines, acknowledgement, decision. */
@@ -42,13 +43,13 @@ export default function GrievancesPage() {
       {data && !data.length && <p className="text-ink-2">No grievances.</p>}
       {data && data.length > 0 && (
         <table className="w-full border-collapse">
-          <thead><tr><th className={th}>Ticket</th><th className={th}>Subject</th><th className={th}>From</th><th className={th}>Status</th><th className={th}>Due</th></tr></thead>
+          <thead><tr><th className={th}>Ticket</th><th className={th}>Type · subject</th><th className={th}>From</th><th className={th}>Status</th><th className={th}>Due</th></tr></thead>
           <tbody>
             {data.map((g) => (
               <Fragment key={g.id}>
                 <tr className="cursor-pointer hover:bg-warm" onClick={() => { setOpen(open === g.id ? null : g.id); setResp(g.response ?? ''); }}>
                   <td className={td}><span className="font-mono">{g.ticketNumber}</span></td>
-                  <td className={td}>{g.subject}</td>
+                  <td className={td}><span className="text-[11px] font-semibold uppercase tracking-wide text-ink-2">{GRIEVANCE_CATEGORY_LABEL[(g.category ?? 'COMPLAINT') as GrievanceCategory]?.en ?? g.category}</span><div>{g.subject}</div></td>
                   <td className={td}>{g.name}<div className="text-[12px] text-ink-2">{g.email}</div></td>
                   <td className={td}>{STATUS[g.status] ?? g.status}{g.assignedTo ? ` · ${g.assignedTo.displayName}` : ''}</td>
                   <td className={`${td} ${g.overdue ? 'font-semibold text-danger' : ''}`}>{g.dueBy ? new Date(g.dueBy).toLocaleDateString('en-IN') : '—'}{g.overdue ? ' · overdue' : ''}</td>

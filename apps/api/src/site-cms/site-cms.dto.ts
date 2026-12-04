@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
+import { SITE_PAGE_KEYS } from '@trieagle/shared';
 import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.normalize('NFC').trim() : value);
@@ -91,8 +92,16 @@ export class StaticPageDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(2, 120) title!: string;
   @ApiProperty() @IsObject() body!: Record<string, unknown>;
   @ApiProperty({ enum: ['DRAFT', 'PUBLISHED'] }) @IsIn(['DRAFT', 'PUBLISHED']) status!: 'DRAFT' | 'PUBLISHED';
+  /** Legal pages: the publisher confirms the text was reviewed by its legal adviser (required to publish). */
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() legalReviewConfirmed?: boolean;
+  /** Who reviewed it and when (e.g. "Adv. A. Sharma, 3 Dec 2026"). Required with the confirmation. */
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(300) legalReviewNote?: string | null;
 }
-export const STATIC_PAGE_KEYS = ['about', 'contact', 'advertise', 'privacy', 'terms', 'disclaimer', 'corrections', 'grievance', 'ethics'] as const;
+/** Contact details shown on the website pages (Settings → Contact details). */
+export class SiteContactDto {
+  @ApiProperty({ description: 'Field key → value; empty clears the field' }) @IsObject() values!: Record<string, string | null>;
+}
+export const STATIC_PAGE_KEYS = SITE_PAGE_KEYS;
 export const pageKeyPattern = new RegExp(`^(${STATIC_PAGE_KEYS.join('|')})$`);
 export class PageKeyGuard {
   @Matches(pageKeyPattern) key!: string;

@@ -317,7 +317,7 @@ const HI = [
   await page.getByLabel('Email').fill('reader@example.com');
   await page.getByLabel('Subject').fill('Correction request for a story');
   await page.getByLabel('Details of your complaint or request').fill('The story about the coastal road gives the wrong opening date in the second paragraph.');
-  await page.getByLabel(/I agree that Trieagle Times may use/).check();
+  await page.getByLabel(/I agree that Trieagle Times may use/i).check();
   await page.getByRole('button', { name: 'Submit' }).click();
   await page.getByText(/Ticket number:/).waitFor();
   check('grievance submitted with a ticket number', /TT\/GRV\/\d{4}-\d{2}\/\d{5}/.test(await page.getByRole('status').innerText()));
