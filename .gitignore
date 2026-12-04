@@ -1,0 +1,25 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+apps/*/public/brand/
+.DS_Store
+storage/
+.local-demo/
+!infrastructure/production/.env.production.example
+infrastructure/production/backups/
+
+# Office backup / AI link secrets (never commit)
+infrastructure/office-backup/office-backup.conf
+*trieagle-backup-key*
+*.pem
+*.key
+# Logs and local test output
+*.log
+test-results/
+playwright-report/

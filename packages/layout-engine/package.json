@@ -1,0 +1,15 @@
+{
+  "name": "@trieagle/layout-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Newspaper text layout: headline fitting and threaded column flow with explicit overflow reporting (never silent clipping).",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}

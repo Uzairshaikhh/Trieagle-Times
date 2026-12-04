@@ -1,0 +1,142 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
+import { z } from 'zod';
+import { BLOCK_TYPES, textStyleSchema } from '@trieagle/template-schema';
+
+const trimNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
+
+export class CreateIssueDto {
+  @ApiProperty() @IsUUID('4') publicationId!: string;
+  @ApiProperty() @IsUUID('4') editionId!: string;
+  @ApiProperty({ example: '2026-11-28' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) issueDate!: string;
+  @ApiProperty() @IsUUID('4') templateId!: string;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(999999) issueNumber?: number;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(999) volumeNumber?: number;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(120) title?: string | null;
+}
+
+export class PageEditDto {
+  @ApiProperty() @IsInt() @Min(0) expectedRevision!: number;
+  @ApiProperty({ description: 'Operations: update / create / delete / link (validated in the service)' }) @IsArray() @ArrayMaxSize(300) ops!: unknown[];
+}
+
+export class PlaceStoryDto {
+  @ApiProperty({ example: 'lead' }) @IsString() @Length(1, 60) group!: string;
+  @ApiProperty() @IsUUID('4') articleId!: string;
+  @ApiProperty() @IsInt() @Min(0) expectedRevision!: number;
+}
+export class UnplaceStoryDto {
+  @ApiProperty() @IsString() @Length(1, 60) group!: string;
+  @ApiProperty() @IsInt() @Min(0) expectedRevision!: number;
+}
+
+// ── Page operations (zod: polymorphic) ─────────────────────────
+const mm = z.number().finite().min(-50).max(2000);
+const size = z.number().finite().min(2).max(2000);
+const partialStyle = textStyleSchema.innerType().partial();
+const content = z
+  .object({
+    text: z.string().max(5000).nullable().optional(),
+    paragraphs: z.array(z.object({ text: z.string().max(20000), kind: z.enum(['p', 'h', 'quote', 'li']).default('p') })).max(400).nullable().optional(),
+    props: z.record(z.unknown()).optional(),
+    crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(8) }).nullable().optional(),
+  })
+  .strict();
+export const CREATABLE_TYPES = ['AD_ZONE', 'HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'TEXT_FLOW', 'IMAGE', 'CAPTION', 'PULL_QUOTE', 'RULE', 'BOX', 'SECTION_LABEL', 'INDEX_BOX', 'BREAKING_STRIP'] as const;
+export const pageOpSchema = z.discriminatedUnion('op', [
+  z
+    .object({
+      op: z.literal('update'),
+      id: z.string().uuid(),
+      patch: z
+        .object({
+          name: z.string().trim().min(1).max(60),
+          xMm: mm,
+          yMm: mm,
+          widthMm: size,
+          heightMm: size,
+          zIndex: z.number().int().min(-10).max(100),
+          isLocked: z.boolean(),
+          isHidden: z.boolean(),
+          style: partialStyle,
+          content,
+          mediaId: z.string().uuid().nullable(),
+        })
+        .partial()
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal('create'),
+      tempId: z.string().max(40).optional(),
+      type: z.enum(CREATABLE_TYPES),
+      name: z.string().trim().min(1).max(60),
+      xMm: mm,
+      yMm: mm,
+      widthMm: size,
+      heightMm: size,
+      styleKey: z.string().max(40).nullable().optional(),
+      content: content.optional(),
+    })
+    .strict(),
+  z.object({ op: z.literal('delete'), id: z.string().uuid() }).strict(),
+  z.object({ op: z.literal('link'), id: z.string().uuid(), nextId: z.string().uuid().nullable() }).strict(),
+]);
+export type PageOp = z.infer<typeof pageOpSchema>;
+export const ALL_BLOCK_TYPES = BLOCK_TYPES;
+
+// ── Phase 8: workflow, assignments, pages, ads, schedules ───────
+export class IssueTransitionDto {
+  @ApiProperty() @IsString() @Length(2, 40) action!: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(1000) comment?: string | null;
+}
+export class AssignIssueDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') assignedEditorId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') assignedDesignerId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() deadlineAt?: Date | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(120) title?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(999) volumeNumber?: number | null;
+}
+export class PageCountDto {
+  @ApiProperty({ example: 4 }) @IsInt() @Min(4) @Max(60) count!: number;
+}
+export class PlaceAdDto {
+  @ApiProperty() @IsUUID('4') blockId!: string;
+  @ApiProperty() @IsUUID('4') bookingId!: string;
+}
+/** A story typed straight onto the page (no Article needed). Blank lines separate paragraphs. */
+export class WriteStoryDto {
+  @ApiProperty({ example: 'lead' }) @IsString() @Length(1, 60) group!: string;
+  @ApiProperty() @IsInt() @Min(0) expectedRevision!: number;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(300) headline?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(80) kicker?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(600) deck?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(160) byline?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60000) body?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') mediaId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(400) caption?: string | null;
+}
+/** The publisher's own advertisement (no booking): an image in an advertisement zone, always labelled. */
+export class OwnAdDto {
+  @ApiProperty() @IsUUID('4') blockId!: string;
+  @ApiProperty() @IsUUID('4') mediaId!: string;
+  @ApiProperty() @Transform(trimNull) @IsString() @Length(2, 120) advertiser!: string;
+}
+export class UnplaceAdDto {
+  @ApiProperty() @IsUUID('4') blockId!: string;
+}
+export class ScheduleDto {
+  @ApiProperty() @IsUUID('4') publicationId!: string;
+  @ApiProperty() @IsUUID('4') editionId!: string;
+  @ApiProperty() @IsUUID('4') templateId!: string;
+  @ApiProperty({ example: [1, 2, 3, 4, 5, 6] }) @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(1, { each: true }) @Max(7, { each: true }) daysOfWeek!: number[];
+  @ApiProperty({ example: '22:30' }) @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) deadlineTime!: string;
+  @ApiProperty({ example: '2026-12-01' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) effectiveFrom!: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) effectiveTo?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+}
+export class GenerateDto {
+  @ApiProperty({ example: 7 }) @IsInt() @Min(1) @Max(31) days!: number;
+}

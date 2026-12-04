@@ -1,0 +1,20 @@
+{
+  "name": "@trieagle/pdf-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Print PDF rendering in headless Chromium (same layout engine as the designer) with print boxes set by pdf-lib.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "playwright-core": "1.65.1"
+  }
+}

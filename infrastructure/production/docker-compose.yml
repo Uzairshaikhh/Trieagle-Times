@@ -1,0 +1,176 @@
+# TRIEAGLE TIMES — production deployment on a single Linux server (Docker Compose).
+# Only Caddy is reachable from the internet (ports 80/443, automatic HTTPS).
+# Postgres, Redis, MinIO and the API live on a private network.
+#   cp .env.production.example .env && ./generate-secrets.sh   (then edit domains)
+#   docker compose up -d --build
+name: trieagle-prod
+
+x-app: &app
+  image: trieagle-times:latest
+  pull_policy: never # built once by the `migrate` service below
+  restart: unless-stopped
+  env_file: .env
+  environment: &appenv
+    NODE_ENV: production
+    DATABASE_URL: postgresql://trieagle:${POSTGRES_PASSWORD}@postgres:5432/trieagle_times?schema=public
+    REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    API_INTERNAL_URL: http://api:4000
+    ADMIN_INTERNAL_URL: http://admin:3001
+    STORAGE_DRIVER: s3
+    S3_ENDPOINT: http://minio:9000
+    S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+    S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+    S3_FORCE_PATH_STYLE: "true"
+    COOKIE_SECURE: "true"
+    TRUST_PROXY_HOPS: "2"
+  networks: [internal]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: trieagle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: trieagle_times
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U trieagle -d trieagle_times"], interval: 5s, retries: 20 }
+    networks: [internal]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
+    volumes: [redisdata:/data]
+    healthcheck: { test: ["CMD-SHELL", "redis-cli -a \"$REDIS_PASSWORD\" ping | grep PONG"], interval: 5s, retries: 20 }
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD}" }
+    networks: [internal]
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+    volumes: [miniodata:/data]
+    # Reachable ONLY from the server itself (127.0.0.1), for the office backup through an SSH tunnel.
+    # Never published to the internet; Caddy does not proxy it.
+    ports: ["127.0.0.1:9000:9000"]
+    networks: [internal]
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on: [minio]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BACKUP_USER: ${MINIO_BACKUP_USER:-}
+      MINIO_BACKUP_PASSWORD: ${MINIO_BACKUP_PASSWORD:-}
+    # Buckets stay private. If backup credentials are set, a READ-ONLY user is created for the
+    # office backup (it can copy files but never change or delete anything).
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\"; do sleep 2; done;
+      mc mb --ignore-existing local/trieagle-media local/trieagle-print local/trieagle-private &&
+      mc anonymous set none local/trieagle-media local/trieagle-print local/trieagle-private &&
+      if [ -n \"$$MINIO_BACKUP_USER\" ] && [ -n \"$$MINIO_BACKUP_PASSWORD\" ]; then
+        mc admin user add local \"$$MINIO_BACKUP_USER\" \"$$MINIO_BACKUP_PASSWORD\" &&
+        mc admin policy attach local readonly --user \"$$MINIO_BACKUP_USER\" || true;
+      fi"
+    networks: [internal]
+
+  # One-shot: applies database migrations and the base seed (roles, rules, templates, first Super Admin).
+  migrate:
+    <<: *app
+    pull_policy: build
+    build:
+      context: ../..
+      dockerfile: infrastructure/production/Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN}
+        NEXT_PUBLIC_ADMIN_URL: https://${ADMIN_DOMAIN:?set ADMIN_DOMAIN}
+        API_INTERNAL_URL: http://api:4000
+    restart: "no"
+    command: ["sh", "-c", "npm run db:deploy && npm run db:seed"]
+    depends_on: { postgres: { condition: service_healthy } }
+
+  api:
+    <<: *app
+    command: ["node", "apps/api/dist/main.js"]
+    volumes: [uploads:/app/uploads] # resumable video upload chunks (needs room for the largest upload)
+    shm_size: 512mb # Chromium (print PDFs, e-paper pages)
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 15s, retries: 10, start_period: 30s }
+    # Optional free AI (Settings → AI assistance): lets the API reach a model on this server
+    # (host.docker.internal) or an office PC over the private WireGuard link (10.88.0.x).
+    # The app accepts only private/loopback model addresses; see OFFICE_AI.md.
+    networks: [internal, ai]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  worker:
+    <<: *app
+    command: ["node", "apps/worker/dist/main.js"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  # Video processing (FFmpeg): thumbnails, web renditions, scheduled video publishing.
+  media-worker:
+    <<: *app
+    command: ["node", "apps/worker/dist/media-worker.js"]
+    volumes: [mediatmp:/app/media-tmp]
+    # Video conversion is the heaviest job. Capping its CPU keeps the website and newsroom fast
+    # while a video converts (KVM 2 = 2 cores → 1; on KVM 4 set MEDIA_WORKER_CPUS=3 in .env).
+    cpus: ${MEDIA_WORKER_CPUS:-1}
+    # Transcription: reaches the local Whisper server (this server or the office PC), like the API above.
+    networks: [internal, ai]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      minio-init: { condition: service_completed_successfully }
+
+  web:
+    <<: *app
+    working_dir: /app/apps/web
+    command: ["node", "/app/node_modules/next/dist/bin/next", "start", "--port", "3000", "--hostname", "0.0.0.0"]
+    depends_on: { api: { condition: service_healthy } }
+
+  admin:
+    <<: *app
+    working_dir: /app/apps/admin
+    command: ["node", "/app/node_modules/next/dist/bin/next", "start", "--port", "3001", "--hostname", "0.0.0.0"]
+    depends_on: { api: { condition: service_healthy } }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [web, admin]
+    networks: [internal, public]
+
+networks:
+  internal: { internal: true }
+  public: {}
+  # Outbound only, for the API and media worker to reach the optional local AI models.
+  ai: {}
+
+volumes:
+  uploads:
+  mediatmp:
+  pgdata:
+  redisdata:
+  miniodata:
+  caddydata:
+  caddyconfig:

@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@import "@trieagle/ui/styles/tokens.css";
+@source "../../../packages/ui/src";
+
+body {
+  background: var(--color-paper);
+}
+html,
+body {
+  overflow-x: clip; /* guard against any wide child forcing a sideways scroll on phones */
+}
+
+/* Breaking-news ticker: continuous scroll, paused on hover/focus, static for reduced motion. */
+@keyframes tt-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.tt-ticker-track { animation: tt-ticker 60s linear infinite; }
+.tt-ticker:hover .tt-ticker-track, .tt-ticker:focus-within .tt-ticker-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .tt-ticker-track { animation: none; overflow-x: auto; }
+}
+details > summary { list-style: none; }
+
+/* Article typography */
+.tt-article { font-family: var(--font-serif); font-size: 19px; line-height: 1.72; color: var(--color-ink); }
+.tt-article-hi { font-size: 19px; line-height: 1.9; }
+.tt-article > * + * { margin-top: 1.05em; }
+.tt-article h2 { font-size: 1.35em; font-weight: 700; line-height: 1.3; margin-top: 1.6em; }
+.tt-article h3 { font-size: 1.15em; font-weight: 700; margin-top: 1.3em; }
+.tt-article ul { list-style: disc; padding-left: 1.3em; }
+.tt-article ol { list-style: decimal; padding-left: 1.3em; }
+.tt-article li + li { margin-top: 0.35em; }
+.tt-article blockquote { border-left: 3px solid var(--color-brand-red); padding: 0.1em 0 0.1em 1em; font-size: 1.12em; color: var(--color-ink-2); font-style: italic; }
+.tt-article-hi blockquote { font-style: normal; }
+.tt-article hr { border: 0; border-top: 1px solid var(--color-rule); margin: 2em auto; width: 30%; }
+.tt-dropcap > p:first-of-type::first-letter { float: left; font-size: 3.6em; line-height: 0.82; font-weight: 700; margin: 0.06em 0.08em 0 0; color: var(--color-brand-navy); }
+
+/* ── Visual layer ─────────────────────────────────────────── */
+/* Dark band (navy): every card inside recolours itself through the design tokens. */
+.tt-dark {
+  --color-ink: #ffffff;
+  --color-ink-2: rgb(255 255 255 / 0.74);
+  --color-border: rgb(255 255 255 / 0.16);
+  --color-neutral-50: #0b2944;
+  background:
+    radial-gradient(1200px 400px at 85% -10%, rgb(198 2 2 / 0.22), transparent 60%),
+    linear-gradient(180deg, #011c34 0%, #04294a 100%);
+  color: var(--color-ink);
+}
+.tt-dark .text-brand-navy { color: #9cc4ef; }
+.tt-dark .text-brand-red { color: #ff7a7a; }
+.tt-dark .divide-border > * + * { border-color: var(--color-border); }
+
+/* Tinted band: separates sections without heavy rules. */
+.tt-tint { background: #f8f6f1; }
+
+/* Photographs ease in on hover (disabled for reduced motion). */
+.tt-zoom { transition: transform 600ms cubic-bezier(.2,.7,.2,1); }
+.group:hover .tt-zoom { transform: scale(1.045); }
+@media (prefers-reduced-motion: reduce) { .group:hover .tt-zoom { transform: none; } }
+
+/* Timeline rail for latest news. */
+.tt-timeline > li { position: relative; padding-left: 18px; }
+.tt-timeline > li::before { content: ''; position: absolute; left: 3px; top: 0.55em; width: 7px; height: 7px; border-radius: 999px; background: var(--color-brand-red); box-shadow: 0 0 0 3px rgb(198 2 2 / 0.14); }
+.tt-timeline > li:not(:last-child)::after { content: ''; position: absolute; left: 6px; top: 1.2em; bottom: -0.9rem; width: 1px; background: var(--color-border); }
+
+/* Live pulse for the breaking dot. */
+@keyframes tt-pulse { 0% { box-shadow: 0 0 0 0 rgb(198 2 2 / .55); } 70% { box-shadow: 0 0 0 8px rgb(198 2 2 / 0); } 100% { box-shadow: 0 0 0 0 rgb(198 2 2 / 0); } }
+.tt-pulse { animation: tt-pulse 1.8s infinite; }
+@media (prefers-reduced-motion: reduce) { .tt-pulse { animation: none; } }
+
+/* Media embedded in stories */
+.tt-article figure.tt-embed-figure { margin: 1.6em 0; font-family: var(--font-sans); }
+.tt-article figure.tt-embed-figure figcaption { font-family: var(--font-sans); }
+
+/* ── Portal layout: warm grey page, white panels, navy hero band ── */
+body { background: #f2f1ed; }
+.tt-panel { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 2px rgb(1 28 52 / 0.06), 0 0 0 1px rgb(1 28 52 / 0.05); }
+@media (min-width: 1024px) { .tt-panel { padding: 24px 28px; } }
+.tt-hero { background: radial-gradient(900px 380px at 15% -20%, rgb(198 2 2 / 0.35), transparent 60%), linear-gradient(160deg, #011c34 0%, #062b4d 60%, #0a3560 100%); }
+.tt-hero .kicker { letter-spacing: 0.1em; }
+/* Photos: gentle rounding and lift on hover */
+article.group img.tt-zoom { will-change: transform; }
+.tt-panel article.group:hover .tt-zoom, .tt-hero article.group:hover .tt-zoom { transform: scale(1.05); }

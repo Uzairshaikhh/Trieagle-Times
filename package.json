@@ -1,0 +1,49 @@
+{
+  "name": "trieagle-times",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Trieagle Times \u2014 commercial newspaper publishing platform",
+  "packageManager": "npm@11.17.0",
+  "engines": {
+    "node": ">=20.18"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "brand:sync": "node infrastructure/scripts/sync-brand-assets.mjs",
+    "dev": "npm run brand:sync && turbo run dev --parallel",
+    "build": "npm run brand:sync && turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "turbo run lint",
+    "db:generate": "npm run generate -w @trieagle/database",
+    "db:migrate": "npm run migrate:dev -w @trieagle/database",
+    "db:deploy": "npm run migrate:deploy -w @trieagle/database",
+    "db:seed": "npm run seed -w @trieagle/database",
+    "db:seed:demo": "npm run build -w @trieagle/api && node apps/api/dist/scripts/demo-seed.js",
+    "db:seed:demo-epaper": "node apps/api/dist/scripts/demo-seed.js --epaper",
+    "db:unseed:demo": "npm run build -w @trieagle/api && node apps/api/dist/scripts/demo-seed.js --remove",
+    "db:studio": "npm run studio -w @trieagle/database",
+    "infra:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infrastructure/docker/docker-compose.yml down",
+    "test:e2e:api": "node tests/integration/auth.e2e.cjs && node tests/integration/cms.e2e.cjs",
+    "test:e2e:ui": "node tests/e2e/admin-cms.e2e.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "playwright-core": "^1.50.0",
+    "turbo": "^2.5.0",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "@prisma/client@6.19.3": true,
+    "prisma@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "msgpackr-extract@3.0.7": true,
+    "ffmpeg-static@5.3.0": true
+  }
+}

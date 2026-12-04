@@ -1,0 +1,71 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayUnique, IsBoolean, IsDate, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, MaxLength, Min } from 'class-validator';
+import { ARTICLE_ACTIONS, ARTICLE_STATUSES, type ArticleAction, type ArticleStatusKey } from '@trieagle/shared';
+import { PageQueryDto } from '../../common/dto/pagination.dto.js';
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+const trimNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
+const nfc = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.normalize('NFC').trim() : value);
+
+export class CreateArticleDto {
+  @ApiProperty({ enum: ['en', 'hi'] }) @IsIn(['en', 'hi']) language!: 'en' | 'hi';
+  @ApiProperty() @Transform(nfc) @IsString() @Length(1, 300) headline!: string;
+  @ApiProperty() @IsUUID('4') categoryId!: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') reporterId?: string;
+  @ApiPropertyOptional({ description: 'Link as the other-language version of this article (never auto-translated)' })
+  @IsOptional() @IsUUID('4') counterpartOf?: string;
+}
+
+export class UpdateArticleDto {
+  @ApiProperty({ description: 'Version the client edited; a mismatch returns 409 instead of overwriting newer work' })
+  @IsInt() @Min(1) expectedVersion!: number;
+  @ApiPropertyOptional() @IsOptional() @Transform(nfc) @IsString() @Length(1, 300) headline?: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(400) subheadline?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(1000) summary?: string | null;
+  @ApiPropertyOptional({ description: 'TipTap/ProseMirror JSON document' }) @IsOptional() @IsObject() body?: Record<string, unknown>;
+  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(120) slug?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') featuredMediaId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(1000) featuredCaption?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(200) featuredCredit?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') reporterId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') categoryId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') subcategoryId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(120) seoTitle?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(320) seoDescription?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(4000) editorialNotes?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isBreaking?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isFeatured?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isSponsored?: boolean;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(120) sponsorLabel?: string | null;
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @ArrayUnique() @ArrayMaxSize(20) @IsUUID('4', { each: true }) tagIds?: string[];
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @ArrayUnique() @ArrayMaxSize(50) @IsUUID('4', { each: true }) editionIds?: string[];
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @ArrayUnique() @ArrayMaxSize(8) @IsUUID('4', { each: true }) relatedIds?: string[];
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(300) changeSummary?: string | null;
+}
+
+export class TransitionDto {
+  @ApiProperty({ enum: ARTICLE_ACTIONS }) @IsIn(ARTICLE_ACTIONS as unknown as string[]) action!: ArticleAction;
+  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) comment?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() scheduledFor?: Date;
+}
+
+export class CorrectionDto {
+  @ApiProperty({ enum: ['CORRECTION', 'CLARIFICATION', 'UPDATE', 'RIGHT_OF_REPLY'] })
+  @IsIn(['CORRECTION', 'CLARIFICATION', 'UPDATE', 'RIGHT_OF_REPLY']) kind!: 'CORRECTION' | 'CLARIFICATION' | 'UPDATE' | 'RIGHT_OF_REPLY';
+  @ApiProperty() @Transform(trim) @IsString() @Length(10, 2000) note!: string;
+}
+
+export class RestoreVersionDto {
+  @ApiProperty() @IsInt() @Min(1) expectedVersion!: number;
+}
+
+export class ArticleQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: ARTICLE_STATUSES }) @IsOptional() @IsIn(ARTICLE_STATUSES as unknown as string[]) status?: ArticleStatusKey;
+  @ApiPropertyOptional({ enum: ['en', 'hi'] }) @IsOptional() @IsIn(['en', 'hi']) language?: 'en' | 'hi';
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') categoryId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') reporterId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) q?: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(({ value }) => value === 'true' || value === true) @IsBoolean() mine?: boolean;
+  @ApiPropertyOptional({ enum: ['updated', 'published', 'created'] }) @IsOptional() @IsIn(['updated', 'published', 'created']) sort?: 'updated' | 'published' | 'created';
+}

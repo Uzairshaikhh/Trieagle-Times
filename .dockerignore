@@ -1,0 +1,16 @@
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/.env
+.env.*
+!.env.example
+!infrastructure/production/.env.production.example
+.local-demo
+storage
+tests
+.git
+**/.DS_Store
+apps/*/public/brand

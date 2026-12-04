@@ -1,0 +1,182 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState, type FormEvent } from 'react';
+import { Button, Field } from '@trieagle/ui';
+import { PageHeader } from '@/components/PageHeader';
+import { LangBadge, Notice, Select, StatusBadge, td, th } from '@/components/Kit';
+import { api } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth-context';
+import { errorMessage, useApi } from '@/lib/use-api';
+
+interface Pub { id: string; name: string; language: 'en' | 'hi'; frequency: string; editions: { id: string; name: string; isActive: boolean }[] }
+interface Tpl { id: string; familyKey: string; name: string; category: string; description: string; variants: { id: string; language: string; version: number }[] }
+interface Issue { id: string; language: string; issueDate: string; issueNumber: number; status: string; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; updatedAt: string }
+
+const tomorrow = () => new Date(Date.now() + 86400000 + 330 * 60000).toISOString().slice(0, 10);
+
+export default function IssuesPage() {
+  return (
+    <Suspense>
+      <Issues />
+    </Suspense>
+  );
+}
+
+function Issues() {
+  const { can } = useAuth();
+  const router = useRouter();
+  const preset = useSearchParams().get('template') ?? '';
+  const { data: issues } = useApi<Issue[]>('/newspapers');
+  const { data: pubs, reload: reloadPubs } = useApi<Pub[]>(can('issues.create') ? '/publications' : null);
+  const { data: tpls } = useApi<Tpl[]>(can('issues.create') ? '/templates' : null);
+  const [creating, setCreating] = useState(Boolean(preset));
+  const [pubId, setPubId] = useState('');
+  const [editionId, setEditionId] = useState('');
+  const [edMsg, setEdMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const pub = pubs?.find((p) => p.id === pubId);
+  const noEditions = Boolean(pub && !pub.editions.some((e) => e.isActive));
+
+  /** Adds the first edition without leaving the form, then selects it. */
+  async function addEdition(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!pub) return;
+    const f = new FormData(e.currentTarget);
+    setEdMsg(null);
+    try {
+      const ed = await api<{ id: string }>('/editions', { method: 'POST', body: JSON.stringify({ publicationId: pub.id, slug: f.get('slug'), name: f.get('name'), type: 'CITY', city: f.get('city') || undefined, state: f.get('state') || undefined }) });
+      await reloadPubs();
+      setEditionId(ed.id);
+    } catch (err) {
+      setEdMsg(errorMessage(err));
+    }
+  }
+  const usable = tpls?.filter((t) => !pub || t.variants.some((v) => v.language === pub.language)) ?? [];
+
+  async function create(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setMsg(null);
+    try {
+      const n = await api<{ id: string }>('/newspapers', {
+        method: 'POST',
+        body: JSON.stringify({ publicationId: pubId, editionId: f.get('editionId'), issueDate: f.get('issueDate'), templateId: f.get('templateId'), ...(f.get('issueNumber') ? { issueNumber: Number(f.get('issueNumber')) } : {}), ...(f.get('volumeNumber') ? { volumeNumber: Number(f.get('volumeNumber')) } : {}) }),
+      });
+      router.push(`/issues/${n.id}`);
+    } catch (err) {
+      setMsg(errorMessage(err));
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        kicker="Newspaper"
+        title="Issues"
+        description="Each issue is one edition on one date, built from a template in the publication's language. Open an issue to design its pages."
+        actions={can('issues.create') && <Button onClick={() => setCreating((v) => !v)}>{creating ? 'Close' : 'New issue'}</Button>}
+      />
+      {creating && (
+        <form onSubmit={create} className="mb-8 grid max-w-3xl gap-4 border border-border bg-warm p-5 md:grid-cols-2">
+          <Select label="Publication" value={pubId} onChange={(e) => { setPubId(e.target.value); setEditionId(''); }} required>
+            <option value="">Choose…</option>
+            {pubs?.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}{p.editions.some((e) => e.isActive) ? '' : ' (no editions yet)'}
+              </option>
+            ))}
+          </Select>
+          <Select label="Edition" name="editionId" required disabled={!pub || noEditions} value={editionId} onChange={(e) => setEditionId(e.target.value)}>
+            <option value="">{noEditions ? 'No editions yet — add one below' : 'Choose…'}</option>
+            {pub?.editions.filter((e) => e.isActive).map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </Select>
+          <Field label="Issue date" name="issueDate" type="date" defaultValue={tomorrow()} required />
+          <Select label="Template" name="templateId" required disabled={!pub} defaultValue={preset} key={`${pubId}-${preset}`}>
+            <option value="">Choose…</option>
+            {usable.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.familyKey} · {t.name}
+              </option>
+            ))}
+          </Select>
+          <Field label="Issue number" name="issueNumber" type="number" min={1} hint="Leave empty for the next number in this edition" />
+          <Field label="Volume" name="volumeNumber" type="number" min={1} />
+          {msg && (
+            <div className="md:col-span-2">
+              <Notice>{msg}</Notice>
+            </div>
+          )}
+          <div className="md:col-span-2">
+            <Button type="submit" disabled={!pubId}>
+              Create issue
+            </Button>
+          </div>
+        </form>
+      )}
+      {creating && noEditions && pub && (
+        <div className="-mt-4 mb-8 max-w-3xl border border-t-0 border-border bg-paper p-5" data-testid="quick-edition">
+          <p className="text-[14px] font-semibold">“{pub.name}” has no editions yet.</p>
+          <p className="mt-1 text-[13px] text-ink-2">An edition is the city or region this newspaper is printed for (for example Mumbai). Add the first one here; more can be added later under Editions.</p>
+          {can('editions.create') ? (
+            <form onSubmit={addEdition} className="mt-4 grid gap-3 md:grid-cols-4" lang={pub.language}>
+              <Field label="Edition name" name="name" required placeholder={pub.language === 'hi' ? 'मुंबई' : 'Mumbai'} />
+              <Field label="Web address (slug)" name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="mumbai" hint="small English letters, numbers, hyphens" />
+              <Field label="City" name="city" placeholder="Mumbai" />
+              <Field label="State" name="state" placeholder="Maharashtra" />
+              {edMsg && (
+                <div className="md:col-span-4">
+                  <Notice>{edMsg}</Notice>
+                </div>
+              )}
+              <div className="md:col-span-4">
+                <Button type="submit" variant="secondary">Add edition and use it</Button>
+              </div>
+            </form>
+          ) : (
+            <p className="mt-3 text-[13px]">Ask a Super Admin to add an edition under <Link className="text-navy underline" href="/editions">Editions</Link>.</p>
+          )}
+        </div>
+      )}
+      <table className="w-full border-collapse">
+        <thead>
+          <tr>
+            <th className={th}>Date</th>
+            <th className={th}>Edition</th>
+            <th className={th}>No.</th>
+            <th className={th}>Template</th>
+            <th className={th}>Status</th>
+            <th className={th} />
+          </tr>
+        </thead>
+        <tbody>
+          {issues?.map((n) => (
+            <tr key={n.id}>
+              <td className={td}>{new Date(n.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</td>
+              <td className={td}>
+                {n.edition.name} <LangBadge lang={n.language} />
+                <div className="text-[12px] text-ink-2">{n.publication.name}</div>
+              </td>
+              <td className={td}>{n.issueNumber}</td>
+              <td className={td}>{n.templateVersion ? `${n.templateVersion.template.familyKey} v${n.templateVersion.version}` : '—'}</td>
+              <td className={td}>
+                <StatusBadge status={n.status} />
+              </td>
+              <td className={td}>
+                <Link className="font-medium text-navy hover:underline" href={`/issues/${n.id}`}>
+                  Open
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {issues && issues.length === 0 && <p className="mt-6 text-[14px] text-ink-2">No issues yet.</p>}
+    </>
+  );
+}

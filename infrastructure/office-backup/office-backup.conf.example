@@ -1,0 +1,20 @@
+# TRIEAGLE TIMES — office backup settings. Copy to office-backup.conf on the office computer and fill in.
+# Keep this file private (it holds the read-only storage password). Never paste it into chat or email.
+
+# Your hosting server (VPS): its domain name or IP address, and the SSH port (usually 22)
+VPS_HOST=your-server.example.com
+VPS_PORT=22
+
+# The office computer's private key made with: ssh-keygen -t ed25519 -f trieagle-backup-key
+SSH_KEY=C:\TrieagleBackup\trieagle-backup-key
+
+# Where the copies go: the WD My Cloud share (Windows: \\MYCLOUDEX2ULTRA\TrieagleBackup ; Mac: /Volumes/TrieagleBackup)
+NAS_DIR=\\MYCLOUDEX2ULTRA\TrieagleBackup
+
+# The READ-ONLY storage login from the server's infrastructure/production/.env
+MINIO_BACKUP_USER=office-backup
+MINIO_BACKUP_PASSWORD=
+
+# How long to keep things on the NAS
+KEEP_DATABASE_DAYS=90
+KEEP_CHANGED_FILES_DAYS=30

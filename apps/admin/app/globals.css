@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@import "@trieagle/ui/styles/tokens.css";
+@source "../../../packages/ui/src";
+
+/* Article body inside the editor — mirrors the website's article typography. */
+.tt-prose p { margin: 0 0 0.9em; }
+.tt-prose h2 { font-size: 1.35em; font-weight: 700; margin: 1.3em 0 0.5em; line-height: 1.25; }
+.tt-prose h3 { font-size: 1.12em; font-weight: 700; margin: 1.1em 0 0.4em; }
+.tt-prose ul { list-style: disc; padding-left: 1.4em; margin: 0 0 0.9em; }
+.tt-prose ol { list-style: decimal; padding-left: 1.4em; margin: 0 0 0.9em; }
+.tt-prose blockquote { border-left: 3px solid var(--color-brand-red); padding-left: 1em; color: var(--color-ink-2); font-style: italic; margin: 0 0 0.9em; }
+.tt-prose a { color: var(--color-navy); text-decoration: underline; text-underline-offset: 2px; }
+.tt-prose hr { border: 0; border-top: 1px solid var(--color-rule); margin: 1.5em 0; }
+.tt-prose:lang(hi) blockquote { font-style: normal; }
+.tt-prose p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--color-ink-2); float: left; height: 0; pointer-events: none; }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  html, body { background: #fff !important; }
+  .no-print { display: none !important; }
+}
+
+/* Embedded media in the article editor: a non-editable card per video / image / gallery. */
+.tt-prose figure.tt-embed { display: flex; flex-direction: column; gap: 2px; margin: 1em 0; padding: 12px 14px; border: 1px solid #c9d3df; border-left: 4px solid #183451; background: #f3f6fa; font-family: var(--font-sans); font-size: 13.5px; cursor: grab; }
+.tt-prose figure.tt-embed strong { color: #183451; }
+.tt-prose figure.tt-embed span { color: #626262; }
+.tt-prose figure.tt-embed.ProseMirror-selectednode { outline: 2px solid #c60202; outline-offset: 2px; }

@@ -1,0 +1,91 @@
+/*
+ * Trieagle Times design tokens (Tailwind CSS v4 @theme).
+ * Import AFTER `@import "tailwindcss";` in each app's globals.css.
+ *
+ * Surfaces are ~85–90% white / warm-white. Navy and gold are used sparingly for
+ * refinement; brand red is reserved for publication identity and editorial highlights.
+ * Brand navy/red are sampled from the official logo and must not be changed.
+ */
+@theme {
+  --color-paper: #ffffff;
+  --color-warm: #faf9f6;
+  --color-neutral-50: #f4f3ef;
+  --color-highlight: #f0eee8;
+  --color-ink: #171717;
+  --color-ink-2: #626262;
+  --color-border: #e7e5df;
+  --color-rule: #bdb8ad;
+  --color-navy: #183451;
+  --color-gold: #a6814d;
+  --color-gold-ink: #7a5c2e; /* gold for small text: 5.8:1 on warm paper (AA) */
+  --color-brand-navy: #011c34;
+  --color-brand-red: #c60202;
+  --color-success: #1f6b3a;
+  --color-warning: #8a5a00;
+  --color-danger: #a11212;
+
+  /* Self-hosted via Fontsource (OFL-1.1); loaded in each app's root layout. */
+  --font-latin-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-latin-sans: "Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: var(--font-latin-serif);
+  --font-sans: var(--font-latin-sans);
+  --font-deva-serif: "Noto Serif Devanagari Variable", "Noto Serif Devanagari", serif;
+  --font-deva-sans: Mukta, "Noto Sans Devanagari", sans-serif;
+
+  --text-kicker: 0.6875rem;
+  --text-kicker--letter-spacing: 0.12em;
+  --text-display: 3.25rem;
+  --text-display--line-height: 1.04;
+
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --shadow-hairline: 0 0 0 1px var(--color-border);
+  --shadow-lift: 0 1px 2px rgb(23 23 23 / 0.06);
+}
+
+@layer base {
+  html {
+    background: var(--color-warm);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  /*
+   * Language-scoped font stacks. Utilities such as .font-serif read var(--font-serif), so
+   * swapping the variables (rather than font-family) lets Hindi content win over utility
+   * classes, and English islands inside Hindi pages (lang="en") switch back correctly.
+   */
+  :lang(hi) {
+    --font-serif: var(--font-deva-serif);
+    --font-sans: var(--font-deva-sans);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    letter-spacing: 0 !important; /* tracking breaks Devanagari shirorekha joins */
+  }
+  :lang(en) {
+    --font-serif: var(--font-latin-serif);
+    --font-sans: var(--font-latin-sans);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-highlight);
+  }
+}
+
+@utility hairline {
+  border-color: var(--color-border);
+}
+@utility rule-double {
+  border-top: 3px double var(--color-ink);
+}
+@utility kicker {
+  font-family: var(--font-sans);
+  font-size: var(--text-kicker);
+  font-weight: 700;
+  letter-spacing: var(--text-kicker--letter-spacing);
+  text-transform: uppercase;
+}
