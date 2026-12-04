@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { extraLang } from '@/lib/translated';
+import { TArticle, THome, TPage, TSearch, TSection, TVideo } from '@/components/translated/Translated';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Shell } from '@/components/news/Shell';
@@ -16,7 +18,7 @@ const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 const load = async (params: P) => {
   const { lang: l, slug } = await params;
   const lang = parseLang(l);
-  return lang ? { lang, v: await getPublic<VideoCard & { more: VideoCard[]; transcript?: string | null }>(`/video/${lang}/${encodeURIComponent(decodeURIComponent(slug).normalize('NFC'))}`) } : null;
+  return lang ? { lang, v: await getPublic<VideoCard & { more: VideoCard[]; transcript?: string | null; subtitles?: { id: string; language: string; label: string; src: string }[] }>(`/video/${lang}/${encodeURIComponent(decodeURIComponent(slug).normalize('NFC'))}`) } : null;
 };
 export async function generateMetadata({ params }: { params: P }): Promise<Metadata> {
   const r = await load(params);
@@ -31,6 +33,12 @@ export async function generateMetadata({ params }: { params: P }): Promise<Metad
 }
 
 export default async function VideoPage({ params }: { params: P }) {
+  const ext = await extraLang((await params).lang);
+  if (ext) {
+    const out = await TVideo({ lang: ext, slug: decodeURIComponent((await params).slug).normalize('NFC') });
+    if (!out) notFound();
+    return out;
+  }
   const r = await load(params);
   if (!r?.v) notFound();
   const { lang, v } = r;
@@ -60,7 +68,7 @@ export default async function VideoPage({ params }: { params: P }) {
         </nav>
         <div className={portrait ? 'grid gap-8 lg:grid-cols-[400px_minmax(0,1fr)]' : ''}>
           <div className={portrait ? 'mx-auto w-full max-w-[400px]' : '-mx-4 sm:mx-0'}>
-            <VideoPlayer id={v.id} title={v.title} sources={v.sources} embedUrl={v.embedUrl} poster={v.thumbnail} width={v.width} height={v.height} lang={lang} className="shadow-[0_10px_40px_rgb(1_28_52/0.25)]" />
+            <VideoPlayer id={v.id} title={v.title} sources={v.sources} embedUrl={v.embedUrl} poster={v.thumbnail} width={v.width} height={v.height} lang={lang} subtitles={v.subtitles} defaultSubtitle={lang} className="shadow-[0_10px_40px_rgb(1_28_52/0.25)]" />
           </div>
           <div className={portrait ? '' : 'mx-auto mt-6 max-w-[860px]'}>
             <p className="flex flex-wrap items-center gap-2 text-[12.5px]">

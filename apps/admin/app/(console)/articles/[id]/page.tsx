@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AssistPanel, CaptionIdeas } from '@/components/AssistPanel';
+import { TranslationsPanel } from '@/components/TranslationPanels';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Badge, Button, Field, cx } from '@trieagle/ui';
 import { slugify } from '@trieagle/validation';
@@ -552,6 +553,10 @@ export default function ArticleEditorPage() {
                 )}
               </>
             )}
+          </Panel>
+
+          <Panel title="Translations" defaultOpen={false}>
+            <TranslationsPanel type="ARTICLE" id={article.id} sourceLang={lang} />
           </Panel>
 
           <Panel title="Assistant" defaultOpen={false}>

@@ -1,6 +1,7 @@
 'use client';
 
 import { TranscriptPanel } from '@/components/TranscriptPanel';
+import { SubtitlesPanel, TranslationsPanel } from '@/components/TranslationPanels';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { use, useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -300,6 +301,14 @@ export default function VideoEditor({ params }: { params: Promise<{ id: string }
               )}
             </section>
           )}
+          <section className="border border-border p-4" aria-label="Subtitles">
+            <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-wider">Subtitles</h2>
+            <SubtitlesPanel videoId={id} language={v.language} uploaded={v.provider === 'UPLOAD'} />
+          </section>
+          <section className="border border-border p-4" aria-label="Translations">
+            <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-wider">Title & description translations</h2>
+            <TranslationsPanel type="VIDEO" id={id} sourceLang={v.language} />
+          </section>
           <section className="border border-border p-4" aria-label="Transcript">
             <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-wider">Transcript</h2>
             <TranscriptPanel kind="videos" id={id} language={v.language} uploaded={v.provider === 'UPLOAD'} />

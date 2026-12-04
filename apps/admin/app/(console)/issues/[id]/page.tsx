@@ -9,30 +9,53 @@ import { IssueWorkflowPanel, type Workflow } from '@/components/IssueWorkflowPan
 import { PageDesignPanel } from '@/components/PageDesignPanel';
 import { Notice, Select, StatusBadge } from '@/components/Kit';
 import { PageCanvas, pageProblems, usePageLayout } from '@/components/designer/PageCanvas';
-import { api } from '@/lib/api-client';
+import { ApiError, api } from '@/lib/api-client';
+import { ISSUE_MAX_PAGES, PAGE_PURPOSES } from '@trieagle/shared';
 import { useAuth } from '@/lib/auth-context';
 import type { DPage } from '@/lib/designer';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 
-interface Issue { id: string; editionId?: string; language: string; issueDate: string; issueNumber: number; status: string; editable: boolean; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; pages: { pageNumber: number; role: string; revision: number }[] }
+interface Issue { id: string; editionId?: string; language: string; issueDate: string; issueNumber: number; status: string; editable: boolean; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; pages: { pageNumber: number; role: string; label?: string | null; revision: number }[] }
 interface Ads { bookings: { id: string; bookingNumber: string; advertiser: string; pageNumber: number | null; placement: string | null; widthColumns: number | null; heightCm: number | null; status: string; hasApprovedCreative: boolean; placedIn: string | null }[]; zones: { id: string; name: string; pageNumber: number; widthMm: number; heightMm: number; placement: string; bookingId: string | null }[] }
 interface UserLite { id: string; displayName: string; status: string; roles: { key: string }[] }
 
 const ROLE: Record<string, string> = { FRONT: 'Front page', NATIONAL_STATE: 'National & State', CITY_REGIONAL: 'City & Region', BACK: 'Back page', INSIDE: 'Inside page' };
 
-function Thumb({ issueId, n, role }: { issueId: string; n: number; role: string }) {
+function Thumb({ issueId, n, role, label, total, editable, busy, act, onDragStart, onDrop }: { issueId: string; n: number; role: string; label?: string | null; total: number; editable: boolean; busy: boolean; act: (what: 'duplicate' | 'insert' | 'blank' | 'delete' | 'label', n: number) => void; onDragStart: (n: number) => void; onDrop: (n: number) => void }) {
   const { data } = useApi<DPage>(`/newspapers/${issueId}/pages/${n}`);
   const { layout } = usePageLayout(data);
   const problems = data ? pageProblems(data, layout) : [];
   const errors = problems.filter((p) => p.level === 'error').length;
+  const [over, setOver] = useState(false);
   return (
-    <Link href={`/issues/${issueId}/pages/${n}`} className="group block">
-      <div className="overflow-hidden border border-border bg-[#e9e7e1] transition-shadow group-hover:shadow-md">{data ? <PageCanvas data={data} layout={layout} zoom={0.2} guides={false} /> : <div className="h-[340px]" />}</div>
-      <p className="mt-2 text-[13.5px] font-semibold">
-        {n}. {ROLE[role] ?? role}
+    <div
+      data-testid={`page-card-${n}`}
+      draggable={editable && n !== 1}
+      onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(n)); onDragStart(n); }}
+      onDragOver={(e) => { if (editable && n !== 1) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); onDrop(n); }}
+      className={over ? 'outline outline-2 outline-offset-4 outline-navy' : ''}
+    >
+      <Link href={`/issues/${issueId}/pages/${n}`} className="group block">
+        <div className="overflow-hidden border border-border bg-[#e9e7e1] transition-shadow group-hover:shadow-md">{data ? <PageCanvas data={data} layout={layout} zoom={0.2} guides={false} /> : <div className="h-[340px]" />}</div>
+      </Link>
+      <p className="mt-2 flex items-center gap-1.5 text-[13.5px] font-semibold">
+        {editable && n !== 1 && <span aria-hidden className="cursor-grab text-ink-2" title="Drag to reorder">⠿</span>}
+        {n}. {label || (ROLE[role] ?? role)}
+        {label && <span className="text-[11.5px] font-normal text-ink-2">({ROLE[role] ?? role})</span>}
       </p>
       <p className={errors ? 'text-[12.5px] text-danger' : 'text-[12.5px] text-ink-2'}>{data ? (errors ? `${errors} layout problem${errors === 1 ? '' : 's'}` : problems.length ? `${problems.length} warning${problems.length === 1 ? '' : 's'}` : 'No layout problems') : 'Loading…'}</p>
-    </Link>
+      {editable && (
+        <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-1 text-[12px]">
+          <button type="button" disabled={busy} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('label', n)}>Purpose</button>
+          <button type="button" disabled={busy || total >= ISSUE_MAX_PAGES} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('duplicate', n)}>Duplicate</button>
+          <button type="button" disabled={busy || total >= ISSUE_MAX_PAGES} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('insert', n)}>Insert after</button>
+          <button type="button" disabled={busy || total >= ISSUE_MAX_PAGES} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('blank', n)}>Blank after</button>
+          {n !== 1 && <button type="button" disabled={busy} className="text-danger hover:underline disabled:opacity-50" onClick={() => act('delete', n)} data-testid={`delete-page-${n}`}>Delete</button>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -46,6 +69,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
   const [msg, setMsg] = useState<{ tone: 'error' | 'success' | 'info'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
   const editable = Boolean(data?.editable && can('designer.use') && can('issues.update'));
 
   const run = async (fn: () => Promise<unknown>, ok: string | ((r: unknown) => string)) => {
@@ -116,21 +140,83 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => api<{ placed: unknown[] }>(`/newspapers/${id}/autofill`, { method: 'POST' }), (r) => `Auto-fill placed ${(r as { placed: unknown[] }).placed.length} stories in empty slots. Nothing already placed was changed.`)}>
               Auto-fill empty story slots
             </Button>
-            <Button size="sm" variant="secondary" disabled={busy || data.pageCount >= 64} onClick={() => void run(() => api(`/newspapers/${id}/pages`, { method: 'POST', body: JSON.stringify({ count: 4 }) }), 'Four inside pages added before the back page.')}>
-              + 4 pages
-            </Button>
-            {data.pageCount > 4 && (
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => window.confirm('Remove the last four inside pages and everything on them?') && void run(() => api(`/newspapers/${id}/pages?count=4`, { method: 'DELETE' }), 'Four inside pages removed.')}>
-                − 4 pages
-              </Button>
-            )}
+            <Link href={`/issues/${id}/preview`} className="inline-flex h-8 items-center border border-border px-3 text-[13px] font-semibold hover:bg-warm">Preview whole newspaper</Link>
           </>
         )}
       </div>
+      {editable && (
+        <form
+          className="mb-5 flex flex-wrap items-end gap-3 border border-border bg-paper p-3 text-[13px]"
+          data-testid="add-pages"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const count = Number(f.get('count'));
+            const where = String(f.get('where'));
+            const kind = String(f.get('kind'));
+            const after = where === 'end' ? data.pageCount : where === 'beforeBack' ? Math.max(1, data.pageCount - 1) : Number(where);
+            void run(() => api(`/newspapers/${id}/pages`, { method: 'POST', body: JSON.stringify({ count, after, kind }) }), `${count} page${count === 1 ? '' : 's'} added. The newspaper now has ${data.pageCount + count} pages.`);
+          }}
+        >
+          <label className="flex flex-col gap-1 font-medium">Add pages<input name="count" type="number" min={1} max={ISSUE_MAX_PAGES - data.pageCount} defaultValue={4} required className="h-9 w-20 border border-border px-2" /></label>
+          <label className="flex flex-col gap-1 font-medium">Where
+            <select name="where" defaultValue="beforeBack" className="h-9 border border-border px-2">
+              <option value="beforeBack">Before the back page</option>
+              <option value="end">At the end</option>
+              {data.pages.slice(0, -1).map((p) => <option key={p.pageNumber} value={p.pageNumber}>After page {p.pageNumber}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 font-medium">Pages
+            <select name="kind" defaultValue="design" className="h-9 border border-border px-2">
+              <option value="design">With the template’s inside designs</option>
+              <option value="blank">Blank (grid only)</option>
+            </select>
+          </label>
+          <Button size="sm" type="submit" disabled={busy || data.pageCount >= ISSUE_MAX_PAGES}>Add</Button>
+          <span className="text-ink-2">{data.pageCount} of up to {ISSUE_MAX_PAGES} pages. Printers usually need a multiple of 4; the checks remind you.</span>
+        </form>
+      )}
       {!data.editable && <Notice tone="info">{data.status === 'PENDING_APPROVAL' ? 'This issue is with the Super Admin for approval; its pages are read-only for you.' : 'This issue is no longer editable. Published and rejected issues are kept exactly as they were.'}</Notice>}
-      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4" key={tick}>
+      <datalist id="page-purposes">{PAGE_PURPOSES.map((x) => <option key={x} value={x} />)}</datalist>
+      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4" key={tick} data-testid="page-grid">
         {data.pages.map((p) => (
-          <Thumb key={`${p.pageNumber}-${p.revision}`} issueId={id} n={p.pageNumber} role={p.role} />
+          <Thumb
+            key={`${p.pageNumber}-${p.revision}`}
+            issueId={id}
+            n={p.pageNumber}
+            role={p.role}
+            label={p.label}
+            total={data.pageCount}
+            editable={editable}
+            busy={busy}
+            onDragStart={(n) => setDragFrom(n)}
+            onDrop={(n) => {
+              if (dragFrom && dragFrom !== n) void run(() => api(`/newspapers/${id}/pages-move`, { method: 'POST', body: JSON.stringify({ from: dragFrom, to: n }) }), `Page ${dragFrom} moved to position ${n}.`);
+              setDragFrom(null);
+            }}
+            act={(what, n) => {
+              if (what === 'duplicate') void run(() => api(`/newspapers/${id}/pages/${n}/duplicate`, { method: 'POST' }), `Page ${n} duplicated as page ${n + 1} (design only; stories are never placed twice).`);
+              if (what === 'insert') void run(() => api(`/newspapers/${id}/pages`, { method: 'POST', body: JSON.stringify({ count: 1, after: n }) }), `New page added after page ${n}.`);
+              if (what === 'blank') void run(() => api(`/newspapers/${id}/pages`, { method: 'POST', body: JSON.stringify({ count: 1, after: n, kind: 'blank' }) }), `Blank page added after page ${n}.`);
+              if (what === 'label') {
+                const v = window.prompt(`Purpose of page ${n} (e.g. Sports, Business, Opinion). Leave empty to clear.`, data.pages.find((x) => x.pageNumber === n)?.label ?? '');
+                if (v !== null) void run(() => api(`/newspapers/${id}/pages/${n}/meta`, { method: 'PATCH', body: JSON.stringify({ label: v.trim() || null }) }), v.trim() ? `Page ${n}: ${v.trim()}. Auto-fill uses it to choose stories.` : `Purpose of page ${n} cleared.`);
+              }
+              if (what === 'delete' && window.confirm(`Delete page ${n}? The pages after it move up.`)) {
+                void run(async () => {
+                  try {
+                    return await api(`/newspapers/${id}/pages/${n}`, { method: 'DELETE' });
+                  } catch (e) {
+                    if (e instanceof ApiError && e.code === 'PAGE_HAS_CONTENT') {
+                      if (!window.confirm(`${e.message}\n\nDelete page ${n} anyway?`)) throw new Error('Page kept.');
+                      return api(`/newspapers/${id}/pages/${n}?force=true`, { method: 'DELETE' });
+                    }
+                    throw e;
+                  }
+                }, `Page ${n} deleted.`);
+              }
+            }}
+          />
         ))}
       </div>
 

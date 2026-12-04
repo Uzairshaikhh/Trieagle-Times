@@ -22,7 +22,7 @@ import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
-import { getPrisma, type Prisma } from '@trieagle/database';
+import { getPrisma, translationTick, type Prisma } from '@trieagle/database';
 import { createStorage, storageConfigFromEnv } from '@trieagle/storage';
 import { processImage } from './image-pipeline';
 import { transcriptionTick } from './transcribe';
@@ -194,7 +194,7 @@ async function tick() {
   await prisma.video.updateMany({ where: { processing: 'PROCESSING', processingStartedAt: { lt: new Date(Date.now() - STALE_MIN * 60_000) } }, data: { processing: 'QUEUED' } });
   const next = await prisma.video.findFirst({ where: { processing: 'QUEUED' }, orderBy: { updatedAt: 'asc' }, select: { id: true, processingAttempts: true } });
   // Transcripts run when no video is waiting (videos must become playable first).
-  if (!next) return transcriptionTick({ prisma, storage, ffmpeg: FFMPEG, run, log });
+  if (!next) return (await transcriptionTick({ prisma, storage, ffmpeg: FFMPEG, run, log })) || (await translationTick(prisma));
   const claimed = await prisma.video.updateMany({ where: { id: next.id, processing: 'QUEUED' }, data: { processing: 'PROCESSING', processingStartedAt: new Date(), processingAttempts: { increment: 1 } } });
   if (claimed.count !== 1) return true; // another worker took it
   const t0 = Date.now();

@@ -598,7 +598,9 @@ export class PublicContentService {
     const more = related.length >= 4 ? related.map((x) => this.video(x)) : (await this.videos(language, v.kind, 9)).filter((x) => x.slug !== v.slug).slice(0, 8);
     // Only a transcript an editor has approved is shown to readers.
     const tr = await this.prisma.transcript.findFirst({ where: { subjectType: 'VIDEO', subjectId: v.id, status: 'APPROVED' }, select: { text: true } });
-    return { ...this.video(v), more, transcript: tr?.text ?? null };
+    // Approved subtitle tracks (uploaded videos only; YouTube/Vimeo players carry their own).
+    const subtitles = v.provider === 'UPLOAD' ? (await this.prisma.subtitleTrack.findMany({ where: { videoId: v.id, status: 'APPROVED' }, orderBy: { language: 'asc' }, select: { id: true, language: true, label: true } })).map((t) => ({ ...t, src: `/api/v1/public/subtitles/${t.id}.vtt` })) : [];
+    return { ...this.video(v), more, transcript: tr?.text ?? null, subtitles };
   }
 
   /** TRIEAGLE SHORTS feed: vertical shorts first; optionally starting at one short. */

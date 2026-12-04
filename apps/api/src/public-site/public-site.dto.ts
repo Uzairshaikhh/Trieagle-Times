@@ -6,8 +6,9 @@ const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? val
 const trimNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.normalize('NFC').trim() || null : value);
 
 export class PageViewDto {
-  @ApiProperty() @IsString() @MaxLength(400) @Matches(/^\/(en|hi)(\/|$)/) path!: string;
-  @ApiProperty({ enum: ['en', 'hi'] }) @IsIn(['en', 'hi']) language!: 'en' | 'hi';
+  @ApiProperty() @IsString() @MaxLength(400) @Matches(/^\/[a-z]{2,3}(\/|$)/) path!: string;
+  /** en, hi, or a switched-on translated website language. */
+  @ApiProperty() @Matches(/^[a-z]{2,3}$/) language!: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') articleId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) @Matches(/^[a-z0-9-]+$/) section?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) @Matches(/^[a-z0-9-]+$/) edition?: string;

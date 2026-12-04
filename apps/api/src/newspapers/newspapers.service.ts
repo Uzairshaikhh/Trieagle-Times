@@ -8,6 +8,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { blankPage } from './page-tools.js';
 import { pageOpSchema, type CreateIssueDto, type PageOp, type WriteStoryDto } from './newspapers.dto.js';
 
 const PLACEABLE = ['APPROVED', 'SCHEDULED', 'PUBLISHED'] as const;
@@ -102,7 +103,24 @@ export class NewspapersService {
     const issueNumber = dto.issueNumber ?? ((await this.prisma.newspaper.aggregate({ where: { editionId: edition.id }, _max: { issueNumber: true } }))._max.issueNumber ?? 0) + 1;
     if (await this.prisma.newspaper.findUnique({ where: { editionId_issueNumber: { editionId: edition.id, issueNumber } } }))
       throw new ConflictException({ message: `Issue No. ${issueNumber} already exists for ${edition.name}`, code: 'DUPLICATE_ISSUE_NUMBER' });
-    const pages = variant.pages.map((p) => materializePage(variant, p));
+    // Any page count: front = the design's front page, last = its back page, pages in between
+    // cycle through its inside pages (a design with no inside pages gets blank inside pages).
+    const L = variant.pages.length;
+    const want = dto.pageCount ?? L;
+    const plan: { idx: number | null; role: 'FRONT' | 'BACK' | null }[] =
+      want === L
+        ? variant.pages.map((_, i) => ({ idx: i, role: null }))
+        : Array.from({ length: want }, (_, i) => {
+            if (i === 0) return { idx: 0, role: null };
+            if (i === want - 1) return { idx: L > 1 ? L - 1 : null, role: 'BACK' as const };
+            return { idx: L > 2 ? 1 + ((i - 1) % (L - 2)) : null, role: null };
+          });
+    const pages = plan.map(({ idx, role }) => {
+      if (idx === null) return blankPage(variant, role ?? 'INSIDE');
+      const spec = variant.pages[idx]!;
+      const r = role ?? (want !== L && spec.role === 'BACK' ? 'INSIDE' : spec.role);
+      return materializePage(variant, { ...spec, role: r });
+    });
     const issue = await this.prisma.$transaction(async (tx) => {
       const n = await tx.newspaper.create({
         data: {
@@ -114,6 +132,7 @@ export class NewspapersService {
           issueNumber,
           volumeNumber: dto.volumeNumber ?? null,
           title: dto.title ?? null,
+          isSpecialEdition: dto.isSpecialEdition ?? false,
           pageCount: pages.length,
           templateVersionId: tv.id,
           createdById: u.id,
@@ -121,7 +140,7 @@ export class NewspapersService {
       });
       for (const [i, p] of pages.entries()) {
         const page = await tx.newspaperPage.create({
-          data: { newspaperId: n.id, pageNumber: i + 1, role: p.role, language: p.language, pageTemplateId: tv.pages[i]?.id ?? null, widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid as unknown as Prisma.InputJsonValue, background: p.background },
+          data: { newspaperId: n.id, pageNumber: i + 1, role: p.role, language: p.language, pageTemplateId: plan[i]!.idx === null ? null : (tv.pages[plan[i]!.idx!]?.id ?? null), widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid as unknown as Prisma.InputJsonValue, background: p.background },
         });
         // Create first without thread links (FK targets must exist), then link.
         await tx.pageBlock.createMany({
@@ -142,7 +161,7 @@ export class NewspapersService {
         edition: { select: { id: true, name: true, slug: true } },
         publication: { select: { id: true, name: true, language: true } },
         templateVersion: { select: { id: true, version: true, template: { select: { id: true, familyKey: true, name: true } } } },
-        pages: { orderBy: { pageNumber: 'asc' }, select: { id: true, pageNumber: true, role: true, revision: true, updatedAt: true, _count: { select: { blocks: true } } } },
+        pages: { orderBy: { pageNumber: 'asc' }, select: { id: true, pageNumber: true, role: true, label: true, revision: true, updatedAt: true, _count: { select: { blocks: true } } } },
       },
     });
     if (!n) throw new NotFoundException();
@@ -182,7 +201,7 @@ export class NewspapersService {
     const pub = await this.prisma.publicationProfile.findFirst({ where: { publicationId: n.publicationId } }).catch(() => null);
     return {
       issue: { id: n.id, language, issueLanguage: n.language, edition: edition ?? null, status: n.status, issueDate: n.issueDate, issueNumber: n.issueNumber, volumeNumber: n.volumeNumber, editable: u ? canEditIssue(n.status, u.permissions) : false, pageCount: n.pageCount, editionId: n.editionId, publicationId: n.publicationId },
-      page: { id: p.id, pageNumber: p.pageNumber, role: p.role, language, templateVersionId: source?.id ?? null, widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid, background: p.background, revision: p.revision },
+      page: { id: p.id, pageNumber: p.pageNumber, role: p.role, label: p.label, language, templateVersionId: source?.id ?? null, widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid, background: p.background, revision: p.revision },
       palette: variant?.palette ?? {},
       typography: variant?.typography ?? {},
       profile: pub,

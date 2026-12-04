@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cx } from '@trieagle/ui';
 import { Shell, Pager } from '@/components/news/Shell';
+import { EpaperLanguageTabs } from '@/components/news/EpaperLanguageTabs';
 import { SectionHeader } from '@/components/news/Blocks';
 import { getPublic, type EpaperCard, type EpaperList } from '@/lib/site';
 import { parseLang, t } from '@/lib/i18n';
@@ -48,7 +49,7 @@ export default async function EpaperPage({ params, searchParams }: { params: Pro
     <Shell lang={lang}>
       <div className="py-8">
         <SectionHeader title={t(lang).ui.epaper} lang={lang} as="h1" />
-        <p className="mb-2"><Link href={`/${hi ? 'en' : 'hi'}/epaper`} lang={hi ? 'en' : 'hi'} className="text-[14px] font-semibold text-brand-red hover:underline">{hi ? 'English e-paper →' : 'हिन्दी ई-पेपर →'}</Link></p>
+        <EpaperLanguageTabs lang={lang} />
         <p className="mb-6 max-w-[720px] text-ink-2">{hi ? 'Trieagle Times का ई-पेपर सभी पाठकों के लिए निःशुल्क है — मुद्रित अख़बार जैसा ही, पृष्ठ-दर-पृष्ठ।' : 'The Trieagle Times e-paper is free for every reader — the printed newspaper, page by page.'}</p>
 
         {!data || (!data.total && !filtered) ? (

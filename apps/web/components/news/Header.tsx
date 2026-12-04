@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { LanguageMenu } from '@/components/translated/LanguageMenu';
+import type { SiteLang } from '@/lib/translated';
 import type { LanguageCode } from '@trieagle/shared';
 import { Logo, cx } from '@trieagle/ui';
 import { formatDateLine, NAV_LABELS, NAV_SLUGS, t } from '@/lib/i18n';
@@ -45,7 +47,7 @@ const ddLink = 'block px-4 py-2 text-[14px] font-medium normal-case tracking-nor
  * live in “More”. Phones get a slide-out drawer and an expandable search instead of a
  * scrolling strip.
  */
-export function Header({ lang, editions, edition, active }: { lang: LanguageCode; editions: EditionRef[]; edition?: string | null; active?: string }) {
+export function Header({ lang, editions, edition, active, languages = [] }: { lang: LanguageCode; editions: EditionRef[]; edition?: string | null; active?: string; languages?: SiteLang[] }) {
   const d = t(lang);
   const ui = d.ui;
   const other: LanguageCode = lang === 'en' ? 'hi' : 'en';
@@ -75,6 +77,7 @@ export function Header({ lang, editions, edition, active }: { lang: LanguageCode
           <div className="flex shrink-0 items-center gap-4">
             <EditionPicker lang={lang} editions={editions} current={edition} label={ui.yourEdition} allLabel={ui.allIndia} />
             <Link href={`/${other}`} hrefLang={other} lang={other} className="font-semibold text-ink hover:text-brand-red">{d.switchTo}</Link>
+            <LanguageMenu langs={languages} current={lang} label={lang === 'hi' ? 'भाषाएँ' : 'Languages'} />
           </div>
         </div>
       </div>

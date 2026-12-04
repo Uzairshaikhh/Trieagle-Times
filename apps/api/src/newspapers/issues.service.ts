@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { generateScheduledIssues, type Prisma } from '@trieagle/database';
-import { canEditIssue, checkIssueTransition, issueActionsFor, type IssueStatusKey } from '@trieagle/shared';
+import { ISSUE_MAX_PAGES, canEditIssue, checkIssueTransition, issueActionsFor, type IssueStatusKey } from '@trieagle/shared';
 import { nextDocumentNumber } from '../commercial/sequence.js';
-import { materializePage, variantSpecSchema } from '@trieagle/template-schema';
+import { materializePage, variantSpecSchema, type MaterializedPage } from '@trieagle/template-schema';
+import { blankPage } from './page-tools.js';
 import { bodyToParagraphs } from '@trieagle/validation';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -28,6 +29,28 @@ const ROLE_SECTIONS: Record<string, string[]> = {
   BACK: ['sports', 'business', 'technology', 'entertainment'],
   INSIDE: ['world', 'business', 'technology', 'entertainment', 'lifestyle', 'education', 'national'],
 };
+
+/** Sections for a page purpose label (free text; matched by key words, English or Hindi). */
+const LABEL_SECTIONS: [RegExp, string[]][] = [
+  [/national|राष्ट्रीय|देश/i, ['national', 'state']],
+  [/international|world|विदेश|दुनिया/i, ['world']],
+  [/maharashtra|महाराष्ट्र/i, ['maharashtra', 'state']],
+  [/mumbai|city|मुंबई|शहर/i, ['city', 'maharashtra']],
+  [/politic|राजनीति/i, ['politics']],
+  [/business|financ|econom|व्यापार|कारोबार/i, ['business']],
+  [/legal|law|court|कानून|अदालत/i, ['legal']],
+  [/investigat|अन्वेषण|पड़ताल/i, ['investigation']],
+  [/tech|प्रौद्योगिकी|तकनीक/i, ['technology']],
+  [/sport|खेल/i, ['sports']],
+  [/entertain|मनोरंजन/i, ['entertainment']],
+  [/lifestyle|जीवनशैली/i, ['lifestyle']],
+  [/opinion|editorial|संपादकीय|विचार/i, ['opinion']],
+  [/education|शिक्षा/i, ['education']],
+];
+function labelSections(label: string): string[] | null {
+  const hits = LABEL_SECTIONS.filter(([re]) => re.test(label)).flatMap(([, s]) => s);
+  return hits.length ? [...new Set(hits)] : null;
+}
 
 interface Content {
   slot?: { kind: string; priority: number; group?: string } | null;
@@ -94,10 +117,55 @@ export class IssuesService {
     const empty = [...groups.values()].filter((g) => !g.filled);
     for (const p of new Set(empty.map((e) => e.page))) out.push({ level: 'warning', code: 'EMPTY_SLOTS', message: `${empty.filter((e) => e.page === p).length} story slot(s) are still empty.`, page: p });
 
+    // ── Layout checks (warnings: the team decides; nothing is changed automatically) ──
+    const print = await this.printSettings();
+    if (print.pageMultiple > 1 && pages.length % print.pageMultiple !== 0)
+      out.push({ level: 'warning', code: 'PRINT_PAGE_MULTIPLE', message: `The issue has ${pages.length} pages. Your printer setting needs a multiple of ${print.pageMultiple} for folded sheets — add ${print.pageMultiple - (pages.length % print.pageMultiple)} page(s) or remove some, or change the print setting if this issue is e-paper only.` });
+    const TEXT = new Set(['HEADLINE', 'SUBHEADLINE', 'KICKER', 'TEXT_FLOW', 'BYLINE', 'CAPTION', 'PULL_QUOTE', 'CORRECTIONS']);
+    const overlap = (a: { xMm: number; yMm: number; widthMm: number; heightMm: number }, c: typeof a) => Math.min(a.xMm + a.widthMm, c.xMm + c.widthMm) - Math.max(a.xMm, c.xMm) > 1 && Math.min(a.yMm + a.heightMm, c.yMm + c.heightMm) - Math.max(a.yMm, c.yMm) > 1;
+    const layer = (b: { content: unknown }) => ((b.content ?? {}) as { layer?: string }).layer ?? 'base';
+    for (const p of pages) {
+      const bs = p.blocks.filter((b) => !b.isHidden);
+      const hasContent = bs.some((b) => b.articleId || b.mediaId || contentOf(b).text || ['MASTHEAD', 'IMPRINT', 'AD_ZONE', 'FOLIO'].includes(b.type));
+      if (!bs.length || !hasContent) out.push({ level: 'warning', code: 'BLANK_PAGE', message: `Page ${p.pageNumber} is blank${bs.length ? ' (no stories, photos or ads yet)' : ''}. Fill it or remove it if it is not intended.`, page: p.pageNumber });
+      for (const b of bs) {
+        const out_ = b.xMm < -p.bleedMm - 0.5 || b.yMm < -p.bleedMm - 0.5 || b.xMm + b.widthMm > p.widthMm + p.bleedMm + 0.5 || b.yMm + b.heightMm > p.heightMm + p.bleedMm + 0.5;
+        const pastTrim = b.xMm < -0.5 || b.yMm < -0.5 || b.xMm + b.widthMm > p.widthMm + 0.5 || b.yMm + b.heightMm > p.heightMm + 0.5;
+        if (out_ || (TEXT.has(b.type) && pastTrim)) out.push({ level: TEXT.has(b.type) ? 'error' : 'warning', code: 'OFF_PAGE', message: `“${b.name}” crosses the edge of page ${p.pageNumber}${TEXT.has(b.type) ? ' — its text would be cut off when trimmed' : ''}.`, page: p.pageNumber });
+        // Centre fold: text too close to the inner (binding) edge. Odd pages bind on the left, even pages on the right.
+        if (TEXT.has(b.type) && pages.length > 1 && print.foldMarginMm > 0) {
+          const inner = p.pageNumber % 2 === 1 ? b.xMm : p.widthMm - (b.xMm + b.widthMm);
+          if (inner < print.foldMarginMm - 0.5) out.push({ level: 'warning', code: 'CENTRE_FOLD', message: `“${b.name}” on page ${p.pageNumber} is ${Math.max(0, inner).toFixed(1)} mm from the centre fold (keep at least ${print.foldMarginMm} mm).`, page: p.pageNumber });
+        }
+      }
+      for (let i = 0; i < bs.length; i++)
+        for (let j = i + 1; j < bs.length; j++) {
+          const a = bs[i]!, c = bs[j]!;
+          if (!overlap(a, c) || layer(a) === 'overlay' || layer(c) === 'overlay') continue;
+          const ta = TEXT.has(a.type), tc = TEXT.has(c.type);
+          const top = a.zIndex >= c.zIndex ? a : c, under = top === a ? c : a;
+          if (ta && tc) out.push({ level: 'warning', code: 'TEXT_OVERLAP', message: `“${a.name}” and “${c.name}” overlap on page ${p.pageNumber}; text may be hidden.`, page: p.pageNumber });
+          else if (TEXT.has(under.type) && (top.type === 'IMAGE' || top.type === 'AD_ZONE')) out.push({ level: 'warning', code: 'COVERED_TEXT', message: `${top.type === 'IMAGE' ? 'A photo' : 'An advertisement'} (“${top.name}”) covers “${under.name}” on page ${p.pageNumber}.`, page: p.pageNumber });
+        }
+    }
+
     const booked = await this.printBookings(n);
     const unplaced = booked.filter((b) => !b.placements.some((pl) => blocks.some((x) => x.id === pl.pageBlockId)));
     for (const b of unplaced) out.push({ level: forStage === 'compliance' ? 'error' : 'warning', code: 'AD_NOT_PLACED', message: `Booked advertisement ${b.bookingNumber} (${b.advertiser.companyName}) is not placed.` });
     return out;
+  }
+
+  /** Printer settings (Settings → Print): pages per folded sheet set, and the centre-fold safety margin. */
+  async printSettings(): Promise<{ pageMultiple: number; foldMarginMm: number }> {
+    const s = await this.prisma.systemSetting.findUnique({ where: { key: 'print.settings' } });
+    const v = (s?.value ?? {}) as { pageMultiple?: number; foldMarginMm?: number };
+    return { pageMultiple: v.pageMultiple ?? 4, foldMarginMm: v.foldMarginMm ?? 6 };
+  }
+  async setPrintSettings(dto: { pageMultiple?: number; foldMarginMm?: number }, u: AuthenticatedUser) {
+    const next = { ...(await this.printSettings()), ...Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== undefined)) };
+    await this.prisma.systemSetting.upsert({ where: { key: 'print.settings' }, create: { key: 'print.settings', value: next as never, updatedById: u.id }, update: { value: next as never, updatedById: u.id } });
+    await this.audit.log({ action: 'settings.print', actorId: u.id, entityType: 'SystemSetting', entityId: 'print.settings', metadata: next });
+    return next;
   }
 
   private printBookings(n: { editionId: string; issueDate: Date }) {
@@ -289,48 +357,157 @@ export class IssuesService {
     if (!canEditIssue(n.status, u.permissions)) throw new ConflictException({ message: n.status === 'PENDING_APPROVAL' ? 'This issue is with the Super Admin for approval and cannot be changed now.' : 'This issue can no longer be edited (rejected, published or archived issues are kept as they are).', code: 'ISSUE_LOCKED' });
   }
 
-  /** Adds pages in multiples of four (inside pages before the back page), built from the template's inside designs. */
-  async addPages(id: string, count: number, u: AuthenticatedUser) {
-    const n = await this.issue(id);
-    this.assertEditable(n, u);
-    if (count % 4 !== 0 || count < 4 || n.pageCount + count > 64) throw new BadRequestException({ message: 'Pages are added in multiples of four (up to 64 pages)', code: 'PAGE_COUNT' });
-    if (!n.templateVersion) throw new BadRequestException({ message: 'Issue has no template', code: 'NO_TEMPLATE' });
-    const variant = variantSpecSchema.parse(n.templateVersion.spec);
-    const insides = variant.pages.filter((p) => p.role !== 'FRONT' && p.role !== 'BACK');
-    const backNo = n.pageCount;
-    await this.prisma.$transaction(async (tx) => {
-      // Move the back page to the end (via a temporary number to respect the unique key).
-      const back = await tx.newspaperPage.findUniqueOrThrow({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: backNo } } });
-      await tx.newspaperPage.update({ where: { id: back.id }, data: { pageNumber: 10_000 } });
-      for (let i = 0; i < count; i++) {
-        const spec = insides[i % insides.length]!;
-        const p = materializePage(variant, { ...spec, role: 'INSIDE' });
-        const page = await tx.newspaperPage.create({ data: { newspaperId: id, pageNumber: backNo + i, role: 'INSIDE', widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid as unknown as Prisma.InputJsonValue, background: p.background } });
-        await tx.pageBlock.createMany({ data: p.blocks.map((b) => ({ id: b.id, pageId: page.id, type: b.type, name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm, zIndex: b.zIndex, isProtected: b.isProtected, protectedReason: b.protectedReason, style: b.style as unknown as Prisma.InputJsonValue, content: b.content as unknown as Prisma.InputJsonValue })) });
-        for (const b of p.blocks.filter((x) => x.nextBlockId)) await tx.pageBlock.update({ where: { id: b.id }, data: { nextBlockId: b.nextBlockId } });
-      }
-      await tx.newspaperPage.update({ where: { id: back.id }, data: { pageNumber: backNo + count } });
-      await tx.newspaper.update({ where: { id }, data: { pageCount: n.pageCount + count, status: n.status === 'DRAFT' ? 'IN_DESIGN' : n.status } });
-    });
-    await this.audit.log({ action: 'issue.pages.add', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { count, pageCount: n.pageCount + count } });
-    return { pageCount: n.pageCount + count };
+  /** Page 1 is the front page, the last page the back page; pages in between keep their own role. */
+  private async normaliseRoles(tx: Prisma.TransactionClient, id: string) {
+    const pages = await tx.newspaperPage.findMany({ where: { newspaperId: id }, orderBy: { pageNumber: 'asc' }, select: { id: true, role: true } });
+    for (const [i, p] of pages.entries()) {
+      const want = i === 0 ? 'FRONT' : i === pages.length - 1 ? 'BACK' : p.role === 'FRONT' || p.role === 'BACK' ? 'INSIDE' : p.role;
+      if (want !== p.role) await tx.newspaperPage.update({ where: { id: p.id }, data: { role: want as never } });
+    }
   }
 
-  /** Removes the last `count` inside pages (never the front or back page, never pages carrying placed advertisements). */
+  /** Opens a gap of `count` page numbers after page `after` (unique numbers are kept throughout). */
+  private async openGap(tx: Prisma.TransactionClient, id: string, after: number, count: number) {
+    await tx.newspaperPage.updateMany({ where: { newspaperId: id, pageNumber: { gt: after } }, data: { pageNumber: { increment: 10_000 } } });
+    await tx.newspaperPage.updateMany({ where: { newspaperId: id, pageNumber: { gt: 10_000 } }, data: { pageNumber: { decrement: 10_000 - count } } });
+  }
+
+  /** Writes a materialised page as page `pageNumber` (blocks first, then thread links). */
+  private async createPage(tx: Prisma.TransactionClient, id: string, pageNumber: number, p: MaterializedPage, pageTemplateId: string | null, label: string | null) {
+    const page = await tx.newspaperPage.create({ data: { newspaperId: id, pageNumber, role: p.role, language: p.language, label, pageTemplateId, widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid as unknown as Prisma.InputJsonValue, background: p.background } });
+    if (p.blocks.length) await tx.pageBlock.createMany({ data: p.blocks.map((b) => ({ id: b.id, pageId: page.id, type: b.type, name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm, zIndex: b.zIndex, isProtected: b.isProtected, protectedReason: b.protectedReason, style: b.style as unknown as Prisma.InputJsonValue, content: b.content as unknown as Prisma.InputJsonValue })) });
+    for (const b of p.blocks.filter((x) => x.nextBlockId)) await tx.pageBlock.update({ where: { id: b.id }, data: { nextBlockId: b.nextBlockId } });
+    return page;
+  }
+
+  /**
+   * Adds any number of pages (up to ISSUE_MAX_PAGES in total) after a chosen page — by default
+   * before the back page. `design` pages cycle through the template's inside designs; `blank`
+   * pages carry only the grid.
+   */
+  async addPages(id: string, dto: { count: number; after?: number; kind?: 'design' | 'blank'; label?: string | null }, u: AuthenticatedUser) {
+    const n = await this.issue(id);
+    this.assertEditable(n, u);
+    const count = dto.count;
+    if (count < 1 || n.pageCount + count > ISSUE_MAX_PAGES) throw new BadRequestException({ message: `An issue can have up to ${ISSUE_MAX_PAGES} pages (it has ${n.pageCount}).`, code: 'PAGE_COUNT' });
+    const after = dto.after ?? Math.max(1, n.pageCount - 1);
+    if (after < 1 || after > n.pageCount) throw new BadRequestException({ message: `Choose a page between 1 and ${n.pageCount} to add pages after`, code: 'INVALID_PAGE' });
+    if (!n.templateVersion) throw new BadRequestException({ message: 'Issue has no template', code: 'NO_TEMPLATE' });
+    const variant = variantSpecSchema.parse(n.templateVersion.spec);
+    const insideIdx = variant.pages.map((p, i) => ({ p, i })).filter(({ p }) => p.role !== 'FRONT' && p.role !== 'BACK');
+    const tvPages = await this.prisma.pageTemplate.findMany({ where: { templateVersionId: n.templateVersion.id }, orderBy: { pageIndex: 'asc' }, select: { id: true, pageIndex: true } });
+    await this.prisma.$transaction(async (tx) => {
+      await this.openGap(tx, id, after, count);
+      for (let k = 0; k < count; k++) {
+        const pick = dto.kind !== 'blank' && insideIdx.length ? insideIdx[k % insideIdx.length]! : null;
+        const m = pick ? materializePage(variant, { ...pick.p, role: 'INSIDE' }) : blankPage(variant, 'INSIDE');
+        await this.createPage(tx, id, after + 1 + k, m, pick ? (tvPages.find((t) => t.pageIndex === pick.i)?.id ?? null) : null, dto.label ?? null);
+      }
+      await tx.newspaper.update({ where: { id }, data: { pageCount: n.pageCount + count, status: n.status === 'DRAFT' ? 'IN_DESIGN' : n.status } });
+      await this.normaliseRoles(tx, id);
+    }, { timeout: 120_000 });
+    await this.audit.log({ action: 'issue.pages.add', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { count, after, kind: dto.kind ?? 'design', pageCount: n.pageCount + count } });
+    return { pageCount: n.pageCount + count, added: Array.from({ length: count }, (_, k) => after + 1 + k) };
+  }
+
+  /** Removes the last `count` pages before the back page (never page 1, never pages with placed advertisements). */
   async removePages(id: string, count: number, u: AuthenticatedUser) {
     const n = await this.issue(id);
     this.assertEditable(n, u);
-    if (count % 4 !== 0 || n.pageCount - count < 4) throw new BadRequestException({ message: 'Pages are removed in multiples of four; an issue keeps at least four pages', code: 'PAGE_COUNT' });
-    const victims = await this.prisma.newspaperPage.findMany({ where: { newspaperId: id, pageNumber: { gt: n.pageCount - 1 - count, lt: n.pageCount } }, include: { blocks: { include: { adPlacement: true } } } });
-    if (victims.some((p) => p.role !== 'INSIDE')) throw new BadRequestException({ message: 'Only added inside pages can be removed', code: 'PAGE_ROLE' });
+    const first = n.pageCount - count; // first page number to remove
+    if (count < 1 || first < 2) throw new BadRequestException({ message: 'The front page and the back page always stay; choose fewer pages to remove', code: 'PAGE_COUNT' });
+    const victims = await this.prisma.newspaperPage.findMany({ where: { newspaperId: id, pageNumber: { gte: first, lt: n.pageCount } }, include: { blocks: { include: { adPlacement: true } } } });
     if (victims.some((p) => p.blocks.some((b) => b.adPlacement))) throw new ConflictException({ message: 'A page to be removed carries a placed advertisement. Move the advertisement first.', code: 'ADS_ON_PAGE' });
     await this.prisma.$transaction(async (tx) => {
-      await tx.newspaperPage.deleteMany({ where: { id: { in: victims.map((v) => v.id) } } });
+      for (const v of victims) await this.dropPage(tx, v.id);
       await tx.newspaperPage.update({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: n.pageCount } }, data: { pageNumber: n.pageCount - count } });
       await tx.newspaper.update({ where: { id }, data: { pageCount: n.pageCount - count } });
+      await this.normaliseRoles(tx, id);
     });
     await this.audit.log({ action: 'issue.pages.remove', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { count } });
     return { pageCount: n.pageCount - count };
+  }
+
+  /** Deletes a page's row and everything on it (placements and thread links into it are cleared first). */
+  private async dropPage(tx: Prisma.TransactionClient, pageId: string) {
+    const ids = (await tx.pageBlock.findMany({ where: { pageId }, select: { id: true } })).map((b) => b.id);
+    await tx.pageBlock.updateMany({ where: { nextBlockId: { in: ids } }, data: { nextBlockId: null } });
+    await tx.pageBlock.updateMany({ where: { pageId }, data: { nextBlockId: null } });
+    await tx.articlePlacement.deleteMany({ where: { pageBlockId: { in: ids } } });
+    await tx.newspaperPage.delete({ where: { id: pageId } });
+  }
+
+  /**
+   * Deletes one page (any page except the front page). A page with stories or other content
+   * needs `force` — the stories are taken off the page (they stay in the newsroom), never lost.
+   */
+  async deletePage(id: string, pageNumber: number, force: boolean, u: AuthenticatedUser) {
+    const n = await this.issue(id);
+    this.assertEditable(n, u);
+    if (pageNumber === 1) throw new BadRequestException({ message: 'The front page (page 1, with the masthead) cannot be deleted.', code: 'FRONT_PAGE' });
+    const page = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber } }, include: { blocks: { include: { adPlacement: true } } } });
+    if (!page) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
+    if (page.blocks.some((b) => b.adPlacement)) throw new ConflictException({ message: `Page ${pageNumber} carries a placed advertisement. Move the advertisement first.`, code: 'ADS_ON_PAGE' });
+    const stories = new Set(page.blocks.filter((b) => b.articleId).map((b) => b.articleId)).size;
+    const filled = page.blocks.filter((b) => b.articleId || b.mediaId || contentOf(b).text).length;
+    if (filled && !force) throw new ConflictException({ message: `Page ${pageNumber} has content (${stories} stor${stories === 1 ? 'y' : 'ies'}). Confirm to delete it; the stories stay in the newsroom.`, code: 'PAGE_HAS_CONTENT', details: { stories, filledBlocks: filled } });
+    if (page.blocks.some((b) => b.type === 'IMPRINT' && !b.isHidden) && !force) throw new ConflictException({ message: `Page ${pageNumber} carries the imprint (required by law). Confirm, then add an imprint block to another page.`, code: 'PAGE_HAS_CONTENT', details: { imprint: true } });
+    await this.prisma.$transaction(async (tx) => {
+      await this.dropPage(tx, page.id);
+      await tx.newspaperPage.updateMany({ where: { newspaperId: id, pageNumber: { gt: pageNumber } }, data: { pageNumber: { increment: 10_000 } } });
+      await tx.newspaperPage.updateMany({ where: { newspaperId: id, pageNumber: { gt: 10_000 } }, data: { pageNumber: { decrement: 10_001 } } });
+      await tx.newspaper.update({ where: { id }, data: { pageCount: n.pageCount - 1 } });
+      await this.normaliseRoles(tx, id);
+    });
+    await this.audit.log({ action: 'issue.page.delete', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { page: pageNumber, stories, force } });
+    return { pageCount: n.pageCount - 1, removedStories: stories };
+  }
+
+  /** Sets a page's purpose label (free text, e.g. "Sports"). */
+  async setPageMeta(id: string, pageNumber: number, dto: { label?: string | null; columns?: number; gutterMm?: number; margins?: { top: number; right: number; bottom: number; left: number } }, u: AuthenticatedUser) {
+    const n = await this.issue(id);
+    this.assertEditable(n, u);
+    const page = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber } } });
+    if (!page) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
+    const g = page.grid as { columns: number; gutterMm: number; margins: { top: number; right: number; bottom: number; left: number } };
+    const grid = { ...g, ...(dto.columns !== undefined ? { columns: dto.columns } : {}), ...(dto.gutterMm !== undefined ? { gutterMm: dto.gutterMm } : {}), ...(dto.margins ? { margins: dto.margins } : {}) };
+    const usable = page.widthMm - grid.margins.left - grid.margins.right - grid.gutterMm * (grid.columns - 1);
+    if (usable < grid.columns * 10) throw new BadRequestException({ message: 'Those margins, columns and gutter leave columns narrower than 10 mm.', code: 'INVALID_GRID' });
+    if (grid.margins.top + grid.margins.bottom >= page.heightMm - 20) throw new BadRequestException({ message: 'The top and bottom margins leave no room on the page.', code: 'INVALID_GRID' });
+    const gridChanged = dto.columns !== undefined || dto.gutterMm !== undefined || dto.margins !== undefined;
+    await this.prisma.newspaperPage.update({ where: { id: page.id }, data: { ...(dto.label !== undefined ? { label: dto.label } : {}), ...(gridChanged ? { grid: grid as Prisma.InputJsonValue, revision: { increment: 1 } } : {}) } });
+    if (gridChanged) await this.audit.log({ action: 'issue.page.grid', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { page: pageNumber, grid } });
+    return { pageNumber, label: dto.label !== undefined ? dto.label : page.label, grid };
+  }
+
+  /**
+   * Moves an element to another page of the same issue, at the same position. A story moves as a
+   * whole (all blocks of its slot group). Masthead, imprint and booked advertisement zones stay put.
+   */
+  async moveBlock(id: string, blockId: string, toPage: number, u: AuthenticatedUser) {
+    const n = await this.issue(id);
+    this.assertEditable(n, u);
+    const b = await this.prisma.pageBlock.findUnique({ where: { id: blockId }, include: { page: true, adPlacement: true } });
+    if (!b || b.page.newspaperId !== id) throw new NotFoundException({ message: 'Element not found in this issue', code: 'BLOCK_NOT_FOUND' });
+    if (b.page.pageNumber === toPage) throw new BadRequestException({ message: 'The element is already on that page', code: 'SAME_PAGE' });
+    if (['MASTHEAD', 'IMPRINT'].includes(b.type) || b.isProtected) throw new BadRequestException({ message: 'Protected elements (masthead, imprint) cannot be moved to another page.', code: 'PROTECTED' });
+    if (b.adPlacement) throw new BadRequestException({ message: 'A booked advertisement follows its booking. Take it off this page and place it on the other one.', code: 'AD_PLACEMENT' });
+    const target = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: toPage } } });
+    if (!target) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
+    const group = contentOf(b).slot?.group;
+    const siblings = group ? (await this.prisma.pageBlock.findMany({ where: { pageId: b.pageId }, include: { adPlacement: true } })).filter((x) => contentOf(x).slot?.group === group) : [{ ...b }];
+    if (siblings.some((x) => x.isProtected || x.adPlacement)) throw new BadRequestException({ message: 'This story slot contains a protected element or advertisement and cannot be moved.', code: 'PROTECTED' });
+    const ids = new Set(siblings.map((x) => x.id));
+    const outside = await this.prisma.pageBlock.count({ where: { OR: [{ id: { in: [...ids] }, nextBlockId: { notIn: [...ids] } }, { nextBlockId: { in: [...ids] }, id: { notIn: [...ids] } }] } });
+    if (outside) throw new BadRequestException({ message: 'The text continues into another frame outside this story. Unlink the text flow first.', code: 'THREADED' });
+    const fit = (x: { xMm: number; yMm: number; widthMm: number; heightMm: number }) => ({ xMm: Math.min(Math.max(0, x.xMm), Math.max(0, target.widthMm - x.widthMm)), yMm: Math.min(Math.max(0, x.yMm), Math.max(0, target.heightMm - x.heightMm)) });
+    await this.prisma.$transaction(async (tx) => {
+      for (const x of siblings) await tx.pageBlock.update({ where: { id: x.id }, data: { pageId: target.id, ...fit(x) } });
+      await tx.newspaperPage.update({ where: { id: b.pageId }, data: { revision: { increment: 1 } } });
+      await tx.newspaperPage.update({ where: { id: target.id }, data: { revision: { increment: 1 } } });
+    });
+    await this.audit.log({ action: 'issue.block.move_page', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { blocks: siblings.length, from: b.page.pageNumber, to: toPage } });
+    return { moved: siblings.length, from: b.page.pageNumber, to: toPage };
   }
 
   /**
@@ -378,7 +555,8 @@ export class IssuesService {
       if (blocks.some((b) => b.articleId || contentOf(b).text || (Array.isArray(contentOf(b).paragraphs) && (contentOf(b).paragraphs as unknown[]).length) || (b.type === 'IMAGE' && b.mediaId))) continue; // never overwrite what is already on the page
       if (!blocks.some((b) => b.type === 'HEADLINE' || b.type === 'TEXT_FLOW')) continue;
       const wantsPhoto = blocks.some((b) => b.type === 'IMAGE');
-      const sections = ROLE_SECTIONS[page.role] ?? [];
+      // A page purpose such as "Sports" decides the sections; otherwise the page role does.
+      const sections = (page.label && labelSections(page.label)) || (ROLE_SECTIONS[page.role] ?? []);
       const local = (a: (typeof pool)[number]) => a.editions.some((e) => e.editionId === n.editionId);
       const relevance = (a: (typeof pool)[number]) =>
         page.role === 'FRONT' ? (a.isFeatured ? 6 : 0) + (a.isBreaking ? 4 : 0) + (local(a) ? 1 : 0) : (sections.includes(a.category.slug) ? 3 : 0) + (page.role === 'CITY_REGIONAL' && local(a) ? 3 : 0);

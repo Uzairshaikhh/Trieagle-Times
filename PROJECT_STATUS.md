@@ -1,6 +1,6 @@
 # PROJECT STATUS — Trieagle Times
 
-_Last updated: 2026-11-28 · Phases 1–9 and 11 complete · design library (publisher reference design) complete · next: Phase 10 compliance, newsroom extensions, Phase 12_
+_Last updated: 2026-12-04 · all phases built · multi-page e-newspaper, two-language e-paper and free self-hosted website translation added · next: go-live on the publisher's KVM 2 VPS_
 
 ## Phase overview
 | # | Phase | Status |
@@ -446,6 +446,73 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
   - All 6 server scripts pass a syntax check.
   - The secrets generator fills every password and creates `.env` readable only by its owner.
 - **Still to verify on the real VPS:** the Docker image build, PostgreSQL 17 instead of PGlite, MinIO storage, HTTPS, the office backup and the AI link (Docker, rclone and the models are not on this Mac). Follow DEPLOYMENT.md §9, OFFICE_BACKUP.md and OFFICE_AI.md.
+
+### Done: multi-page e-newspaper, two-language e-paper, free website translation (2026-12-04)
+**Multi-page newspaper**
+- **Any page count:** a new issue can have 1 to 96 pages (default from the publication). The plan is front page, inside pages and back page, using the existing templates. Issues can also be marked as **special editions**.
+- **Page operations in the issue screen:**
+  - add N pages after any page, as designed or blank pages;
+  - duplicate, insert or delete pages (delete needs two clicks and refuses the front page, pages with booked ads, and pages with content unless forced);
+  - reorder by drag and drop;
+  - name each page (e.g. "Sports"); auto-fill uses the name to choose stories.
+  - "Preview whole newspaper" shows every page in order.
+- **Designer tools:**
+  - text style editor;
+  - photo crop;
+  - page settings (columns, gutter, margins, validated);
+  - layers;
+  - rulers;
+  - move a block to another page (with its whole story; protected blocks, ad placements and threaded text are refused).
+- **Layout checks** before submission:
+  - blocks off the page;
+  - overlapping text;
+  - empty pages;
+  - pages with no name.
+  - Checked against all 808 template pages (14,762 blocks) with no false warnings.
+- **Print settings** (Super Admin): page count must be a multiple of 1, 2, 4, 8 or 16 (default 4, warning only); fold margin (default 6 mm).
+- **PDFs for any page count.** Tested with 24- and 40-page proofs at 280 × 430 mm. Page size comes from the template; there is no automatic scaling.
+- **Migration:** `20261204100000_multipage` (page `label`, issue `is_special_edition`).
+
+**E-paper: English and Hindi only**
+- `EPAPER_LANGUAGES = ['en','hi']`. The e-paper page has **English E-Paper | हिंदी ई-पेपर** tabs.
+- Translated website languages redirect e-paper routes to English. Translation never creates or changes e-paper issues.
+
+**Free, self-hosted website translation** (full guide: [TRANSLATION.md](TRANSLATION.md))
+- **Engines:**
+  - **IndicTrans2** (MIT) for English ↔ 22 Indian languages;
+  - **Ollama Qwen2.5-7B** (Apache-2.0) for international languages;
+  - **LibreTranslate** is optional and stays blocked until the Argos model licence is recorded (NC licences are refused).
+  - Qwen 3B and smaller (qwen-research licence) are refused.
+  - Only local or private-network addresses are accepted. No paid service and no fallback.
+- **Languages:**
+  - a catalogue of 31 (23 Indian including en/hi, plus 8 international);
+  - a language goes live only after its pair is **tested and verified** by a reader of that language;
+  - right-to-left layout for Urdu, Kashmiri, Sindhi and Arabic;
+  - Noto fonts for every script (OFL).
+- **What can be translated:** stories, videos, galleries, website pages, section names and interface words. Requests can be for selected items or a whole section.
+- **Workflow:**
+  1. a machine draft, with automatic checks for numbers, quotes, glossary terms and length;
+  2. human review side by side (every edit is a new version);
+  3. approval, with a **second person required** for legal, political, investigative and breaking stories;
+  4. publishing.
+  - When the original changes, the translation is marked **Outdated**.
+  - English ↔ Hindi becomes a linked **article draft** instead, which goes through the normal workflow.
+- **Glossary** per language pair. **Subtitles:** SRT or VTT upload or built from the transcript, translated, edited, approved, played in the player and downloadable as VTT.
+- **Permissions:**
+  - `translations.read/create/review/approve/publish`;
+  - `languages.manage` (Super Admin only);
+  - Editors can read, create and review; the Editor-in-Chief has all translation permissions.
+- **Migration:** `20261204110000_translation` (7 tables). The worker job is `translationTick`.
+- **Translation server:** `infrastructure/translation-server/` (FastAPI and IndicTransToolkit 1.1.1, pinned versions, Docker).
+- **Hosting:** too large for KVM 2. Run it on the office PC over WireGuard, or use KVM 4.
+- **Limitations:**
+  - bold and links inside a paragraph are not carried into translations;
+  - there is no dubbing;
+  - subtitles work only on uploaded videos (not YouTube or Vimeo);
+  - real IndicTrans2, Ollama and LibreTranslate were not run on this Mac (the tests use stand-in servers).
+
+**Tests:** new suites `multipage.e2e` (44/44), `translation.e2e` (54/54) and shared `translation.test` (11/11). The issues suites were updated for the new page tools.
+**Full regression (2026-12-04): 38 suites, 1,399 checks, 0 failures.** Each suite ran on a freshly migrated and seeded stack.
 
 ### Still to do from this brief
 - Static pages (Advertise with us, Editorial standards) once the publisher supplies the text. The CMS for them already exists under Pages & Policies.

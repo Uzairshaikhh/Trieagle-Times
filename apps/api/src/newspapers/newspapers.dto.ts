@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDate, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ISSUE_MAX_PAGES } from '@trieagle/shared';
 import { z } from 'zod';
 import { BLOCK_TYPES, textStyleSchema } from '@trieagle/template-schema';
 
@@ -14,6 +15,9 @@ export class CreateIssueDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(999999) issueNumber?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(999) volumeNumber?: number;
   @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(120) title?: string | null;
+  /** Any page count from 1 to ISSUE_MAX_PAGES; default = the template's own pages. */
+  @ApiPropertyOptional({ example: 12 }) @IsOptional() @IsInt() @Min(1) @Max(ISSUE_MAX_PAGES) pageCount?: number;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isSpecialEdition?: boolean;
 }
 
 export class PageEditDto {
@@ -100,7 +104,28 @@ export class AssignIssueDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(999) volumeNumber?: number | null;
 }
 export class PageCountDto {
-  @ApiProperty({ example: 4 }) @IsInt() @Min(4) @Max(60) count!: number;
+  @ApiProperty({ example: 4 }) @IsInt() @Min(1) @Max(ISSUE_MAX_PAGES) count!: number;
+  /** Insert after this page (default: before the back page). */
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(ISSUE_MAX_PAGES) after?: number;
+  /** design = the template's inside designs (default); blank = empty pages with the grid only. */
+  @ApiPropertyOptional({ enum: ['design', 'blank'] }) @IsOptional() @IsIn(['design', 'blank']) kind?: 'design' | 'blank';
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(60) label?: string | null;
+}
+class GridMarginsDto {
+  @ApiProperty() @IsNumber() @Min(0) @Max(80) top!: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(80) right!: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(80) bottom!: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(80) left!: number;
+}
+export class PageMetaDto {
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(60) label?: string | null;
+  /** Page grid: columns, gutter and margins (guides and snapping; elements are not moved). */
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(20) columns?: number;
+  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(30) gutterMm?: number;
+  @ApiPropertyOptional() @IsOptional() @ValidateNested() @Type(() => GridMarginsDto) margins?: GridMarginsDto;
+}
+export class MoveBlockDto {
+  @ApiProperty() @IsInt() @Min(1) @Max(ISSUE_MAX_PAGES) toPage!: number;
 }
 export class PlaceAdDto {
   @ApiProperty() @IsUUID('4') blockId!: string;
@@ -139,4 +164,11 @@ export class ScheduleDto {
 }
 export class GenerateDto {
   @ApiProperty({ example: 7 }) @IsInt() @Min(1) @Max(31) days!: number;
+}
+
+export class PrintSettingsDto {
+  /** Pages per folded set your printer needs (4 for most newspapers; 2 or 1 if your printer allows). */
+  @ApiPropertyOptional() @IsOptional() @IsIn([1, 2, 4, 8, 16]) pageMultiple?: number;
+  /** Minimum distance of text from the centre fold, in mm (0 = no check). */
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(30) foldMarginMm?: number;
 }

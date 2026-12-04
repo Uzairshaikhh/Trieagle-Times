@@ -22,3 +22,4 @@ export { publishDueArticles, type PublishDueResult } from './jobs/publish-due.js
 export { purgeExpiredApplications, purgeVisitorHashes, type PurgeResult } from './jobs/purge-applications.js';
 export { syncTemplateLibrary, type TemplateSyncResult } from './jobs/sync-templates.js';
 export { writeIssuePages, generateScheduledIssues } from './jobs/issues.js';
+export * from './jobs/translate.js';

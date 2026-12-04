@@ -1,0 +1,9 @@
+# All open source, no paid services. Licences: FastAPI (MIT), uvicorn (BSD-3), transformers (Apache-2.0),
+# torch (BSD-style), sentencepiece (Apache-2.0), IndicTransToolkit (MIT). Model weights: AI4Bharat IndicTrans2 (MIT).
+fastapi==0.115.6
+uvicorn==0.34.0
+transformers==4.46.3
+torch>=2.2,<2.6
+sentencepiece==0.2.0
+sacremoses==0.1.1
+IndicTransToolkit==1.1.1

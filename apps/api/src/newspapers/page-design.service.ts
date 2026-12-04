@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@trieagle/database';
-import { canEditIssue } from '@trieagle/shared';
+import { ISSUE_MAX_PAGES, canEditIssue } from '@trieagle/shared';
 import { TEMPLATE_CATEGORIES, familyFromPages, materializePage, variantSpecSchema, type MaterializedPage, type SourcePage, type TemplateCategory, type TextStyle } from '@trieagle/template-schema';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -97,13 +97,8 @@ export class PageDesignService {
     return { pages: pages.length, templateVersionId: tv.id };
   }
 
-  /** Copies the layout of page `from` onto page `to` (design only — stories are not duplicated). */
-  async copyPage(id: string, from: number, to: number, u: AuthenticatedUser) {
-    const n = await this.issue(id, u);
-    if (from === to) throw new BadRequestException({ message: 'Choose two different pages', code: 'SAME_PAGE' });
-    const src = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: from } }, include: { blocks: true } });
-    const dst = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: to } } });
-    if (!src || !dst) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
+  /** A page's design as a new materialised page: fixed texts kept, story content dropped, new block ids. */
+  private designOf(src: Prisma.NewspaperPageGetPayload<{ include: { blocks: true } }>, to: number): MaterializedPage {
     const ids = new Map(src.blocks.map((b) => [b.id, crypto.randomUUID()]));
     const m: MaterializedPage = {
       role: to === 1 ? 'FRONT' : src.role === 'FRONT' ? 'INSIDE' : src.role,
@@ -122,11 +117,52 @@ export class PageDesignService {
         return { id: ids.get(b.id)!, type: b.type, name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm, zIndex: b.zIndex, isProtected: b.isProtected, protectedReason: b.protectedReason, style: b.style as MaterializedPage['blocks'][number]['style'], content: keep as MaterializedPage['blocks'][number]['content'], nextBlockId: b.nextBlockId ? (ids.get(b.nextBlockId) ?? null) : null };
       }),
     };
+    return m;
+  }
+
+  /** Copies the layout of page `from` onto page `to` (design only — stories are not duplicated). */
+  async copyPage(id: string, from: number, to: number, u: AuthenticatedUser) {
+    const n = await this.issue(id, u);
+    if (from === to) throw new BadRequestException({ message: 'Choose two different pages', code: 'SAME_PAGE' });
+    const src = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: from } }, include: { blocks: true } });
+    const dst = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: to } } });
+    if (!src || !dst) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
+    const m = this.designOf(src, to);
     if (to !== 1 && m.blocks.some((b) => b.type === 'MASTHEAD')) throw new BadRequestException({ message: 'The front-page masthead can only be on page 1', code: 'MASTHEAD_ONLY_FRONT' });
     this.requireMasthead(to, m);
     await this.prisma.$transaction(async (tx) => this.writePage(tx, dst, m, src.pageTemplateId, src.language));
     await this.audit.log({ action: 'issue.page.copy', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { from, to } });
     return { from, to, issue: n.id };
+  }
+
+  /**
+   * Inserts a copy of page `n` right after it (design and fixed texts; stories are never placed twice).
+   * Duplicating the front page gives an inside page without the masthead.
+   */
+  async duplicatePage(id: string, pageNumber: number, u: AuthenticatedUser) {
+    const n = await this.issue(id, u);
+    if (n.pageCount + 1 > ISSUE_MAX_PAGES) throw new BadRequestException({ message: `An issue can have up to ${ISSUE_MAX_PAGES} pages.`, code: 'PAGE_COUNT' });
+    const src = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber } }, include: { blocks: true } });
+    if (!src) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
+    const m = this.designOf(src, pageNumber + 1);
+    m.blocks = m.blocks.filter((b) => b.type !== 'MASTHEAD');
+    if (m.role === 'FRONT') m.role = 'INSIDE';
+    await this.prisma.$transaction(async (tx) => {
+      await tx.newspaperPage.updateMany({ where: { newspaperId: id, pageNumber: { gt: pageNumber } }, data: { pageNumber: { increment: 10_000 } } });
+      await tx.newspaperPage.updateMany({ where: { newspaperId: id, pageNumber: { gt: 10_000 } }, data: { pageNumber: { decrement: 9_999 } } });
+      const page = await tx.newspaperPage.create({ data: { newspaperId: id, pageNumber: pageNumber + 1, role: m.role === 'BACK' ? 'INSIDE' : m.role, language: src.language, label: src.label, pageTemplateId: src.pageTemplateId, widthMm: src.widthMm, heightMm: src.heightMm, bleedMm: src.bleedMm, grid: src.grid as Prisma.InputJsonValue, background: src.background } });
+      if (m.blocks.length) await tx.pageBlock.createMany({ data: m.blocks.map((b) => ({ id: b.id, pageId: page.id, type: b.type, name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm, zIndex: b.zIndex, isProtected: b.isProtected, protectedReason: b.protectedReason, style: b.style as unknown as Prisma.InputJsonValue, content: b.content as unknown as Prisma.InputJsonValue })) });
+      for (const b of m.blocks.filter((x) => x.nextBlockId && m.blocks.some((y) => y.id === x.nextBlockId))) await tx.pageBlock.update({ where: { id: b.id }, data: { nextBlockId: b.nextBlockId } });
+      await tx.newspaper.update({ where: { id }, data: { pageCount: n.pageCount + 1, ...(n.status === 'DRAFT' ? { status: 'IN_DESIGN' } : {}) } });
+      // The last page is the back page.
+      const all = await tx.newspaperPage.findMany({ where: { newspaperId: id }, orderBy: { pageNumber: 'asc' }, select: { id: true, role: true } });
+      for (const [i, p] of all.entries()) {
+        const want = i === 0 ? 'FRONT' : i === all.length - 1 ? 'BACK' : p.role === 'FRONT' || p.role === 'BACK' ? 'INSIDE' : p.role;
+        if (want !== p.role) await tx.newspaperPage.update({ where: { id: p.id }, data: { role: want as never } });
+      }
+    });
+    await this.audit.log({ action: 'issue.page.duplicate', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { page: pageNumber } });
+    return { pageCount: n.pageCount + 1, newPage: pageNumber + 1 };
   }
 
   /** Moves page `from` to position `to`; other pages shift. Page 1 must stay a front page with the masthead. */

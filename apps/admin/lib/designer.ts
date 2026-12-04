@@ -23,6 +23,8 @@ export interface DBlock {
     layer?: string;
     text?: string | null;
     paragraphs?: { text: string; kind: 'p' | 'h' | 'quote' | 'li' }[] | null;
+    /** Photo crop: focus point (0–1) and zoom (1–8). */
+    crop?: { x: number; y: number; zoom: number } | null;
   } | null;
   nextBlockId: string | null;
   articleId: string | null;
@@ -51,7 +53,7 @@ export interface Profile {
 
 export interface DPage {
   issue: { id: string; language: Lang; issueLanguage?: Lang; edition?: { name: string; city: string | null } | null; status: string; issueDate: string; issueNumber: number; volumeNumber: number | null; editable: boolean; pageCount: number; editionId: string; publicationId: string };
-  page: { id: string; pageNumber: number; role: string; language?: Lang; templateVersionId?: string | null; widthMm: number; heightMm: number; bleedMm: number; grid: { columns: number; gutterMm: number; rows: number; rowGutterMm: number; margins: { top: number; right: number; bottom: number; left: number } }; background: string | null; revision: number };
+  page: { id: string; pageNumber: number; role: string; label?: string | null; language?: Lang; templateVersionId?: string | null; widthMm: number; heightMm: number; bleedMm: number; grid: { columns: number; gutterMm: number; rows: number; rowGutterMm: number; margins: { top: number; right: number; bottom: number; left: number } }; background: string | null; revision: number };
   palette: Record<string, string>;
   typography: Record<string, TextStyleLike>;
   profile: Profile | null;

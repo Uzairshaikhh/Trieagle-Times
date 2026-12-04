@@ -137,13 +137,21 @@ const D3 = dayFromNow(37);
   await page.getByText(/Auto-fill placed \d+ stories/).waitFor();
   const autoMsg = await page.getByText(/Auto-fill placed \d+ stories/).innerText();
   check('auto-fill from the issue page', /placed ([5-9]|\d{2,}) stories/.test(autoMsg), autoMsg);
-  await page.getByRole('button', { name: '+ 4 pages' }).click();
-  await page.getByText('Four inside pages added before the back page.').waitFor();
+  await page.getByTestId('add-pages').getByRole('button', { name: 'Add' }).click();
+  await page.getByText(/4 pages added\. The newspaper now has 8 pages\./).waitFor();
   check('eight page thumbnails after adding four', (await page.locator('a[href*="/pages/"]').count()) === 8);
-  await page.getByRole('button', { name: '− 4 pages' }).click({ trial: true });
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: '− 4 pages' }).click();
-  await page.getByText('Four inside pages removed.').waitFor();
+  await page.getByTestId('page-card-2').getByRole('button', { name: 'Duplicate' }).click();
+  await page.getByText(/Page 2 duplicated as page 3/).waitFor();
+  check('a page can be duplicated', (await page.locator('a[href*="/pages/"]').count()) === 9);
+  // Delete five pages again (page 3 = the copy, then the four added pages); confirm every question.
+  const accept = (d) => d.accept();
+  page.on('dialog', accept);
+  for (let i = 0; i < 5; i++) {
+    const n = await page.locator('a[href*="/pages/"]').count();
+    await page.getByTestId(`delete-page-${i === 0 ? 3 : n - 1}`).click();
+    await page.waitForFunction((want) => document.querySelectorAll('a[href*="/pages/"]').length === want, n - 1, { timeout: 30000 });
+  }
+  page.off('dialog', accept);
   check('back to four pages', (await page.locator('a[href*="/pages/"]').count()) === 4);
   await page.getByLabel(new RegExp(`Place ${bk.bookingNumber}`)).selectOption({ index: 1 });
   await page.getByText(/Advertisement placed\./).waitFor();

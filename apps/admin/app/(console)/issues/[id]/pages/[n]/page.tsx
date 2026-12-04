@@ -10,6 +10,8 @@ import { api, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { BLOCK_LABEL, PX_PER_MM, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
 import { errorMessage } from '@/lib/use-api';
+import { DEVANAGARI_FONTS, LATIN_FONTS } from '@trieagle/template-schema';
+import { PAGE_PURPOSES } from '@trieagle/shared';
 
 type Op = Record<string, unknown> & { op: 'update' | 'create' | 'delete' | 'link' };
 interface Story { id: string; headline: string; status: string; wordCount: number; hasPhoto: boolean; onPages: number[] }
@@ -296,10 +298,13 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
       )}
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-auto bg-[#d9d6ce] p-6" onPointerDown={(e) => e.target === e.currentTarget && setSelectedId(null)}>
-          <PageCanvas data={data} layout={layout} zoom={zoom} guides={guides} selectedId={selectedId} interactive onBlockPointerDown={onBlockPointerDown} onBackgroundPointerDown={() => setSelectedId(null)} canEditProtected={canProtected} referenceOpacity={refOpacity} />
+          <Rulers data={data} zoom={zoom}>
+            <PageCanvas data={data} layout={layout} zoom={zoom} guides={guides} selectedId={selectedId} interactive onBlockPointerDown={onBlockPointerDown} onBackgroundPointerDown={() => setSelectedId(null)} canEditProtected={canProtected} referenceOpacity={refOpacity} />
+          </Rulers>
         </div>
         <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-border bg-paper p-4 text-[13px]" aria-label="Inspector">
-          {sel ? <Inspector key={sel.id} b={sel} data={data} issueId={id} pageNo={pageNo} editable={editable} canProtected={canProtected} update={update} send={send} onReplace={setData} setStatus={setStatus} /> : <PageInfo data={data} />}
+          {sel ? <Inspector key={sel.id} b={sel} data={data} issueId={id} pageNo={pageNo} editable={editable} canProtected={canProtected} update={update} send={send} onReplace={setData} setStatus={setStatus} /> : <PageInfo data={data} issueId={id} editable={editable} onSaved={load} setStatus={setStatus} />}
+          <Layers data={data} selectedId={selectedId} onSelect={setSelectedId} editable={editable} update={update} />
           <h2 className="mb-2 mt-6 border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Checks ({problems.length})</h2>
           {problems.length === 0 ? (
             <p className="text-success">No problems on this page.</p>
@@ -321,7 +326,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
   );
 }
 
-function PageInfo({ data }: { data: DPage }) {
+function PageInfo({ data, issueId, editable, onSaved, setStatus }: { data: DPage; issueId: string; editable: boolean; onSaved: () => Promise<void>; setStatus: InspectorProps['setStatus'] }) {
   const g = data.page.grid;
   return (
     <div>
@@ -345,6 +350,94 @@ function PageInfo({ data }: { data: DPage }) {
         <dd>{data.blocks.length}</dd>
       </dl>
       <p className="mt-3 text-ink-2">Select a block on the page to edit it.</p>
+      {editable && <PageSettings data={data} issueId={issueId} onSaved={onSaved} setStatus={setStatus} />}
+    </div>
+  );
+}
+
+/** Page purpose and grid (columns, gutter, margins). Changing the grid moves guides and snapping, never elements. */
+function PageSettings({ data, issueId, onSaved, setStatus }: { data: DPage; issueId: string; onSaved: () => Promise<void>; setStatus: InspectorProps['setStatus'] }) {
+  const g = data.page.grid;
+  const save = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const n = (k: string) => Number(f.get(k));
+    try {
+      await api(`/newspapers/${issueId}/pages/${data.page.pageNumber}/meta`, { method: 'PATCH', body: JSON.stringify({ label: String(f.get('label') || '').trim() || null, columns: n('columns'), gutterMm: n('gutter'), margins: { top: n('mt'), right: n('mr'), bottom: n('mb'), left: n('ml') } }) });
+      await onSaved();
+      setStatus({ tone: 'success', text: 'Page settings saved. Elements were not moved; adjust them to the new grid if needed.' });
+    } catch (err) {
+      setStatus({ tone: 'error', text: errorMessage(err) });
+    }
+  };
+  const box = 'h-8 w-full border border-border px-2';
+  return (
+    <form onSubmit={save} className="mt-4 space-y-2" data-testid="page-settings">
+      <p className={sectionTitle}>Page settings</p>
+      <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Purpose (e.g. Sports)</span><input name="label" list="page-purposes-d" defaultValue={data.page.label ?? ''} maxLength={60} className={box} /></label>
+      <datalist id="page-purposes-d">{PAGE_PURPOSES.map((x) => <option key={x} value={x} />)}</datalist>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Columns</span><input name="columns" type="number" min={1} max={20} defaultValue={g.columns} className={box} /></label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Gutter (mm)</span><input name="gutter" type="number" step="0.5" min={0} max={30} defaultValue={g.gutterMm} className={box} /></label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Top margin</span><input name="mt" type="number" step="0.5" min={0} max={80} defaultValue={g.margins.top} className={box} /></label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Bottom margin</span><input name="mb" type="number" step="0.5" min={0} max={80} defaultValue={g.margins.bottom} className={box} /></label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Left margin</span><input name="ml" type="number" step="0.5" min={0} max={80} defaultValue={g.margins.left} className={box} /></label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Right margin</span><input name="mr" type="number" step="0.5" min={0} max={80} defaultValue={g.margins.right} className={box} /></label>
+      </div>
+      <Button size="sm" type="submit">Save page settings</Button>
+    </form>
+  );
+}
+
+/** Every element on the page, top layer first: click to select, quick hide and lock. */
+function Layers({ data, selectedId, onSelect, editable, update }: { data: DPage; selectedId: string | null; onSelect: (id: string) => void; editable: boolean; update: InspectorProps['update'] }) {
+  const items = [...data.blocks].sort((a, b) => b.zIndex - a.zIndex);
+  return (
+    <details className="mt-6" data-testid="layers">
+      <summary className="cursor-pointer border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Layers ({items.length})</summary>
+      <ul className="mt-2 max-h-72 space-y-0.5 overflow-y-auto">
+        {items.map((b) => (
+          <li key={b.id} className={cx('flex items-center gap-1.5 px-1 py-0.5', b.id === selectedId && 'bg-[#e8f0fb]')}>
+            <button type="button" onClick={() => onSelect(b.id)} className="min-w-0 flex-1 truncate text-left hover:underline" title={b.name}>
+              <span className="text-ink-2">{BLOCK_LABEL[b.type] ?? b.type}</span> · {b.name}
+            </button>
+            <button type="button" aria-label={b.isHidden ? `Show ${b.name}` : `Hide ${b.name}`} disabled={!editable || b.isProtected} onClick={() => void update(b, { isHidden: !b.isHidden })} className="w-5 text-[12px] disabled:opacity-30">{b.isHidden ? '◌' : '●'}</button>
+            <button type="button" aria-label={b.isLocked ? `Unlock ${b.name}` : `Lock ${b.name}`} disabled={!editable} onClick={() => void update(b, { isLocked: !b.isLocked })} className="w-5 text-[12px] disabled:opacity-30">{b.isLocked ? '🔒' : '🔓'}</button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Millimetre rulers along the top and left of the page (0 = trim edge). */
+function Rulers({ data, zoom, children }: { data: DPage; zoom: number; children: React.ReactNode }) {
+  const px = PX_PER_MM * zoom;
+  const b = data.page.bleedMm;
+  const W = data.page.widthMm, H = data.page.heightMm;
+  const R = 18;
+  const ticks = (len: number) => Array.from({ length: Math.floor(len / 5) + 1 }, (_, i) => i * 5);
+  return (
+    <div className="relative w-fit" style={{ paddingLeft: R, paddingTop: R }}>
+      <svg aria-hidden data-testid="ruler-top" className="absolute left-0 top-0" width={R + (W + 2 * b) * px} height={R}>
+        <rect width="100%" height={R} fill="#f4f2ec" />
+        {ticks(W).map((t) => (
+          <g key={t} transform={`translate(${R + (b + t) * px},0)`}>
+            <line y1={t % 10 === 0 ? 7 : 12} y2={R} stroke="#888" strokeWidth={1} />
+            {t % 50 === 0 && <text x={2} y={9} fontSize={9} fill="#555">{t}</text>}
+          </g>
+        ))}
+      </svg>
+      <svg aria-hidden data-testid="ruler-left" className="absolute left-0 top-0" width={R} height={R + (H + 2 * b) * px}>
+        <rect width={R} height="100%" fill="#f4f2ec" />
+        {ticks(H).map((t) => (
+          <g key={t} transform={`translate(0,${R + (b + t) * px})`}>
+            <line x1={t % 10 === 0 ? 7 : 12} x2={R} stroke="#888" strokeWidth={1} />
+            {t % 50 === 0 && t > 0 && <text x={1} y={-2} fontSize={9} fill="#555">{t}</text>}
+          </g>
+        ))}
+      </svg>
+      {children}
     </div>
   );
 }
@@ -469,6 +562,9 @@ function Inspector({ b, data, issueId, pageNo, editable, canProtected, update, s
           <input type="checkbox" checked={b.isHidden} disabled={!editable || (b.isProtected && !canProtected)} onChange={(e) => void update(b, { isHidden: e.target.checked })} /> Hidden
         </label>
       </div>
+      {editable && <Arrange b={b} data={data} issueId={issueId} geoLocked={geoLocked} update={update} send={send} setStatus={setStatus} />}
+      {editable && (textBlock || b.type === 'TEXT_FLOW') && !b.isProtected && <TextStyleEditor b={b} data={data} update={update} />}
+      {editable && b.type === 'IMAGE' && b.media && <CropEditor b={b} update={update} />}
       {style && b.type !== 'IMAGE' && b.type !== 'AD_ZONE' && b.type !== 'MASTHEAD' && (
         <p className="mt-3 text-[12px] text-ink-2">
           {style.fontFamily} {style.fontWeight} · {style.fontSizePt}/{style.leadingPt} pt{style.fit ? ` · fits ${style.fit.minSizePt}–${style.fit.maxSizePt} pt` : ''}
@@ -760,5 +856,117 @@ function WriteStory({ data, issueId, pageNo, group, blocks, onClose, onSaved }: 
         </div>
       </form>
     </Drawer>
+  );
+}
+
+const CREATABLE = ['AD_ZONE', 'HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'TEXT_FLOW', 'IMAGE', 'CAPTION', 'PULL_QUOTE', 'RULE', 'BOX', 'SECTION_LABEL', 'INDEX_BOX', 'BREAKING_STRIP'];
+const sectionTitle = 'mb-1.5 mt-4 text-[11.5px] font-semibold uppercase tracking-wider text-ink-2';
+const smallBtn = 'border border-border px-1.5 py-0.5 text-[12px] hover:bg-warm disabled:opacity-40';
+
+/** Layer order, alignment to the page margins, duplicate, and move to another page. */
+function Arrange({ b, data, issueId, geoLocked, update, send, setStatus }: { b: DBlock; data: DPage; issueId: string; geoLocked: boolean; update: InspectorProps['update']; send: InspectorProps['send']; setStatus: InspectorProps['setStatus'] }) {
+  const g = data.page.grid;
+  const zs = data.blocks.map((x) => x.zIndex);
+  const [toPage, setToPage] = useState('');
+  const align = (where: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
+    const W = data.page.widthMm, H = data.page.heightMm;
+    const inner = { l: g.margins.left, r: W - g.margins.right, t: g.margins.top, b: H - g.margins.bottom };
+    const patch = { left: { xMm: inner.l }, right: { xMm: inner.r - b.widthMm }, center: { xMm: (inner.l + inner.r - b.widthMm) / 2 }, top: { yMm: inner.t }, bottom: { yMm: inner.b - b.heightMm }, middle: { yMm: (inner.t + inner.b - b.heightMm) / 2 } }[where];
+    void update(b, Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, Math.round(v * 10) / 10])));
+  };
+  const duplicate = () => {
+    const name = `${b.name}-copy-${Math.floor(Math.random() * 900 + 100)}`.slice(0, 60);
+    const c = b.content ?? {};
+    void send([{ op: 'create', type: b.type, name, xMm: b.xMm + 5, yMm: b.yMm + 5, widthMm: b.widthMm, heightMm: b.heightMm, styleKey: b.style?.key ?? null, content: { ...(c.props ? { props: c.props } : {}), ...(c.text && !b.articleId ? { text: c.text } : {}), ...(c.crop ? { crop: c.crop } : {}) } }] as Op[], null).then(() => setStatus({ tone: 'success', text: 'Element duplicated (story text is never duplicated).' }));
+  };
+  const move = async () => {
+    try {
+      const r = await api<{ moved: number; to: number }>(`/newspapers/${issueId}/blocks/${b.id}/move-to-page`, { method: 'POST', body: JSON.stringify({ toPage: Number(toPage) }) });
+      setStatus({ tone: 'success', text: `${r.moved > 1 ? `The whole story (${r.moved} elements)` : 'The element'} moved to page ${r.to}.` });
+      window.location.href = `/issues/${issueId}/pages/${r.to}`;
+    } catch (e) {
+      setStatus({ tone: 'error', text: errorMessage(e) });
+    }
+  };
+  return (
+    <div data-testid="arrange">
+      <p className={sectionTitle}>Arrange</p>
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Layer order">
+        <button type="button" className={smallBtn} disabled={geoLocked} onClick={() => void update(b, { zIndex: Math.min(100, Math.max(...zs) + 1) })}>To front</button>
+        <button type="button" className={smallBtn} disabled={geoLocked} onClick={() => void update(b, { zIndex: Math.min(100, b.zIndex + 1) })}>Forward</button>
+        <button type="button" className={smallBtn} disabled={geoLocked} onClick={() => void update(b, { zIndex: Math.max(-10, b.zIndex - 1) })}>Backward</button>
+        <button type="button" className={smallBtn} disabled={geoLocked} onClick={() => void update(b, { zIndex: Math.max(-10, Math.min(...zs) - 1) })}>To back</button>
+      </div>
+      <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label="Align to page margins">
+        {(['left', 'center', 'right', 'top', 'middle', 'bottom'] as const).map((w) => (
+          <button key={w} type="button" className={smallBtn} disabled={geoLocked} onClick={() => align(w)} title={`Align ${w} (page margins)`}>
+            {{ left: '⇤ Left', center: '↔ Centre', right: 'Right ⇥', top: '⤒ Top', middle: '↕ Middle', bottom: 'Bottom ⤓' }[w]}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        {CREATABLE.includes(b.type) && !b.isProtected && <button type="button" className={smallBtn} onClick={duplicate}>Duplicate</button>}
+        {!b.isProtected && !b.content?.props?.['bookingNumber'] && (
+          <>
+            <select aria-label="Move to page" value={toPage} onChange={(e) => setToPage(e.target.value)} className="h-7 border border-border px-1 text-[12px]">
+              <option value="">Move to page…</option>
+              {Array.from({ length: data.issue.pageCount }, (_, i) => i + 1).filter((p) => p !== data.page.pageNumber).map((p) => <option key={p} value={p}>Page {p}</option>)}
+            </select>
+            <button type="button" className={smallBtn} disabled={!toPage} onClick={() => void move()}>Move</button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Font, size, line spacing, alignment and paragraph spacing for one element. Text never shrinks below the style limits; overflow is flagged instead. */
+function TextStyleEditor({ b, data, update }: { b: DBlock; data: DPage; update: InspectorProps['update'] }) {
+  const st = styleFor(b, data.typography);
+  const lang = data.page.language ?? data.issue.language;
+  const fonts = lang === 'hi' ? DEVANAGARI_FONTS : LATIN_FONTS;
+  // Always save the complete style: an element that used the design's shared style gets its own full copy.
+  const set = (patch: Record<string, unknown>) => void update(b, { style: { ...st, ...patch } });
+  return (
+    <div data-testid="text-style">
+      <p className={sectionTitle}>Text style</p>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="col-span-2 flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Font</span>
+          <select value={(fonts as readonly string[]).includes(st.fontFamily) ? st.fontFamily : fonts[0]} onChange={(e) => set({ fontFamily: e.target.value })} className="h-8 border border-border px-1">
+            {fonts.map((f) => <option key={f} value={f}>{f}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Size (pt)</span>
+          <input key={`s-${st.fontSizePt}`} type="number" step="0.5" min={5} max={200} defaultValue={st.fontSizePt} onBlur={(e) => { const v = Number(e.target.value); if (v >= 5 && v !== st.fontSizePt) set({ fontSizePt: v, leadingPt: Math.max(st.leadingPt, v) }); }} className="h-8 border border-border px-2" />
+        </label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Line spacing (pt)</span>
+          <input key={`l-${st.leadingPt}`} type="number" step="0.5" min={5} max={240} defaultValue={st.leadingPt} onBlur={(e) => { const v = Number(e.target.value); if (v >= st.fontSizePt && v !== st.leadingPt) set({ leadingPt: v }); }} className="h-8 border border-border px-2" />
+        </label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Alignment</span>
+          <select value={(st as { align?: string }).align ?? 'left'} onChange={(e) => set({ align: e.target.value })} className="h-8 border border-border px-1">
+            <option value="left">Left</option><option value="justify">Justified</option><option value="center">Centre</option><option value="right">Right</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Paragraph space (pt)</span>
+          <input key={`p-${(st as { paragraphSpacePt?: number }).paragraphSpacePt ?? 0}`} type="number" step="0.5" min={0} max={36} defaultValue={(st as { paragraphSpacePt?: number }).paragraphSpacePt ?? 0} onBlur={(e) => set({ paragraphSpacePt: Number(e.target.value) || 0 })} className="h-8 border border-border px-2" />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+/** Photo framing: focus point and zoom (the original photo is never changed). */
+function CropEditor({ b, update }: { b: DBlock; update: InspectorProps['update'] }) {
+  const c = b.content?.crop ?? { x: 0.5, y: 0.5, zoom: 1 };
+  const set = (patch: Partial<typeof c>) => void update(b, { content: { crop: { ...c, ...patch } } });
+  return (
+    <div data-testid="crop-editor">
+      <p className={sectionTitle}>Photo framing</p>
+      <label className="flex items-center gap-2"><span className="w-20 text-[11.5px] text-ink-2">Left–right</span><input type="range" min={0} max={1} step={0.01} defaultValue={c.x} onMouseUp={(e) => set({ x: Number((e.target as HTMLInputElement).value) })} onKeyUp={(e) => set({ x: Number((e.target as HTMLInputElement).value) })} aria-label="Photo focus left to right" className="flex-1" /></label>
+      <label className="flex items-center gap-2"><span className="w-20 text-[11.5px] text-ink-2">Top–bottom</span><input type="range" min={0} max={1} step={0.01} defaultValue={c.y} onMouseUp={(e) => set({ y: Number((e.target as HTMLInputElement).value) })} onKeyUp={(e) => set({ y: Number((e.target as HTMLInputElement).value) })} aria-label="Photo focus top to bottom" className="flex-1" /></label>
+      <label className="flex items-center gap-2"><span className="w-20 text-[11.5px] text-ink-2">Zoom</span><input type="range" min={1} max={4} step={0.05} defaultValue={c.zoom} onMouseUp={(e) => set({ zoom: Number((e.target as HTMLInputElement).value) })} onKeyUp={(e) => set({ zoom: Number((e.target as HTMLInputElement).value) })} aria-label="Photo zoom" className="flex-1" /></label>
+      {b.content?.crop && <button type="button" className={`${smallBtn} mt-1`} onClick={() => void update(b, { content: { crop: null } })}>Reset framing</button>}
+      <p className="mt-1 text-[11px] text-ink-2">Zooming in lowers the print resolution; the checks warn if it gets too low.</p>
+    </div>
   );
 }

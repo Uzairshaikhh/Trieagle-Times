@@ -61,11 +61,11 @@ export function AiSettings({ canEdit }: { canEdit: boolean }) {
           <input name="endpoint" defaultValue={data.endpoint} disabled={!canEdit} className={input} />
         </label>
         <label className="flex flex-col gap-1">
-          Text model (e.g. <code>qwen2.5:7b</code>, <code>llama3.2:3b</code>)
+          Text model (e.g. <code>qwen2.5:7b</code> — Apache-2.0)
           <input name="model" defaultValue={data.model} disabled={!canEdit} list="ai-models" className={input} />
         </label>
         <label className="flex flex-col gap-1">
-          Photo model for captions (e.g. <code>llava:7b</code>, <code>qwen2.5vl:3b</code>)
+          Photo model for captions (e.g. <code>qwen2.5vl:7b</code> — Apache-2.0)
           <input name="visionModel" defaultValue={data.visionModel} disabled={!canEdit} list="ai-models" className={input} />
         </label>
         <datalist id="ai-models">{data.models.map((m) => <option key={m} value={m} />)}</datalist>

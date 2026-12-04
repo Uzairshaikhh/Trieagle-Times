@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Req, DefaultValuePipe, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Req, DefaultValuePipe, ForbiddenException } from '@nestjs/common';
 import { StorageService } from '../storage/storage.service.js';
 import { ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
@@ -136,6 +136,7 @@ export class PublicSiteController {
   @Public() @SkipThrottle({ default: false }) @Throttle({ default: { limit: 300, ttl: 60_000 } })
   @Post('analytics/pv') @HttpCode(204) @Header('Cache-Control', 'no-store')
   async pv(@Body() dto: PageViewDto, @Req() req: Request) {
+    if (!(dto.path === `/${dto.language}` || dto.path.startsWith(`/${dto.language}/`))) throw new BadRequestException({ message: 'The page language does not match its address', code: 'LANGUAGE_MISMATCH' });
     const host = (req.headers['x-forwarded-host'] as string | undefined) ?? req.headers.host;
     await this.analytics.record(dto, req.ip ?? null, String(req.headers['user-agent'] ?? ''), host?.split(':')[0]);
   }

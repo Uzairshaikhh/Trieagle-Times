@@ -359,7 +359,7 @@ async function imageDiff(a, b) {
   check('reader: text version alongside the original pages', /[ऀ-ॿ]/.test(await pr.getByTestId('epaper-text').innerText()));
   await pr.getByTestId('epaper-text-toggle').click();
   check('reader: back to the page image', await pr.getByTestId('epaper-page-image').isVisible());
-  check('reader: language switch link', await pr.getByRole('link', { name: 'हिन्दी ई-पेपर' }).first().isVisible());
+  check('reader: language switch link', await pr.getByRole('link', { name: 'हिंदी ई-पेपर' }).first().isVisible());
   await pr.screenshot({ path: path.join(OUT, 'epaper-reference-reader.png') });
   await browser.close();
 

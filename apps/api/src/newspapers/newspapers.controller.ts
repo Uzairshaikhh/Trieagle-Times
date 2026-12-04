@@ -1,9 +1,9 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { HttpCode, Put, BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, RequireAnyPermission, RequirePermissions } from '../common/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { NewspapersService } from './newspapers.service.js';
-import { AssignIssueDto, CreateIssueDto, GenerateDto, IssueTransitionDto, OwnAdDto, PageCountDto, PageEditDto, PlaceAdDto, PlaceStoryDto, ScheduleDto, UnplaceAdDto, UnplaceStoryDto, WriteStoryDto } from './newspapers.dto.js';
+import { AssignIssueDto, CreateIssueDto, GenerateDto, IssueTransitionDto, OwnAdDto, PageCountDto, PageMetaDto, MoveBlockDto, PrintSettingsDto, PageEditDto, PlaceAdDto, PlaceStoryDto, ScheduleDto, UnplaceAdDto, UnplaceStoryDto, WriteStoryDto } from './newspapers.dto.js';
 import { IssuesService } from './issues.service.js';
 import { PageDesignService } from './page-design.service.js';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
@@ -141,11 +141,35 @@ export class NewspapersController {
   }
   @Post('newspapers/:id/pages') @RequirePermissions('designer.use', 'issues.update')
   addPages(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PageCountDto, @CurrentUser() u: AuthenticatedUser) {
-    return this.issues.addPages(id, dto.count, u);
+    return this.issues.addPages(id, dto, u);
+  }
+  @Delete('newspapers/:id/pages/:n') @RequirePermissions('designer.use', 'issues.update')
+  deletePage(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Query('force') force: string | undefined, @CurrentUser() u: AuthenticatedUser) {
+    return this.issues.deletePage(id, n, force === 'true', u);
+  }
+  @Post('newspapers/:id/pages/:n/duplicate') @RequirePermissions('designer.use', 'issues.update')
+  duplicatePage(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @CurrentUser() u: AuthenticatedUser) {
+    return this.design.duplicatePage(id, n, u);
+  }
+  @Patch('newspapers/:id/pages/:n/meta') @RequirePermissions('designer.use', 'issues.update')
+  pageMeta(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() dto: PageMetaDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.issues.setPageMeta(id, n, dto, u);
+  }
+  @Post('newspapers/:id/blocks/:blockId/move-to-page') @HttpCode(200) @RequirePermissions('designer.use', 'issues.update')
+  moveBlock(@Param('id', ParseUUIDPipe) id: string, @Param('blockId', ParseUUIDPipe) blockId: string, @Body() dto: MoveBlockDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.issues.moveBlock(id, blockId, dto.toPage, u);
   }
   @Delete('newspapers/:id/pages') @RequirePermissions('designer.use', 'issues.update')
   removePages(@Param('id', ParseUUIDPipe) id: string, @Query('count', ParseIntPipe) count: number, @CurrentUser() u: AuthenticatedUser) {
     return this.issues.removePages(id, count, u);
+  }
+  @Get('settings/print') @RequirePermissions('issues.read')
+  printSettings() {
+    return this.issues.printSettings();
+  }
+  @Put('settings/print') @RequirePermissions('settings.update_system')
+  setPrintSettings(@Body() dto: PrintSettingsDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.issues.setPrintSettings(dto, u);
   }
   @Post('newspapers/:id/autofill') @RequirePermissions('designer.use', 'issues.update')
   autofill(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthenticatedUser) {

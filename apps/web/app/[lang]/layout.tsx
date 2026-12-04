@@ -5,6 +5,7 @@ import { LANGUAGES } from '@trieagle/shared';
 import '../globals.css';
 import '@/lib/fonts';
 import { parseLang } from '@/lib/i18n';
+import { extraLang } from '@/lib/translated';
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 
@@ -29,10 +30,19 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width', initialScale: 1 };
 
 export default async function RootLayout({ children, params }: { children: ReactNode; params: Promise<{ lang: string }> }) {
-  const lang = parseLang((await params).lang);
-  if (!lang) notFound();
+  const code = (await params).lang;
+  const lang = parseLang(code);
+  // Translated website languages (switched on by the Super Admin) have their own pages and direction.
+  const ext = lang ? null : await extraLang(code);
+  if (!lang && !ext) notFound();
+  if (ext)
+    return (
+      <html lang={ext.code} dir={ext.dir}>
+        <body className="min-h-dvh bg-paper text-ink antialiased">{children}</body>
+      </html>
+    );
   return (
-    <html lang={lang}>
+    <html lang={lang!}>
       <body className="min-h-dvh bg-paper text-ink antialiased">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:bg-paper focus:px-3 focus:py-2">
           {lang === 'hi' ? 'मुख्य सामग्री पर जाएँ' : 'Skip to main content'}

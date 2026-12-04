@@ -46,7 +46,7 @@ export interface AiPolicy {
   enabled: boolean;
   endpoint: string;
   model: string;
-  /** Local vision model for caption suggestions (e.g. llava:7b, qwen2.5vl:3b). */
+  /** Local vision model for caption suggestions (e.g. qwen2.5vl:7b — Apache-2.0). */
   visionModel: string;
   /** Local speech-to-text server (OpenAI-compatible /v1/audio/transcriptions, e.g. faster-whisper / whisper.cpp). */
   transcription: { enabled: boolean; endpoint: string; model: string };
@@ -54,8 +54,8 @@ export interface AiPolicy {
 const DEFAULT_AI: AiPolicy = {
   enabled: false,
   endpoint: 'http://127.0.0.1:11434',
-  model: 'llama3.2:3b',
-  visionModel: 'llava:7b',
+  model: 'qwen2.5:7b', // Apache-2.0 (verified); Qwen2.5 3B and smaller are qwen-research licensed
+  visionModel: 'qwen2.5vl:7b', // Apache-2.0 (verified)
   transcription: { enabled: false, endpoint: 'http://127.0.0.1:8000', model: 'Systran/faster-whisper-small' },
 };
 
@@ -149,6 +149,7 @@ export class AssistService {
     this.assertLocal(next.endpoint);
     this.assertLocal(next.transcription.endpoint);
     for (const m of [next.model, next.visionModel, next.transcription.model]) if (!/^[\w.:/-]{1,80}$/.test(m)) throw new BadRequestException({ message: 'Invalid model name', code: 'INVALID_MODEL' });
+    if ([next.model, next.visionModel].some((m) => /^qwen2\.5(-?vl)?:(0\.5|1\.5|3)b/i.test(m))) throw new BadRequestException({ message: 'Qwen2.5 3B and smaller carry the qwen-research licence (not for commercial use). Use qwen2.5:7b / qwen2.5vl:7b (Apache-2.0).', code: 'MODEL_LICENCE' });
     await this.prisma.systemSetting.upsert({ where: { key: 'ai.policy' }, create: { key: 'ai.policy', value: next as never, updatedById: u.id }, update: { value: next as never, updatedById: u.id } });
     await this.audit.log({ action: 'settings.ai', actorId: u.id, entityType: 'SystemSetting', entityId: 'ai.policy', metadata: next as never });
     return next;

@@ -16,6 +16,8 @@ export const PERMISSION_CATALOGUE = {
   liveblogs: { label: 'Live blogs', actions: ['read', 'create', 'update', 'publish'] },
   engagement: { label: 'Polls & reader comments', actions: ['read', 'manage', 'moderate'] },
   podcasts: { label: 'Podcasts', actions: ['read', 'create', 'update', 'publish'] },
+  translations: { label: 'Website translations', actions: ['read', 'create', 'review', 'approve', 'publish'] },
+  languages: { label: 'Website languages & translation models', actions: ['manage'] },
   users: { label: 'Users', actions: ['read', 'create', 'update', 'deactivate', 'reset_mfa'] },
   roles: { label: 'Roles & Permissions', actions: ['read', 'manage'] },
   media: { label: 'Media Library', actions: ['read', 'upload', 'update', 'delete'] },

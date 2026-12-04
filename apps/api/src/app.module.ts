@@ -32,6 +32,7 @@ import { AssignmentsModule } from './assignments/assignments.module.js';
 import { LiveBlogsModule } from './liveblogs/liveblogs.module.js';
 import { EngagementModule } from './engagement/engagement.module.js';
 import { AdEnquiriesModule } from './advertising/enquiries.module.js';
+import { TranslationModule } from './translation/translation.module.js';
 import { NewspapersModule } from './newspapers/newspapers.module.js';
 import { PrintModule } from './print/print.module.js';
 import { PublicCacheInvalidator } from './public-site/public-cache.js';
@@ -58,7 +59,7 @@ import { PublicCacheInvalidator } from './public-site/public-cache.js';
     CareersModule,
     EditionsModule,
     AdvertisingModule,
-    SiteModule, VideosModule, AssignmentsModule, LiveBlogsModule, EngagementModule, AdEnquiriesModule,
+    SiteModule, VideosModule, AssignmentsModule, LiveBlogsModule, EngagementModule, AdEnquiriesModule, TranslationModule,
     NewspapersModule,
     PrintModule,
   ],

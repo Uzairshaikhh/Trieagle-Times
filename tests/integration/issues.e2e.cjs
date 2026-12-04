@@ -108,10 +108,10 @@ const DL = dayFromNow(29);
   const got = (await call(`/newspapers/${issue.id}`, { token: ds.token })).json;
   check('four inside pages added before the back page', r.json.pageCount === 8 && got.pages.map((p) => p.role).join() === 'FRONT,NATIONAL_STATE,CITY_REGIONAL,INSIDE,INSIDE,INSIDE,INSIDE,BACK');
   check('back page kept its stories', (await call(`/newspapers/${issue.id}/pages/8`, { token: ds.token })).json.blocks.some((b) => b.articleId));
-  check('pages only in multiples of four', (await call(`/newspapers/${issue.id}/pages`, { method: 'POST', token: ds.token, body: { count: 5 } })).json.code === 'PAGE_COUNT');
+  check('no more than the page limit (96)', (await call(`/newspapers/${issue.id}/pages`, { method: 'POST', token: ds.token, body: { count: 90 } })).json.code === 'PAGE_COUNT');
   r = await call(`/newspapers/${issue.id}/pages?count=4`, { method: 'DELETE', token: ds.token });
   check('added pages removed again', r.json.pageCount === 4 && (await call(`/newspapers/${issue.id}`, { token: ds.token })).json.pages[3].role === 'BACK');
-  check('the front/back/inside originals cannot be removed', (await call(`/newspapers/${issue.id}/pages?count=4`, { method: 'DELETE', token: ds.token })).json.code === 'PAGE_COUNT');
+  check('the front and back pages always stay', (await call(`/newspapers/${issue.id}/pages?count=4`, { method: 'DELETE', token: ds.token })).json.code === 'PAGE_COUNT');
 
   section('Print advertisements');
   const adv = (await call('/advertisers', { method: 'POST', token: sa, body: { companyName: 'Thane Motors Pvt Ltd' } })).json;

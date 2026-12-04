@@ -80,3 +80,21 @@ body { background: #f2f1ed; }
 /* Photos: gentle rounding and lift on hover */
 article.group img.tt-zoom { will-change: transform; }
 .tt-panel article.group:hover .tt-zoom, .tt-hero article.group:hover .tt-zoom { transform: scale(1.05); }
+
+/* ── Translated website languages: script fonts via the same font variables the design system uses
+      (so English names inside a story still switch back), right-to-left handled by dir="rtl". ── */
+:lang(bn), :lang(as) { --font-serif: 'Noto Sans Bengali', serif; --font-sans: 'Noto Sans Bengali', sans-serif; font-family: var(--font-sans); }
+:lang(gu) { --font-serif: 'Noto Sans Gujarati', serif; --font-sans: 'Noto Sans Gujarati', sans-serif; font-family: var(--font-sans); }
+:lang(pa) { --font-serif: 'Noto Sans Gurmukhi', serif; --font-sans: 'Noto Sans Gurmukhi', sans-serif; font-family: var(--font-sans); }
+:lang(ta) { --font-serif: 'Noto Sans Tamil', serif; --font-sans: 'Noto Sans Tamil', sans-serif; font-family: var(--font-sans); }
+:lang(te) { --font-serif: 'Noto Sans Telugu', serif; --font-sans: 'Noto Sans Telugu', sans-serif; font-family: var(--font-sans); }
+:lang(kn) { --font-serif: 'Noto Sans Kannada', serif; --font-sans: 'Noto Sans Kannada', sans-serif; font-family: var(--font-sans); }
+:lang(ml) { --font-serif: 'Noto Sans Malayalam', serif; --font-sans: 'Noto Sans Malayalam', sans-serif; font-family: var(--font-sans); }
+:lang(or) { --font-serif: 'Noto Sans Oriya', serif; --font-sans: 'Noto Sans Oriya', sans-serif; font-family: var(--font-sans); }
+:lang(mr), :lang(sa), :lang(ne), :lang(kok), :lang(brx), :lang(doi), :lang(mai) { --font-serif: var(--font-deva-serif); --font-sans: var(--font-deva-sans); font-family: var(--font-sans); line-height: 1.6; letter-spacing: 0 !important; }
+:lang(ur), :lang(ks) { --font-serif: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif; --font-sans: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', sans-serif; font-family: var(--font-sans); line-height: 2.1; letter-spacing: 0 !important; }
+:lang(sd), :lang(ar) { --font-serif: 'Noto Naskh Arabic', serif; --font-sans: 'Noto Naskh Arabic', sans-serif; font-family: var(--font-sans); line-height: 1.8; letter-spacing: 0 !important; }
+:lang(sat) { --font-serif: 'Noto Sans Ol Chiki', serif; --font-sans: 'Noto Sans Ol Chiki', sans-serif; font-family: var(--font-sans); }
+:lang(mni) { --font-serif: 'Noto Sans Meetei Mayek', serif; --font-sans: 'Noto Sans Meetei Mayek', sans-serif; font-family: var(--font-sans); }
+/* Nastaliq needs extra room above and below each line so letters are never clipped. */
+:lang(ur) :is(h1, h2, h3), :lang(ks) :is(h1, h2, h3) { line-height: 2; }

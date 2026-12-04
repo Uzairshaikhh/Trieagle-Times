@@ -17,6 +17,7 @@ import {
   SENSITIVE_PERMISSIONS,
   SYSTEM_ROLES,
   type PermissionModule,
+  SITE_LANGUAGE_CATALOGUE,
 } from '@trieagle/shared';
 import { COMPLIANCE_RULE_SEEDS } from './seed/compliance-rules.js';
 import { CATEGORY_SEEDS } from './seed/categories.js';
@@ -216,6 +217,18 @@ async function seedHomepageSections() {
   console.log('✓ default homepage sections (EN + HI)');
 }
 
+/** Website language catalogue. English and Hindi are the native languages; every other language starts OFF. */
+async function seedSiteLanguages() {
+  for (const [i, l] of SITE_LANGUAGE_CATALOGUE.entries()) {
+    await prisma.siteLanguage.upsert({
+      where: { code: l.code },
+      update: {},
+      create: { code: l.code, name: l.name, nativeName: l.nativeName, script: l.script, direction: l.dir, indicCode: l.indicCode, group: l.group, websiteEnabled: l.code === 'en' || l.code === 'hi', sortOrder: i },
+    });
+  }
+  console.log(`✓ ${SITE_LANGUAGE_CATALOGUE.length} website languages in the catalogue (only English and Hindi switched on)`);
+}
+
 async function main() {
   await seedPermissionsAndRoles();
   await seedSuperAdmin();
@@ -223,6 +236,7 @@ async function main() {
   await seedCategories();
   await seedComplianceRules();
   await seedHomepageSections();
+  await seedSiteLanguages();
   const t = await syncTemplateLibrary(prisma, [...OFFICIAL_DESIGNS, ...TEMPLATE_LIBRARY]);
   console.log(`✓ template library: ${t.families} famil${t.families === 1 ? 'y' : 'ies'} (${t.newVersions} new versions, ${t.unchanged} unchanged)`);
 }

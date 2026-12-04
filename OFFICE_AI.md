@@ -28,7 +28,8 @@ The website runs on the hosting server (VPS). The optional AI features run on **
    ollama pull qwen2.5vl:7b
    ```
    - `qwen2.5:7b` writes the translation drafts and headline ideas. It handles Hindi reasonably well.
-   - `qwen2.5vl:7b` suggests photo captions. On a PC without a graphics card, `llava:7b` or `qwen2.5vl:3b` are faster alternatives.
+   - `qwen2.5vl:7b` suggests photo captions.
+   - **Licences checked (2026-12-04):** Qwen2.5-7B and Qwen2.5-VL-7B are Apache-2.0, so commercial use is allowed. Do **not** use Qwen2.5 3B or smaller: they carry the "qwen-research" licence, which does not cover commercial use. For any other model, read its licence before installing it.
 3. Let the server reach Ollama. Ollama normally listens only to the PC itself.
    - **Windows:** System → Environment variables → add `OLLAMA_HOST` with the value `0.0.0.0`. Then quit Ollama from the system tray and start it again.
 
@@ -133,4 +134,4 @@ Save. Both status lines should say **connected**. Then try it out:
 4. In Settings → AI assistance, use `http://host.docker.internal:11434` and `http://host.docker.internal:8000`.
 5. Check from your own computer that `http://YOUR_VPS_IP:11434` and `http://YOUR_VPS_IP:8000` do **not** open. They must time out.
 
-Choose the smaller models (`llama3.2:3b`, `qwen2.5vl:3b`, `faster-whisper-small`) so the website always keeps enough memory.
+On a 16 GB server, run one model at a time: `qwen2.5:7b` (about 5 GB) and `faster-whisper-small`. Skip the photo model, or load it only when needed. Do not use Qwen 3B models: their licence is not for commercial use.

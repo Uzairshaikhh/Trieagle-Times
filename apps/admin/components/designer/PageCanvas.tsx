@@ -333,8 +333,22 @@ function BlockBody({ b, l, data }: { b: DBlock; l?: BlockLayout; data: DPage }):
       return l?.kind === 'flow' ? <FlowBlock b={b} l={l} data={data} /> : <SampleText b={b} data={data} flow />;
     case 'IMAGE':
       return b.media ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={b.media.url} alt={b.media.alt} draggable={false} className="h-full w-full" style={{ objectFit: 'cover' }} />
+        <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={b.media.url}
+          alt={b.media.alt}
+          draggable={false}
+          className="h-full w-full"
+          style={(() => {
+            // Crop: focus point (x, y as 0–1) and zoom (1–8). Same drawing for screen and print.
+            const c = b.content?.crop;
+            if (!c) return { objectFit: 'cover' as const };
+            const pos = `${(c.x * 100).toFixed(1)}% ${(c.y * 100).toFixed(1)}%`;
+            return { objectFit: 'cover' as const, objectPosition: pos, transform: c.zoom > 1 ? `scale(${c.zoom})` : undefined, transformOrigin: pos };
+          })()}
+        />
+        </div>
       ) : (
         <Placeholder label="Photo" />
       );

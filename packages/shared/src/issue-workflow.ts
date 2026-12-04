@@ -85,3 +85,19 @@ export function checkIssueTransition(action: string, status: IssueStatusKey, per
   if (t.commentRequired && !comment?.trim()) return { ok: false, code: 'COMMENT_REQUIRED', message: 'Please give a reason or instructions' };
   return { ok: true, transition: t };
 }
+
+/**
+ * Largest issue the platform builds. A genuine limit, not a design rule: every page is rendered to
+ * PDF and to e-paper images by a headless browser, which needs time and memory per page. 96 pages
+ * covers the largest special editions; raise it only on a server with more memory.
+ */
+export const ISSUE_MAX_PAGES = 96;
+
+/** Suggested page purposes (free text is allowed too). Auto-fill uses them to choose stories. */
+export const PAGE_PURPOSES = [
+  'Front Page', 'National News', 'International News', 'Maharashtra News', 'Mumbai News', 'Politics', 'Business', 'Legal',
+  'Investigation', 'Technology', 'Sports', 'Entertainment', 'Lifestyle', 'Opinion', 'Special Reports', 'Advertisements', 'Editorial and Imprint',
+] as const;
+
+/** The e-newspaper exists ONLY in English and Hindi (publisher's rule). Website languages are separate. */
+export const EPAPER_LANGUAGES = ['en', 'hi'] as const;

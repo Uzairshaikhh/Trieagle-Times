@@ -26,7 +26,7 @@ function pick(sources: VideoSource[], width: number) {
  * YouTube (privacy-enhanced) and Vimeo (do-not-track) play in their own players.
  * The video keeps its own shape — a vertical clip is never stretched into a landscape box.
  */
-export function VideoPlayer({ id, title, sources, embedUrl, poster, width, height, lang, className, autoPlay }: { id?: string; title: string; sources: VideoSource[]; embedUrl: string | null; poster: string | null; width?: number | null; height?: number | null; lang: 'en' | 'hi'; className?: string; autoPlay?: boolean }) {
+export function VideoPlayer({ id, title, sources, embedUrl, poster, width, height, lang, className, autoPlay, subtitles, defaultSubtitle }: { id?: string; title: string; sources: VideoSource[]; embedUrl: string | null; poster: string | null; width?: number | null; height?: number | null; lang: 'en' | 'hi'; className?: string; autoPlay?: boolean; subtitles?: { id: string; language: string; label: string; src: string }[]; defaultSubtitle?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [src, setSrc] = useState<VideoSource | null>(sources[0] ?? null);
@@ -72,7 +72,10 @@ export function VideoPlayer({ id, title, sources, embedUrl, poster, width, heigh
         muted={autoPlay}
         aria-label={title}
         onPlay={() => countView(id)}
-      />
+      >
+        {/* Approved subtitle tracks (WebVTT); the reader picks one in the player's captions menu. */}
+        {subtitles?.map((t) => <track key={t.id} kind="subtitles" src={t.src} srcLang={t.language} label={t.label} default={t.language === defaultSubtitle} />)}
+      </video>
       {sources.length > 1 && (
         <div className="absolute right-2 top-2 z-10">
           <button type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label={lang === 'hi' ? 'वीडियो गुणवत्ता' : 'Video quality'} className="rounded bg-ink/70 px-2 py-1 text-[11.5px] font-semibold text-white opacity-80 hover:opacity-100">

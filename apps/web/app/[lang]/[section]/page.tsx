@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { extraLang } from '@/lib/translated';
+import { TArticle, THome, TPage, TSearch, TSection, TVideo } from '@/components/translated/Translated';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cx } from '@trieagle/ui';
@@ -32,6 +34,14 @@ export async function generateMetadata({ params, searchParams }: { params: P; se
 }
 
 export default async function SectionPage({ params, searchParams }: { params: P; searchParams: S }) {
+  const ext = await extraLang((await params).lang);
+  if (ext) {
+    const page = Math.max(1, Number((await searchParams).page) || 1);
+    const sec = (await params).section;
+    const out = /^[a-z0-9-]+$/.test(sec) ? await TSection({ lang: ext, slug: sec, page }) : null;
+    if (!out) notFound();
+    return out;
+  }
   const r = await load(params, searchParams);
   if (!r) notFound();
   const { lang, data } = r;

@@ -13,5 +13,6 @@ import { SiteCmsService } from './site-cms.service.js';
   imports: [MediaModule],
   controllers: [PublicSiteController, EpaperController, SiteCmsController],
   providers: [PublicContentService, AnalyticsService, SiteCmsService, ReportsService],
+  exports: [PublicContentService],
 })
 export class SiteModule {}

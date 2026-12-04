@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import { Button, Field } from '@trieagle/ui';
+import { ISSUE_MAX_PAGES } from '@trieagle/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { LangBadge, Notice, Select, StatusBadge, td, th } from '@/components/Kit';
 import { api } from '@/lib/api-client';
@@ -11,7 +12,7 @@ import { useAuth } from '@/lib/auth-context';
 import { errorMessage, useApi } from '@/lib/use-api';
 
 interface Pub { id: string; name: string; language: 'en' | 'hi'; frequency: string; editions: { id: string; name: string; isActive: boolean }[] }
-interface Tpl { id: string; familyKey: string; name: string; category: string; description: string; variants: { id: string; language: string; version: number }[] }
+interface Tpl { id: string; familyKey: string; name: string; category: string; description: string; pageCount?: number; page?: { widthMm: number; heightMm: number } | null; variants: { id: string; language: string; version: number }[] }
 interface Issue { id: string; language: string; issueDate: string; issueNumber: number; status: string; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; updatedAt: string }
 
 const tomorrow = () => new Date(Date.now() + 86400000 + 330 * 60000).toISOString().slice(0, 10);
@@ -29,6 +30,8 @@ function Issues() {
   const router = useRouter();
   const preset = useSearchParams().get('template') ?? '';
   const { data: issues } = useApi<Issue[]>('/newspapers');
+  const [tplId, setTplId] = useState('');
+  const [special, setSpecial] = useState(false);
   const { data: pubs, reload: reloadPubs } = useApi<Pub[]>(can('issues.create') ? '/publications' : null);
   const { data: tpls } = useApi<Tpl[]>(can('issues.create') ? '/templates' : null);
   const [creating, setCreating] = useState(Boolean(preset));
@@ -54,6 +57,7 @@ function Issues() {
     }
   }
   const usable = tpls?.filter((t) => !pub || t.variants.some((v) => v.language === pub.language)) ?? [];
+  const chosen = usable.find((t) => t.id === (tplId || preset));
 
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -62,7 +66,7 @@ function Issues() {
     try {
       const n = await api<{ id: string }>('/newspapers', {
         method: 'POST',
-        body: JSON.stringify({ publicationId: pubId, editionId: f.get('editionId'), issueDate: f.get('issueDate'), templateId: f.get('templateId'), ...(f.get('issueNumber') ? { issueNumber: Number(f.get('issueNumber')) } : {}), ...(f.get('volumeNumber') ? { volumeNumber: Number(f.get('volumeNumber')) } : {}) }),
+        body: JSON.stringify({ publicationId: pubId, editionId: f.get('editionId'), issueDate: f.get('issueDate'), templateId: f.get('templateId'), pageCount: Number(f.get('pageCount')) || undefined, isSpecialEdition: f.get('special') === 'on', title: f.get('special') === 'on' ? String(f.get('title') || '') || null : null, ...(f.get('issueNumber') ? { issueNumber: Number(f.get('issueNumber')) } : {}), ...(f.get('volumeNumber') ? { volumeNumber: Number(f.get('volumeNumber')) } : {}) }),
       });
       router.push(`/issues/${n.id}`);
     } catch (err) {
@@ -97,7 +101,10 @@ function Issues() {
             ))}
           </Select>
           <Field label="Issue date" name="issueDate" type="date" defaultValue={tomorrow()} required />
-          <Select label="Template" name="templateId" required disabled={!pub} defaultValue={preset} key={`${pubId}-${preset}`}>
+          <p className="self-end pb-2 text-[13px] md:col-span-2" data-testid="issue-language">
+            Language: <strong>{pub ? (pub.language === 'hi' ? 'Hindi (हिंदी)' : 'English') : '—'}</strong> <span className="text-ink-2">· E-newspapers are made in English or Hindi only; each language has its own issues, pages and PDF.</span>
+          </p>
+          <Select label="Template" name="templateId" required disabled={!pub} defaultValue={preset} key={`${pubId}-${preset}`} onChange={(e) => setTplId(e.target.value)}>
             <option value="">Choose…</option>
             {usable.map((t) => (
               <option key={t.id} value={t.id}>
@@ -105,6 +112,11 @@ function Issues() {
               </option>
             ))}
           </Select>
+          <Field label="Number of pages" name="pageCount" type="number" min={1} max={ISSUE_MAX_PAGES} key={`pc-${tplId}`} defaultValue={chosen?.pageCount ?? 4} required hint={`Any number up to ${ISSUE_MAX_PAGES}. Front and back pages use the design’s front and back; pages between repeat its inside designs.${chosen?.page ? ` Size: ${chosen.page.widthMm} × ${chosen.page.heightMm} mm (from the design).` : ''}`} />
+          <div className="flex flex-col gap-1.5 text-[13px]">
+            <label className="flex items-center gap-2 font-medium"><input type="checkbox" name="special" checked={special} onChange={(e) => setSpecial(e.target.checked)} /> Special edition</label>
+            {special && <input name="title" placeholder="Special edition name, e.g. Diwali Special" maxLength={120} className="h-10 border border-border px-3" />}
+          </div>
           <Field label="Issue number" name="issueNumber" type="number" min={1} hint="Leave empty for the next number in this edition" />
           <Field label="Volume" name="volumeNumber" type="number" min={1} />
           {msg && (

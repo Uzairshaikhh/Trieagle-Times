@@ -12,3 +12,4 @@ export * from './commercial.js';
 export * from './media-embed.js';
 export * from './links.js';
 export * from './issue-workflow.js';
+export * from './translation.js';

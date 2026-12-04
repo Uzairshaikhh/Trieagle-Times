@@ -10,7 +10,7 @@ const SOCIAL = /(^|\.)(facebook|fb|t|twitter|x|instagram|linkedin|whatsapp|wa|te
 
 export interface PageView {
   path: string;
-  language: Language;
+  language: string;
   articleId?: string;
   section?: string;
   edition?: string;
@@ -107,7 +107,8 @@ export class AnalyticsService {
   }
 
   async record(pv: PageView, ip: string | null, ua: string, siteHost?: string): Promise<boolean> {
-    if (!ua || BOT.test(ua) || !/^\/(en|hi)(\/|$)/.test(pv.path)) return false;
+    if (!ua || BOT.test(ua) || !/^\/[a-z]{2,3}(\/|$)/.test(pv.path)) return false;
+    if (!pv.path.startsWith(`/${pv.language}`)) return false; // the page's language must match its address
     if (/^\/(en|hi)\/preview\//.test(pv.path)) return false; // newsroom previews are not readers
     const today = new Date(new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
     const salt = createHmac('sha256', this.key).update(today.toISOString().slice(0, 10)).digest();

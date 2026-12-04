@@ -2,15 +2,17 @@ import type { ReactNode } from 'react';
 import type { LanguageCode } from '@trieagle/shared';
 import { getPublic, type EditionRef } from '@/lib/site';
 import { Header } from './Header';
+import { siteLanguages } from '@/lib/translated';
 import { Footer } from './Footer';
 import { PageView } from './client';
 
 /** Header + footer + analytics beacon around every public page. */
 export async function Shell({ lang, children, active, edition, editions, track }: { lang: LanguageCode; children: ReactNode; active?: string; edition?: string | null; editions?: EditionRef[]; track?: { articleId?: string; section?: string } }) {
   const eds = editions ?? (await getPublic<EditionRef[]>(`/editions/${lang}`, { revalidate: 300 }).catch(() => null)) ?? [];
+  const langs = await siteLanguages();
   return (
     <>
-      <Header lang={lang} editions={eds} edition={edition} active={active} />
+      <Header lang={lang} editions={eds} edition={edition} active={active} languages={langs} />
       <main id="main" className="mx-auto max-w-[1280px] px-4 lg:px-6">{children}</main>
       <Footer lang={lang} />
       <PageView lang={lang} articleId={track?.articleId} section={track?.section} edition={edition ?? undefined} />
