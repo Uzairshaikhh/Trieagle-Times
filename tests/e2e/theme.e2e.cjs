@@ -181,7 +181,7 @@ async function auditBoth(page, label, url, results) {
 
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome', headless: true });
 
-  // ── 1. First paint follows the device setting, then the saved choice (no flash) ──
+  // ── 1. Everyone starts in light mode, whatever the device setting (publisher's choice); no flash ──
   for (const scheme of ['dark', 'light']) {
     const ctx = await browser.newContext({ colorScheme: scheme, viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
@@ -192,7 +192,7 @@ async function auditBoth(page, label, url, results) {
     });
     await page.goto(WEB + '/en');
     const dcl = await page.evaluate(() => window.__dcl);
-    check(`no saved choice + device ${scheme}: ${scheme} theme set before the page is shown`, dcl?.theme === scheme, JSON.stringify(dcl));
+    check(`no saved choice + device ${scheme}: light theme set before the page is shown`, dcl?.theme === 'light', JSON.stringify(dcl));
     await ctx.close();
   }
   {

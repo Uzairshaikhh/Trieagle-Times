@@ -4,7 +4,7 @@
  * print route is always light, and newspaper canvases sit inside `.tt-print-scope`.
  *
  * Preference order: this person's saved choice (newsroom: per user) → the last choice
- * made in this browser → the device's system setting.
+ * made in this browser → light (the publisher's default; the device setting is not followed).
  */
 export type Theme = 'light' | 'dark';
 
@@ -19,7 +19,7 @@ export const UNTHEMED_PATH = /^\/print(\/|$)/;
  * Inline script for <head>: applies the theme before the first paint (no flash of the
  * wrong theme). Kept dependency-free and tiny; mirrors `resolve()` below.
  */
-export const themeInitScript = `(function(){try{var d=document.documentElement;if(${UNTHEMED_PATH}.test(location.pathname)){d.setAttribute('data-theme','light');return}var t=localStorage.getItem('${THEME_KEY}');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}d.setAttribute('data-theme',t)}catch(e){document.documentElement.setAttribute('data-theme','light')}})();`;
+export const themeInitScript = `(function(){try{var d=document.documentElement;if(${UNTHEMED_PATH}.test(location.pathname)){d.setAttribute('data-theme','light');return}var t=localStorage.getItem('${THEME_KEY}');if(t!=='light'&&t!=='dark'){t='light'}d.setAttribute('data-theme',t)}catch(e){document.documentElement.setAttribute('data-theme','light')}})();`;
 
 function read(key: string): Theme | null {
   try {
@@ -36,9 +36,8 @@ function write(key: string, v: Theme) {
     /* private mode: the choice still applies for this page */
   }
 }
-function systemTheme(): Theme {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
+/** Everyone starts in light mode; dark mode only when the reader chooses it. */
+const DEFAULT_THEME: Theme = 'light';
 
 let scopedUser: string | null = null;
 
@@ -55,7 +54,7 @@ function apply(t: Theme) {
 }
 
 function resolve(): Theme {
-  return (scopedUser && read(userKey(scopedUser))) || read(THEME_KEY) || systemTheme();
+  return (scopedUser && read(userKey(scopedUser))) || read(THEME_KEY) || DEFAULT_THEME;
 }
 
 /** Switch theme instantly (no reload) and remember it (also for the signed-in person). */
@@ -79,16 +78,13 @@ export function setThemeUser(userId: string | null) {
 }
 
 let wired = false;
-/** Subscribe to theme changes (this tab, other tabs, and system changes while no choice is saved). */
+/** Subscribe to theme changes (this tab and other tabs). */
 export function subscribeTheme(cb: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   if (!wired) {
     wired = true;
     window.addEventListener('storage', (e) => {
       if (e.key === THEME_KEY || (scopedUser && e.key === userKey(scopedUser))) apply(resolve());
-    });
-    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
-      if (!read(THEME_KEY) && !(scopedUser && read(userKey(scopedUser)))) apply(systemTheme());
     });
   }
   window.addEventListener(EVENT, cb);

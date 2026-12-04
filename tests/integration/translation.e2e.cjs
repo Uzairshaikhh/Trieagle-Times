@@ -173,7 +173,9 @@ const libre = http.createServer((req, res) => {
   const epHtml = await fetch(`${W}/en/epaper`).then((r) => r.text());
   const tabs = epHtml.slice(epHtml.indexOf('data-testid="epaper-languages"'), epHtml.indexOf('</nav>', epHtml.indexOf('data-testid="epaper-languages"')));
   check('e-paper language selector: English and Hindi only, even with Marathi on', tabs.includes('English E-Paper') && tabs.includes('हिंदी ई-पेपर') && !tabs.includes('मराठी') && (tabs.match(/href=/g) ?? []).length === 2);
-  check('the native site header offers the Marathi website', (await fetch(`${W}/en`).then((r) => r.text())).includes('data-testid="language-menu"'));
+  const hdr = await fetch(`${W}/en`).then((r) => r.text());
+  check('the language drop-down links the Marathi website once it is switched on', hdr.includes('data-testid="language-menu"') && hdr.includes('href="/mr"') && !hdr.includes('data-soon="mr"'));
+  check('languages not yet switched on are listed as coming soon, not linked', hdr.includes('data-soon="ta"') && !hdr.includes('href="/ta"'));
 
   section('Outdated, history, re-translation');
   const cur = (await call(`/articles/${rail.id}`, { token: sa })).json;
