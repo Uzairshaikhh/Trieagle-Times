@@ -22,6 +22,8 @@ ENV NODE_ENV=production
 # ffmpeg: open-source video processing (Debian package, LGPL/GPL) used by the media worker.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates tini fonts-noto-core fonts-noto-color-emoji ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app /app
+# The live server never carries the sample-data tool (publisher's rule: no demo data on the live site).
+RUN rm -f /app/apps/api/dist/scripts/demo-seed.js /app/apps/api/dist/scripts/demo-seed.js.map /app/apps/api/dist/scripts/demo-seed.d.ts /app/apps/api/src/scripts/demo-seed.ts
 # Chromium for print/e-paper PDFs, matching the installed playwright-core version (free, open source).
 RUN npx --no-install playwright-core install --with-deps chromium \
  && ln -s "$(node -e "console.log(require('playwright-core').chromium.executablePath())")" /usr/local/bin/tt-chromium \

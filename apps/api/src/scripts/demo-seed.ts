@@ -7,8 +7,8 @@
  * Every item goes through the real services (validation, media processing, editorial
  * workflow), is credited to the "Sample Desk" reporter and tagged "Sample content",
  * and is recorded in the `demo.manifest` system setting so it can be removed cleanly.
- * Stories are fictional civic news without real people. Refused in production unless
- * DEMO_ALLOW_PRODUCTION=1. Legal/policy pages are deliberately NOT created.
+ * Stories are fictional civic news without real people. Refused in production and for any
+ * database not on this computer, with no override. Legal/policy pages are deliberately NOT created.
  */
 import '../load-env.js';
 import 'reflect-metadata';
@@ -81,7 +81,17 @@ const EN_MORE: string[][] = [["Officials said the extra trains would include sle
 const HI_MORE: string[][] = [["अधिकारियों ने बताया कि अतिरिक्त ट्रेनों में स्लीपर और सामान्य डिब्बे होंगे, और अनारक्षित सीटों की संख्या पिछले वर्षों से अधिक होगी।", "स्टेशन प्रबंधकों को अतिरिक्त टिकट खिड़कियाँ खोलने और भीड़ के समय प्लेटफ़ॉर्म पर कर्मचारी तैनात करने को कहा गया है।", "यात्री संगठनों ने फ़ैसले का स्वागत किया, लेकिन लंबी दूरी की ट्रेनों में सफ़ाई और पानी की बेहतर व्यवस्था की माँग की।"], ["इंजीनियरों ने बताया कि नए हिस्से में दो इंटरचेंज हैं और सुबह-शाम के व्यस्त समय में बसों के लिए अलग लेन रहेगी।", "आसपास के निवासियों ने नगर निगम से शोर के स्तर पर नज़र रखने और सैरगाह के किनारे वादा किया गया हरियाली का काम पूरा करने को कहा है।", "अधिकारियों ने कहा कि पहले महीने के बाद यातायात की पूरी समीक्षा की जाएगी।"], ["सत्र के पहले सप्ताह में सरकार पूरक माँगें पेश करेगी, जिसके बाद संशोधित शहरी नियोजन क़ानून पर चर्चा होगी।", "विपक्ष के नेताओं ने कहा कि वे फ़सल बीमा के भुगतान में देरी और ग्रामीण सड़कों की हालत पर भी सवाल उठाएँगे।", "पीठासीन अधिकारी ने सत्र से एक दिन पहले सभी दलों के नेताओं की बैठक बुलाई है।"], ["उद्योग प्रतिनिधियों ने कहा कि भरे जलाशयों और फ़सलों के बेहतर दाम से किसान पुरानी मशीनें बदल रहे हैं।", "ग्रामीण ज़िलों के छोटे डीलरों के पास कुछ लोकप्रिय मॉडलों के लिए प्रतीक्षा सूची है, और ऋण स्वीकृतियाँ भी बढ़ी हैं।", "विश्लेषकों का कहना है कि त्योहारों के बाद माँग कुछ कम हो सकती है।"], ["मेहमान टीम ने सलामी बल्लेबाज़ के शतक और आख़िरी ओवरों में तेज़ अर्धशतक की बदौलत बड़ा स्कोर खड़ा किया था।", "मेज़बान स्पिनरों ने बीच के ओवरों में रन गति पर अंकुश रखा और चार विकेट लिए।", "इस जीत से मेज़बान टीम अगले महीने के टूर्नामेंट से पहले रैंकिंग में दूसरे स्थान पर पहुँच गई है।"], ["बोर्ड ने कहा कि पूरक परीक्षाओं के परिणाम छह सप्ताह में घोषित किए जाएँगे।", "शिक्षकों के अनुसार छोटी कक्षाओं और नियमित परीक्षाओं से पिछड़ रहे विद्यार्थियों को मदद मिली।", "शिक्षा विभाग अगले वर्ष यह कार्यक्रम और ज़िलों में लागू करेगा।"], ["याचिकाकर्ताओं ने अदालत को बताया कि कई प्रमुख सड़कें बार-बार शिकायतों के बावजूद महीनों से ख़राब हैं।", "नगर निगम के वकील ने कहा कि बारिश के कारण काम में देरी हुई और ठेकेदारों को समय सीमा से पहले मरम्मत पूरी करने को कहा गया है।", "पीठ ने कहा कि वह रिपोर्ट की जाँच करेगी और सड़कों के निरीक्षण के लिए स्वतंत्र इंजीनियर नियुक्त कर सकती है।"], ["अधिकारियों ने बताया कि प्रयोग स्कूलों, अस्पतालों और बाज़ारों के पास के चौराहों पर होगा, जहाँ जाम सबसे ज़्यादा लगता है।", "हर चक्र में हरी बत्ती का समय वाहनों की संख्या के अनुसार बदलेगा।", "प्रयोग के आँकड़े हर महीने प्रकाशित किए जाएँगे ताकि नागरिक देख सकें कि यात्रा का समय घटा या नहीं।"]];
 
 async function main() {
-  if (process.env.NODE_ENV === 'production' && process.env.DEMO_ALLOW_PRODUCTION !== '1') throw new Error('Refusing to add sample data in production (set DEMO_ALLOW_PRODUCTION=1 to override).');
+  // Sample data never reaches a live site (publisher's rule, 2026-12-04). No override exists:
+  // refused in production mode, and refused for any database that is not on this computer.
+  if (process.env.NODE_ENV === 'production') throw new Error('Refusing: sample data is never added to a production (live) site.');
+  const dbHost = (() => {
+    try {
+      return new URL(process.env.DATABASE_URL ?? '').hostname;
+    } catch {
+      return '';
+    }
+  })();
+  if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(dbHost)) throw new Error(`Refusing: sample data is only for a database on this computer (this one is on "${dbHost || 'unknown'}").`);
   const remove = process.argv.includes('--remove');
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
   const prisma = app.get(PrismaService);

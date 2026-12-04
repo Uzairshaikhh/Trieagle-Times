@@ -48,6 +48,13 @@ Firewall: open only ports 22, 80 and 443. The database, Redis, storage and API a
 sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443/tcp && sudo ufw allow 443/udp && sudo ufw enable
 ```
 
+### No demo data on the live site
+The live server starts **clean**. Its first-start setup creates only the essentials: roles and permissions, the first Super Admin, your publications and masthead details (registration marked unverified until you confirm it), news sections, compliance rules, the homepage layout and the design templates. There are no stories, photos, ads, jobs or sample newspapers.
+
+- The sample-data tool is **removed from the server image**.
+- The tool refuses to run in production mode, and on any database that is not on the same computer. **There is no override.**
+- Sample and reference PDFs (`samples/`, `reference-designs/`) are left out of the image and the upload bundle.
+
 ## 4. First sign-in
 
 1. Open `https://admin.<your domain>/super-admin/login` and sign in with `SEED_SUPERADMIN_EMAIL` and the password printed by `generate-secrets.sh`.
@@ -56,7 +63,7 @@ sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443/tcp && sudo uf
 4. Create the Normal Admin accounts under **Super Admin → Admins**.
 5. Move `.env` to a safe offline place as a copy. Without `FIELD_ENCRYPTION_KEY`, enrolled 2FA devices cannot be read.
 
-The production site starts **empty**. No sample stories are loaded. The sample data and sample e-paper are labelled as samples and stay off unless you deliberately run `DEMO_ALLOW_PRODUCTION=1 node apps/api/dist/scripts/demo-seed.js` inside the `api` container. They can be removed with `--remove`.
+The production site starts **empty**. No sample stories are loaded, and sample data **cannot** be loaded on the live server (see "No demo data on the live site" above). The sample content exists only for the local demo on a development computer.
 
 ## 5. Updates
 
@@ -110,6 +117,7 @@ Internet ──443──▶ Caddy ─┬─▶ web:3000   (public website, e-pap
 
 ## 9. Before going live: checklist
 
+- [ ] **No demo content:** the homepage, E-Paper, Careers and newsroom lists contain nothing labelled "Sample"; the only data is what your team entered.
 - [ ] DNS correct; `https://` works on the site and the admin domain (padlock shown).
 - [ ] Super Admin 2FA enrolled; the seed password changed.
 - [ ] Publication profile and imprint complete; registration verified against the certificate.

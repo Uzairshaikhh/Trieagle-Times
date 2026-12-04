@@ -9,5 +9,5 @@ COPYFILE_DISABLE=1 tar -czf "$OUT" \
   --exclude='./.turbo' --exclude='./.local-demo' --exclude='./storage' --exclude='./.git' --exclude='./.env' \
   --exclude='./infrastructure/production/.env' --exclude='./infrastructure/production/backups' --exclude='*/public/brand' \
   --exclude='.DS_Store' --exclude='*.tsbuildinfo' --exclude='./tests' \
-  --exclude='./infrastructure/office-backup/office-backup.conf' --exclude='*trieagle-backup-key*' --exclude='./samples' .
+  --exclude='./infrastructure/office-backup/office-backup.conf' --exclude='*trieagle-backup-key*' --exclude='./samples' --exclude='./reference-designs' .
 echo "Bundle: $OUT ($(du -h "$OUT" | cut -f1))"

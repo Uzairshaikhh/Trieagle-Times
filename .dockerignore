@@ -14,3 +14,8 @@ tests
 .git
 **/.DS_Store
 apps/*/public/brand
+
+# Never in the live server image: sample/reference files and local demo data
+samples
+reference-designs
+infrastructure/office-backup/office-backup.conf

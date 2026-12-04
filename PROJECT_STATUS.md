@@ -605,7 +605,11 @@ Found and fixed during Phase 8 QA:
   - A sample vacancy.
   - City editions, if missing.
 - `npm run db:unseed:demo` removes exactly what was added (tracked in the `demo.manifest` setting), including stored files. Verified: every count returns to zero, and 33 → 0 stored files.
-- Never part of the normal seed. Refused when `NODE_ENV=production` unless `DEMO_ALLOW_PRODUCTION=1`. Legal and policy pages are deliberately not created.
+- Never part of the normal seed. **No demo data can reach the live server (publisher's rule, 2026-12-04):**
+  - The tool refuses in production mode and for any database that is not on the same computer. There is no override.
+  - It is deleted from the server image.
+  - `samples/` and `reference-designs/` are excluded from the image and the bundle.
+  - Legal and policy pages are deliberately not created.
 - **Complete sample newspaper (final deliverable): done, regenerated 2026-12-03** with `npm run db:seed:demo-epaper`.
   - Made through the real workflow, on the publisher's official design (TT-REF-001): 4 pages, with pages 1–2 in English and pages 3–4 in Hindi.
   - Every story slot is filled. Compliance checks passed; the issue was submitted (TT/SUB/2026-27/00003) with **preflight passed**, then approved and published.
