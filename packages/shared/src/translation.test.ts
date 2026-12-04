@@ -30,6 +30,10 @@ describe('engine capability', () => {
     expect(isLocalEndpoint('http://host.docker.internal:5000')).toBe(true);
     expect(isLocalEndpoint('https://translation.googleapis.com')).toBe(false);
     expect(isLocalEndpoint('https://api.openai.com')).toBe(false);
+    expect(isLocalEndpoint('http://translation:7860')).toBe(true); // container on the server's private network
+    expect(isLocalEndpoint('http://8.8.8.8:7860')).toBe(false);
+    expect(isLocalEndpoint('http://example.com:7860')).toBe(false);
+    expect(isLocalEndpoint('ftp://translation:7860')).toBe(false);
   });
 });
 

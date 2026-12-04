@@ -34,18 +34,30 @@ Pairs an engine cannot handle are refused, so unsupported languages are never ad
 
 **Hosting limits, honestly:**
 
-- The website's KVM 2 VPS (2 CPU, 8 GB) is **too small** to run IndicTrans2 alongside the website.
+- **On the live KVM 2 (2 CPU, 8 GB):** the website uses about 1.7 GB, so the small **English → Indian languages** model runs on the same server. It is limited to 1 CPU core and 3 GB of memory (the `translation` service, switched on with `COMPOSE_PROFILES=translation` in `.env`). Translating *Hindi* stories into other languages needs a second model; add it only if needed, or run it on the office PC.
 - Free software still uses CPU, memory and disk on the machine that runs it.
 
 | Machine | IndicTrans2 small ("dist", default) | IndicTrans2 1B | Qwen2.5-7B |
 |---|---|---|---|
 | Office PC, 16 GB RAM | ✅ about 3 GB for all three directions | ⚠️ tight | ✅ (about 5 GB) |
 | VPS KVM 4 (16 GB) | ✅ with CPU limits | ❌ with the website | ⚠️ one at a time |
-| VPS KVM 2 (8 GB) | ❌ | ❌ | ❌ |
+| VPS KVM 2 (8 GB) | ✅ English → Indian only (on the live server, capped) | ❌ | ❌ |
 
 **Speed without a graphics card:** a 500-word story takes roughly 1–3 minutes with the small models. Translation runs in the background and readers never wait for it.
 
 **Recommended:** the office PC, connected through the private WireGuard link described in [OFFICE_AI.md](OFFICE_AI.md). If the PC is off, translation requests wait in the queue and everything else keeps working. Manual translation also always works: edit any translation by hand in the review screen.
+
+## On the live server (already installed)
+
+The `translation` service runs on the KVM 2. One-time step: the model is free (MIT) but Hugging Face asks you to accept its terms, so it needs a free read token:
+
+1. Create a free account at huggingface.co, open `ai4bharat/indictrans2-en-indic-dist-200M` and click **Agree and access repository**.
+2. In your Hugging Face settings → **Access Tokens**, create a token of type **Read**.
+3. In hPanel → VPS → **Browser terminal**, run this and paste the token when asked (it is not shown on screen and not saved in the command history):
+   ```sh
+   cd /opt/trieagle/infrastructure/production && read -rsp "Paste the Hugging Face token: " T && echo && sed -i '/^HF_TOKEN=/d' .env && echo "HF_TOKEN=$T" >> .env && unset T && docker compose up -d translation && echo DONE
+   ```
+4. In the newsroom → **Languages & translation**, switch IndicTrans2 on with the server address `http://translation:7860`, then test and verify each language as described below.
 
 ## Install IndicTrans2 (office PC or another server you control)
 

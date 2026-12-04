@@ -80,7 +80,10 @@ export function isLocalEndpoint(endpoint: string): boolean {
     const u = new URL(endpoint);
     const h = u.hostname.replace(/^\[|\]$/g, '');
     const ip4 = /^\d+\.\d+\.\d+\.\d+$/.test(h);
-    return ['http:', 'https:'].includes(u.protocol) && (h === 'localhost' || h === 'host.docker.internal' || h === '::1' || h.endsWith('.local') || (ip4 && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)));
+    // A single-label name (no dot, e.g. the "translation" container) only resolves inside the
+    // server's private Docker network, never on the public internet.
+    const containerName = /^[a-z][a-z0-9-]{0,62}$/.test(h) && !ip4;
+    return ['http:', 'https:'].includes(u.protocol) && (h === 'localhost' || h === 'host.docker.internal' || h === '::1' || h.endsWith('.local') || containerName || (ip4 && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)));
   } catch {
     return false;
   }

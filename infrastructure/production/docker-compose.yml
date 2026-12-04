@@ -122,6 +122,26 @@ services:
     command: ["node", "/app/node_modules/next/dist/bin/next", "start", "--port", "3001", "--hostname", "0.0.0.0"]
     depends_on: { api: { condition: service_healthy } }
 
+  # Optional: free, self-hosted IndicTrans2 (MIT) for website translation, English → 22 Indian
+  # languages. Runs only when COMPOSE_PROFILES=translation is set in .env. Capped so readers never
+  # notice it; the model (~1 GB) downloads once into a volume on first use. In the newsroom set
+  # Languages & translation → IndicTrans2 server to http://translation:7860. See TRANSLATION.md.
+  translation:
+    profiles: ["translation"]
+    build: { context: ../translation-server }
+    image: trieagle-translation:latest
+    restart: unless-stopped
+    environment:
+      INDICTRANS_SIZE: dist
+      INDICTRANS_THREADS: "1"
+      # Free Hugging Face read token (the model is free but needs a one-time "agree" on its page).
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes: [translationcache:/root/.cache]
+    cpus: 1
+    mem_limit: 3g
+    # internal: reached by the API and media worker; ai: outbound, only to download the model.
+    networks: [internal, ai]
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -145,6 +165,7 @@ networks:
 
 volumes:
   uploads:
+  translationcache:
   mediatmp:
   pgdata:
   redisdata:
