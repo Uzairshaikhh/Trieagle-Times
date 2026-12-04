@@ -84,7 +84,7 @@ export default function TemplatePage({ params }: { params: Promise<{ id: string 
         actions={
           <div className="flex flex-wrap gap-2">
             {can('issues.create') && data.status === 'ACTIVE' && (
-              <Link href={`/issues?template=${data.id}`} className="bg-navy px-4 py-2 text-[14px] font-medium text-paper hover:bg-brand-navy">
+              <Link href={`/issues?template=${data.id}`} className="bg-navy-solid px-4 py-2 text-[14px] font-medium text-white hover:bg-brand-navy">
                 New issue with this design
               </Link>
             )}
@@ -110,7 +110,7 @@ export default function TemplatePage({ params }: { params: Promise<{ id: string 
           </span>
         </div>
         {data.reviewedBy && <p className="mt-2 text-ink-2">Last decision by {data.reviewedBy}{data.reviewedAt ? ` on ${new Date(data.reviewedAt).toLocaleString('en-IN')}` : ''}{data.reviewNote ? ` — “${data.reviewNote}”` : ''}</p>}
-        {pendingVersions.length > 0 && <p className="mt-2 font-semibold text-[#7a5a2a]">A change to this approved design is waiting for approval ({pendingVersions.map((x) => `${x.language.toUpperCase()} v${x.version}`).join(', ')}). Issues keep using the approved version until then.</p>}
+        {pendingVersions.length > 0 && <p className="mt-2 font-semibold text-gold-ink">A change to this approved design is waiting for approval ({pendingVersions.map((x) => `${x.language.toUpperCase()} v${x.version}`).join(', ')}). Issues keep using the approved version until then.</p>}
         <div className="mt-3 flex flex-wrap items-end gap-2">
           {!data.isSystem && ['DRAFT', 'REJECTED'].includes(data.status) && can('templates.update') && (
             <Button disabled={busy} onClick={() => act(() => api(`/template-library/${id}/submit`, { method: 'POST' }), 'Submitted to the Super Admin for approval')}>Submit for approval</Button>
@@ -153,7 +153,7 @@ export default function TemplatePage({ params }: { params: Promise<{ id: string 
       <div className="mb-5 flex items-center gap-4 text-[13px]">
         <div className="flex border border-border" role="group" aria-label="Language variant">
           {data.versions.filter((x) => x.isCurrent).map((x) => (
-            <button key={x.language} onClick={() => setLang(x.language)} aria-pressed={lang === x.language} className={cx('px-3 py-2', lang === x.language ? 'bg-navy text-paper' : 'hover:bg-warm')}>
+            <button key={x.language} onClick={() => setLang(x.language)} aria-pressed={lang === x.language} className={cx('px-3 py-2', lang === x.language ? 'bg-navy-solid text-white' : 'hover:bg-warm')}>
               {x.language === 'en' ? 'English' : 'हिन्दी'} v{x.version}
             </button>
           ))}
@@ -209,7 +209,7 @@ export default function TemplatePage({ params }: { params: Promise<{ id: string 
       <div className="mt-10 grid gap-10 lg:grid-cols-2">
         <section>
           <h2 className="mb-3 border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Typography ({lang === 'en' ? 'English' : 'Hindi'})</h2>
-          <div className="space-y-4" lang={lang}>
+          <div className="tt-print-scope space-y-4 bg-paper p-4" lang={lang}>
             {Object.keys(spec.typography).slice(0, 10).map((k) => {
               const s = spec.typography[k];
               if (!s) return null;
@@ -229,7 +229,7 @@ export default function TemplatePage({ params }: { params: Promise<{ id: string 
           <ul className="flex flex-wrap gap-3">
             {Object.entries(spec.palette).map(([k, c]) => (
               <li key={k} className="text-center text-[11.5px]">
-                <span className="block h-12 w-16 border border-border" style={{ background: c }} />
+                <span className="tt-swatch block h-12 w-16 border border-border" style={{ background: c }} />
                 {k}
                 <span className="block font-mono text-ink-2">{c}</span>
               </li>

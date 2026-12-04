@@ -19,8 +19,8 @@ export const CATEGORY_LABEL: Record<string, string> = {
 
 export const TEMPLATE_STATUS: Record<string, { label: string; tone: string }> = {
   DRAFT: { label: 'Draft', tone: 'border-border text-ink-2' },
-  PENDING_APPROVAL: { label: 'Awaiting Super Admin approval', tone: 'border-[#a6814d] text-[#7a5a2a]' },
-  ACTIVE: { label: 'Approved · in use', tone: 'border-[#1e6b3a] text-[#1e6b3a]' },
+  PENDING_APPROVAL: { label: 'Awaiting Super Admin approval', tone: 'border-gold text-gold-ink' },
+  ACTIVE: { label: 'Approved · in use', tone: 'border-success text-success' },
   REJECTED: { label: 'Not approved', tone: 'border-danger text-danger' },
   ARCHIVED: { label: 'Archived', tone: 'border-border text-ink-3' },
 };

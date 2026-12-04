@@ -22,7 +22,7 @@ export default async function TeamPage({ params }: { params: Promise<{ lang: str
             {team.map((r) => (
               <li key={r.slug}>
                 <Link href={`/${lang}/author/${r.slug}`} className="group flex items-center gap-3">
-                  <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-50 font-serif text-[22px] font-bold text-brand-navy">
+                  <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-neutral-50 font-serif text-[22px] font-bold text-brand-navy-fg">
                     {r.photo ? <img src={r.photo} alt="" className="h-full w-full object-cover" /> : r.name.slice(0, 1)}
                   </span>
                   <span>

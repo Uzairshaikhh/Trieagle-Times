@@ -137,7 +137,7 @@ export function ArticleList({ mine = false }: { mine?: boolean }) {
                       {a.headline}
                     </Link>
                     <p className="mt-0.5 space-x-2 text-[11.5px] text-ink-2">
-                      {a.isBreaking && <span className="font-bold text-brand-red">BREAKING</span>}
+                      {a.isBreaking && <span className="font-bold text-brand-red-fg">BREAKING</span>}
                       {a.isSponsored && <span className="font-bold text-gold">SPONSORED</span>}
                       {a.status === 'SCHEDULED' && a.scheduledFor && <span>Publishes {fmtDateTime(a.scheduledFor)}</span>}
                       {a.status === 'PUBLISHED' && a.publishedAt && <span>Published {fmtDateTime(a.publishedAt)}</span>}

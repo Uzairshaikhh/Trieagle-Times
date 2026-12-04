@@ -26,7 +26,7 @@ export default async function GalleryPage({ params }: { params: P }) {
   return (
     <Shell lang={lang} active="photos">
       <article className="mx-auto max-w-[900px] py-8" lang={lang}>
-        <p className="kicker text-brand-red">{lang === 'hi' ? (g.kind === 'STORY' ? 'फ़ोटो स्टोरी' : 'फ़ोटो गैलरी') : g.kind === 'STORY' ? 'Photo story' : 'Photo gallery'}</p>
+        <p className="kicker text-brand-red-fg">{lang === 'hi' ? (g.kind === 'STORY' ? 'फ़ोटो स्टोरी' : 'फ़ोटो गैलरी') : g.kind === 'STORY' ? 'Photo story' : 'Photo gallery'}</p>
         <h1 className="mt-2 font-serif text-[34px] font-bold leading-tight">{g.title}</h1>
         {g.summary && <p className="mt-3 font-serif text-[19px] text-ink-2">{g.summary}</p>}
         {g.publishedAt && <p className="mt-2 text-[13px] text-ink-2">{longDateTime(g.publishedAt, lang)}</p>}
@@ -36,7 +36,7 @@ export default async function GalleryPage({ params }: { params: P }) {
               <figure>
                 <Picture img={it.image} ratio={it.image.width && it.image.height ? `${it.image.width}/${it.image.height}` : '3/2'} priority={i === 0} />
                 <figcaption className="mt-2 flex gap-3 text-[15px]">
-                  <span className="font-serif text-[18px] font-bold text-brand-red tabular-nums">{i + 1}/{g.items.length}</span>
+                  <span className="font-serif text-[18px] font-bold text-brand-red-fg tabular-nums">{i + 1}/{g.items.length}</span>
                   <span>{it.caption} {it.credit && <span className="text-[13px] text-ink-2">({it.credit})</span>}</span>
                 </figcaption>
               </figure>

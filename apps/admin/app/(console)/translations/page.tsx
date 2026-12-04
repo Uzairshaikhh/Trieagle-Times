@@ -48,7 +48,7 @@ export default function TranslationsPage() {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <nav aria-label="Status" className="flex flex-wrap gap-1.5">
           {TABS.map((t) => (
-            <button key={t || 'all'} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={cx('rounded-full border px-3 py-1 text-[13px] font-medium', tab === t ? 'border-navy bg-navy text-paper' : 'border-border hover:border-navy')}>
+            <button key={t || 'all'} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={cx('rounded-full border px-3 py-1 text-[13px] font-medium', tab === t ? 'border-navy bg-navy-solid text-white' : 'border-border hover:border-navy')}>
               {t ? STATUS[t]!.label : 'All'}
               {t && data?.counts[t] ? <span className="ml-1.5 text-[11px] opacity-80">{data.counts[t]}</span> : null}
             </button>

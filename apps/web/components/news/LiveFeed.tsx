@@ -54,8 +54,8 @@ export function LiveFeed({ lang, slug, initial, live, serverTime }: { lang: 'en'
           </button>
         )}
         {pinned.map((u) => (
-          <article key={`pin-${u.id}`} className="mb-6 border-2 border-brand-navy bg-[#f3f6fa] p-4">
-            <p className="kicker text-brand-navy">📌 {hi ? 'पिन किया गया' : 'Pinned'}</p>
+          <article key={`pin-${u.id}`} className="mb-6 border-2 border-brand-navy-fg bg-info-tint p-4">
+            <p className="kicker text-brand-navy-fg">📌 {hi ? 'पिन किया गया' : 'Pinned'}</p>
             {u.headline && <h2 className="mt-1 font-serif text-[20px] font-bold">{u.headline}</h2>}
             <p className="mt-1 whitespace-pre-line text-[16px] leading-relaxed">{u.body}</p>
           </article>
@@ -64,7 +64,7 @@ export function LiveFeed({ lang, slug, initial, live, serverTime }: { lang: 'en'
           {items.map((u) => (
             <li key={u.id} id={`u-${u.id}`} className="relative mb-8">
               <span aria-hidden className={cx('absolute -left-[33px] top-1 h-4 w-4 rounded-full border-2 border-white', u.isKeyEvent ? 'bg-brand-red' : 'bg-brand-navy')} />
-              <p className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-brand-red">
+              <p className="flex flex-wrap items-center gap-2 text-[12.5px] font-semibold text-brand-red-fg">
                 <time dateTime={u.at}>{time(u.at, lang)}</time>
                 {u.isKeyEvent && <span className="kicker rounded-sm bg-brand-red px-1.5 py-0.5 text-white">{hi ? 'अहम' : 'Key event'}</span>}
                 {u.edited && <span className="font-normal text-ink-2">{hi ? '(संपादित)' : '(updated)'}</span>}
@@ -88,8 +88,8 @@ export function LiveFeed({ lang, slug, initial, live, serverTime }: { lang: 'en'
             <ol className="space-y-2.5 text-[14px]">
               {keyEvents.map((u) => (
                 <li key={u.id}>
-                  <a href={`#u-${u.id}`} className="hover:text-brand-red">
-                    <span className="block text-[12px] font-semibold text-brand-red">{time(u.at, lang)}</span>
+                  <a href={`#u-${u.id}`} className="hover:text-brand-red-fg">
+                    <span className="block text-[12px] font-semibold text-brand-red-fg">{time(u.at, lang)}</span>
                     {u.headline ?? u.body.slice(0, 90)}
                   </a>
                 </li>

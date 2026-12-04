@@ -50,7 +50,7 @@ function inline(n: Node, key: number): ReactNode {
     else if (m.type === 'italic') el = <em>{el}</em>;
     else if (m.type === 'link') {
       const href = safeHref(m.attrs?.href);
-      el = href ? <a href={href} rel={isExternalHref(href) ? 'noopener' : undefined} className="text-brand-navy underline underline-offset-2 hover:text-brand-red">{el}</a> : el;
+      el = href ? <a href={href} rel={isExternalHref(href) ? 'noopener' : undefined} className="text-brand-navy-fg underline underline-offset-2 hover:text-brand-red-fg">{el}</a> : el;
     }
   }
   return <span key={key}>{el}</span>;
@@ -92,7 +92,7 @@ function block(n: Node, key: number, lang: 'en' | 'hi' = 'en'): ReactNode {
     case 'gallery':
       return a.path ? (
         <figure key={key} className="tt-embed-figure" data-embed="gallery">
-          <Link href={a.path} className="group relative block overflow-hidden bg-ink">
+          <Link href={a.path} className="group relative block overflow-hidden bg-shade">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {a.cover && <img src={a.cover} alt="" loading="lazy" className="tt-zoom aspect-[16/9] w-full object-cover opacity-90" />}
             <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-4 pt-14 text-white">

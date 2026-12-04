@@ -31,7 +31,7 @@ export function Picture({ img, ratio = '16/9', priority, sizes, className, useTh
 export function Chip({ card, lang, className }: { card: Card; lang: LanguageCode; className?: string }) {
   const label = card.sponsored ?? (card.isBreaking ? t(lang).ui.breaking : card.section.name);
   return (
-    <span className={cx('kicker inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-white shadow-sm', card.sponsored ? 'bg-gold-ink' : card.isBreaking ? 'bg-brand-red' : '', className)} style={!card.sponsored && !card.isBreaking ? { background: accentFor(card.section.slug) } : undefined}>
+    <span className={cx('kicker inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-white shadow-sm', card.sponsored ? 'bg-[#7a5c2e]' : card.isBreaking ? 'bg-brand-red' : '', className)} style={!card.sponsored && !card.isBreaking ? { background: accentFor(card.section.slug) } : undefined}>
       {card.isBreaking && !card.sponsored && <span aria-hidden className="tt-pulse h-1.5 w-1.5 rounded-full bg-white" />}
       {label}
     </span>
@@ -40,7 +40,7 @@ export function Chip({ card, lang, className }: { card: Card; lang: LanguageCode
 
 export function Kicker({ card, lang }: { card: Card; lang: LanguageCode }) {
   if (card.sponsored) return <span className="kicker text-gold-ink">{card.sponsored}</span>;
-  return <span className="kicker" style={{ color: card.isBreaking ? '#c60202' : accentFor(card.section.slug) }}>{card.isBreaking ? t(lang).ui.breaking : card.section.name}</span>;
+  return <span className="kicker tt-accent" style={{ '--tt-accent': card.isBreaking ? '#c60202' : accentFor(card.section.slug) } as React.CSSProperties}>{card.isBreaking ? t(lang).ui.breaking : card.section.name}</span>;
 }
 
 /** Paid content is always labelled where it appears, including compact lists (ASCI). */
@@ -117,7 +117,7 @@ export function ThumbStory({ card, lang }: { card: Card; lang: LanguageCode }) {
 export function TextStory({ card, lang, index, showTime = true }: { card: Card; lang: LanguageCode; index?: number; showTime?: boolean }) {
   return (
     <article className="group flex gap-3">
-      {index !== undefined && <span className="w-6 shrink-0 font-serif text-[22px] font-bold leading-none text-brand-red/80 tabular-nums">{index}</span>}
+      {index !== undefined && <span className="w-6 shrink-0 font-serif text-[22px] font-bold leading-none text-brand-red-fg/80 tabular-nums">{index}</span>}
       <div className="min-w-0">
         <SponsorTag card={card} />
         <Link href={card.path} className={cx('font-serif font-semibold text-ink group-hover:underline decoration-1 underline-offset-2', lang === 'hi' ? 'text-[16px] leading-[1.5]' : 'text-[15.5px] leading-[1.35]')}>
@@ -162,7 +162,7 @@ export const accentFor = (slug?: string | null) => (slug && SECTION_ACCENT[slug]
 export function OverlayStory({ card, lang, size = 'lg', priority }: { card: Card; lang: LanguageCode; size?: 'xl' | 'lg' | 'md'; priority?: boolean }) {
   const Heading = size === 'xl' ? 'h2' : 'h3';
   return (
-    <article className="group relative overflow-hidden rounded-md bg-ink">
+    <article className="group relative overflow-hidden rounded-md bg-shade">
       <Link href={card.path} className="block">
         <Picture img={card.image} ratio={size === 'xl' ? '16/10' : '16/10'} priority={priority} sizes={size === 'xl' ? '(min-width:1024px) 760px, 100vw' : '(min-width:1024px) 380px, 100vw'} />
         <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />

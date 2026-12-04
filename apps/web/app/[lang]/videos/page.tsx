@@ -16,7 +16,7 @@ export default async function VideosPage({ params, searchParams }: { params: Pro
   const page = Math.max(1, Number(sp.page) || 1);
   const data = await getPublic<Paged<VideoCard>>(`/videos/${lang}?page=${page}${kind ? `&kind=${kind}` : ''}`);
   const ui = t(lang).ui;
-  const tab = (k: string, label: string) => <Link href={`/${lang}/videos${k ? `?kind=${k}` : ''}`} aria-current={kind === k ? 'page' : undefined} className={cx('border px-3 py-1 text-[13px] font-medium', kind === k ? 'border-brand-navy bg-brand-navy text-paper' : 'border-border')}>{label}</Link>;
+  const tab = (k: string, label: string) => <Link href={`/${lang}/videos${k ? `?kind=${k}` : ''}`} aria-current={kind === k ? 'page' : undefined} className={cx('border px-3 py-1 text-[13px] font-medium', kind === k ? 'border-brand-navy-fg bg-brand-navy text-white' : 'border-border')}>{label}</Link>;
   return (
     <Shell lang={lang} active="videos">
       <div className="py-8">

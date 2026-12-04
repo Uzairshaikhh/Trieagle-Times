@@ -161,19 +161,19 @@ export default function VideoEditor({ params }: { params: Promise<{ id: string }
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_400px]">
         {/* Left: player + metadata */}
         <div>
-          <section aria-label="Preview" className="mb-6 bg-ink">
+          <section aria-label="Preview" className="mb-6 bg-shade">
             {v.sources.length > 0 ? (
-              <video key={v.sources[0]!.url} controls preload="metadata" poster={v.thumbnail ?? undefined} className={cx('mx-auto block bg-ink', portrait ? 'max-h-[70vh]' : 'w-full')} data-testid="video-preview">
+              <video key={v.sources[0]!.url} controls preload="metadata" poster={v.thumbnail ?? undefined} className={cx('mx-auto block bg-shade', portrait ? 'max-h-[70vh]' : 'w-full')} data-testid="video-preview">
                 {v.sources.map((s) => <source key={s.name} src={s.url} type="video/mp4" />)}
               </video>
             ) : v.embedUrl ? (
               <div className="relative aspect-video"><iframe src={v.embedUrl} title={v.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="absolute inset-0 h-full w-full" /></div>
             ) : (
-              <div className="flex aspect-video flex-col items-center justify-center gap-2 text-paper">
+              <div className="flex aspect-video flex-col items-center justify-center gap-2 text-white">
                 {v.processing === 'FAILED' ? (
                   <>
                     <p className="font-semibold">Processing failed</p>
-                    <p className="max-w-lg text-center text-[13px] text-paper/80">{v.processingError}</p>
+                    <p className="max-w-lg text-center text-[13px] text-white/80">{v.processingError}</p>
                     {editable && <Button size="sm" variant="secondary" onClick={() => void run(() => api(`/videos/${id}/retry-processing`, { method: 'POST' }), 'Queued again.')}>Retry processing</Button>}
                   </>
                 ) : (
@@ -266,7 +266,7 @@ export default function VideoEditor({ params }: { params: Promise<{ id: string }
             <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-wider">Thumbnail</h2>
             {v.thumbnail ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={v.thumbnail} alt="" className="mb-3 aspect-video w-full bg-ink object-contain" />
+              <img src={v.thumbnail} alt="" className="mb-3 aspect-video w-full bg-shade object-contain" />
             ) : (
               <p className="mb-3 text-[13px] text-ink-2">{v.provider === 'UPLOAD' ? 'Made automatically from the video when processing finishes.' : 'No thumbnail yet.'}</p>
             )}

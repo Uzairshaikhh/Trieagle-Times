@@ -62,7 +62,7 @@ export default function EpaperArchivePage() {
         kicker="Newspaper"
         title="E-paper Archive"
         description="When the Super Admin approves and publishes an issue, its pages are rendered from the same files as print and released here — free to read on the website. Nothing appears before approval."
-        actions={<a href={`${SITE}/en/epaper`} target="_blank" rel="noreferrer" className="text-[14px] font-semibold text-brand-red hover:underline">Open the public e-paper ↗</a>}
+        actions={<a href={`${SITE}/en/epaper`} target="_blank" rel="noreferrer" className="text-[14px] font-semibold text-brand-red-fg hover:underline">Open the public e-paper ↗</a>}
       />
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {data && (
@@ -76,7 +76,7 @@ export default function EpaperArchivePage() {
       ) : !data ? (
         <p className="text-ink-2">Loading…</p>
       ) : !data.items.length ? (
-        <p className="border border-border p-6 text-ink-2">No e-paper yet. Prepare an issue under <Link href="/issues" className="text-brand-red hover:underline">Issues</Link> and submit it; it appears here when the Super Admin approves and publishes it.</p>
+        <p className="border border-border p-6 text-ink-2">No e-paper yet. Prepare an issue under <Link href="/issues" className="text-brand-red-fg hover:underline">Issues</Link> and submit it; it appears here when the Super Admin approves and publishes it.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse">
@@ -88,13 +88,13 @@ export default function EpaperArchivePage() {
                 <tr key={a.id}>
                   <td className={td}><LangBadge lang={a.language} /> {a.edition.name}<div className="text-[12px] text-ink-2">{a.publication.name}</div></td>
                   <td className={td}>{a.issueDate.slice(0, 10)}</td>
-                  <td className={td}>{a.newspaper ? <Link href={`/issues/${a.newspaper.id}`} className="hover:text-brand-red">No. {a.issueNumber}</Link> : `No. ${a.issueNumber}`}</td>
+                  <td className={td}>{a.newspaper ? <Link href={`/issues/${a.newspaper.id}`} className="hover:text-brand-red-fg">No. {a.issueNumber}</Link> : `No. ${a.issueNumber}`}</td>
                   <td className={td}>{a.pageCount}</td>
-                  <td className={td}>{a.status === 'PUBLISHED' ? <span className="font-semibold text-[#1e6b3a]">Live</span> : <span className="text-ink-2">Not public</span>}</td>
+                  <td className={td}>{a.status === 'PUBLISHED' ? <span className="font-semibold text-success">Live</span> : <span className="text-ink-2">Not public</span>}</td>
                   <td className={td}>{a.viewCount}</td>
                   <td className={td}>{a.downloadCount}</td>
                   <td className={`${td} whitespace-nowrap`}>
-                    {a.status === 'PUBLISHED' && <a href={`${SITE}/${a.language}/epaper/${a.id}`} target="_blank" rel="noreferrer" className="mr-3 text-brand-red hover:underline">Read ↗</a>}
+                    {a.status === 'PUBLISHED' && <a href={`${SITE}/${a.language}/epaper/${a.id}`} target="_blank" rel="noreferrer" className="mr-3 text-brand-red-fg hover:underline">Read ↗</a>}
                     {can('epaper.publish') && (a.status === 'PUBLISHED' ? <Button variant="secondary" onClick={() => visibility(a, false)}>Withdraw</Button> : <Button variant="secondary" onClick={() => visibility(a, true)}>Make public</Button>)}
                   </td>
                 </tr>

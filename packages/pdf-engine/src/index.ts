@@ -62,7 +62,7 @@ function launchOptions(): LaunchOptions {
 export async function renderPrintPdf(req: RenderRequest): Promise<RenderResult> {
   const browser = await chromium.launch(launchOptions());
   try {
-    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 1 });
+    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 1, colorScheme: 'light' });
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -96,7 +96,7 @@ export async function renderPageImages(req: PageImagesRequest): Promise<{ images
   const scale = req.widthPx / (req.trimWidthMm * (96 / 25.4));
   const browser = await chromium.launch(launchOptions());
   try {
-    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: scale });
+    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: scale, colorScheme: 'light' });
     const page = await context.newPage();
     await page.goto(req.url, { waitUntil: 'networkidle', timeout: req.timeoutMs ?? 120_000 });
     await page.waitForFunction(() => (window as unknown as { __TT_PRINT_READY__?: boolean }).__TT_PRINT_READY__ === true, undefined, { timeout: req.timeoutMs ?? 120_000 });

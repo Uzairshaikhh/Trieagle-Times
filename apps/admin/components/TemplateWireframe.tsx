@@ -20,7 +20,7 @@ export function TemplateWireframe({ variant, page, width = 220 }: { variant: Var
   const { trimWidthMm: W, trimHeightMm: H, margins } = variant.page;
   const height = Math.round((width * H) / W);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width={width} height={height} role="img" aria-label={`${page.role} page wireframe`} className="border border-border bg-paper">
+    <svg viewBox={`0 0 ${W} ${H}`} width={width} height={height} role="img" aria-label={`${page.role} page wireframe`} className="tt-print-scope border border-border bg-paper">
       <rect x={margins.left} y={margins.top} width={W - margins.left - margins.right} height={H - margins.top - margins.bottom} fill="none" stroke="#E7E5DF" strokeDasharray="2 2" strokeWidth={0.6} />
       {page.blocks.map((b, i) => {
         const r = blockRect(variant, page, b);

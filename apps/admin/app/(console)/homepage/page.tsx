@@ -78,7 +78,7 @@ export default function HomepageCmsPage() {
         actions={<a href={`${SITE}/${lang}`} target="_blank" rel="noreferrer"><Button variant="secondary">View live homepage ↗</Button></a>}
       />
       <div role="tablist" aria-label="Language" className="mb-6 inline-flex border border-border">
-        {(['en', 'hi'] as const).map((l) => <button key={l} role="tab" aria-selected={lang === l} onClick={() => setLang(l)} className={cx('px-4 py-1.5 text-[13px]', lang === l ? 'bg-navy text-paper' : 'bg-paper')}>{l === 'en' ? 'English homepage' : 'हिन्दी homepage'}</button>)}
+        {(['en', 'hi'] as const).map((l) => <button key={l} role="tab" aria-selected={lang === l} onClick={() => setLang(l)} className={cx('px-4 py-1.5 text-[13px]', lang === l ? 'bg-navy-solid text-white' : 'bg-paper')}>{l === 'en' ? 'English homepage' : 'हिन्दी homepage'}</button>)}
       </div>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 

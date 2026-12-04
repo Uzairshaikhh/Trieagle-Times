@@ -63,8 +63,8 @@ export default async function VideoPage({ params }: { params: P }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
       <div className="py-8" lang={lang}>
         <nav aria-label="Breadcrumb" className="mb-4 text-[13px] text-ink-2">
-          <Link href={`/${lang}/videos`} className="hover:text-brand-red">{ui.videos}</Link>
-          {v.category && <> › <Link href={`/${lang}/videos?category=${v.category.slug}`} className="hover:text-brand-red">{v.category.name}</Link></>}
+          <Link href={`/${lang}/videos`} className="hover:text-brand-red-fg">{ui.videos}</Link>
+          {v.category && <> › <Link href={`/${lang}/videos?category=${v.category.slug}`} className="hover:text-brand-red-fg">{v.category.name}</Link></>}
         </nav>
         <div className={portrait ? 'grid gap-8 lg:grid-cols-[400px_minmax(0,1fr)]' : ''}>
           <div className={portrait ? 'mx-auto w-full max-w-[400px]' : '-mx-4 sm:mx-0'}>
@@ -74,11 +74,11 @@ export default async function VideoPage({ params }: { params: P }) {
             <p className="flex flex-wrap items-center gap-2 text-[12.5px]">
               {v.isBreaking && <span className="kicker bg-brand-red px-2 py-0.5 text-white">{ui.breaking}</span>}
               {v.isShort && <Link href={`/${lang}/shorts?start=${encodeURIComponent(v.slug)}`} className="kicker bg-brand-navy px-2 py-0.5 text-white hover:bg-brand-red">TRIEAGLE SHORTS</Link>}
-              {v.category && <span className="kicker text-brand-red">{v.category.name}</span>}
+              {v.category && <span className="kicker text-brand-red-fg">{v.category.name}</span>}
             </p>
             <h1 className="mt-2 font-serif text-[28px] font-bold leading-[1.15] md:text-[36px]">{v.title}</h1>
             <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-ink-2">
-              {v.reporter && <Link href={`/${lang}/author/${v.reporter.slug}`} className="font-semibold text-ink hover:text-brand-red">{v.reporter.name}</Link>}
+              {v.reporter && <Link href={`/${lang}/author/${v.reporter.slug}`} className="font-semibold text-ink hover:text-brand-red-fg">{v.reporter.name}</Link>}
               {v.location && <span>{v.location}</span>}
               {v.publishedAt && <time dateTime={v.publishedAt}>{longDateTime(v.publishedAt, lang)}</time>}
               {v.durationSec ? <span>{duration(v.durationSec)}</span> : null}

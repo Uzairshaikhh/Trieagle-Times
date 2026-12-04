@@ -15,7 +15,7 @@ function PreviewPage({ issueId, n, label, zoom }: { issueId: string; n: number; 
   const problems = data ? pageProblems(data, layout) : [];
   return (
     <figure className="mx-auto w-fit" id={`p${n}`} data-testid={`preview-page-${n}`}>
-      <div className="bg-[#e9e7e1] shadow-md">{data ? <PageCanvas data={data} layout={layout} zoom={zoom} guides={false} /> : <div style={{ width: 280 * zoom * 3.78, height: 430 * zoom * 3.78 }} />}</div>
+      <div className="bg-highlight shadow-md">{data ? <PageCanvas data={data} layout={layout} zoom={zoom} guides={false} /> : <div style={{ width: 280 * zoom * 3.78, height: 430 * zoom * 3.78 }} />}</div>
       <figcaption className="mt-2 flex justify-between text-[12.5px] text-ink-2">
         <span>
           Page {n}

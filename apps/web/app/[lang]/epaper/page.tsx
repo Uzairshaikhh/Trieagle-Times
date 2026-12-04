@@ -23,7 +23,7 @@ function Cover({ e, lang, big }: { e: EpaperCard; lang: LanguageCode; big?: bool
         <img src={e.cover} alt={`${e.edition.name} — ${longDate(e.issueDate, lang)}, ${lang === 'hi' ? 'पहला पृष्ठ' : 'front page'}`} loading="lazy" className="aspect-[1/1.42] w-full object-cover object-top" />
       </div>
       <div className={cx('mt-2', big ? 'text-[17px]' : 'text-[14px]')}>
-        <div className="font-semibold group-hover:text-brand-red">{e.edition.name}</div>
+        <div className="font-semibold group-hover:text-brand-red-fg">{e.edition.name}</div>
         <div className="text-ink-2">{longDate(e.issueDate, lang)}</div>
         <div className="text-[12px] text-ink-3">{lang === 'hi' ? `अंक ${e.issueNumber} · ${e.pageCount} पृष्ठ` : `Issue ${e.issueNumber} · ${e.pageCount} pages`}</div>
       </div>
@@ -56,7 +56,7 @@ export default async function EpaperPage({ params, searchParams }: { params: Pro
           <div className="border border-border bg-paper-2 p-8 text-center">
             <p className="font-serif text-[19px]">{hi ? 'अभी कोई ई-पेपर प्रकाशित नहीं हुआ है।' : 'No e-paper has been published yet.'}</p>
             <p className="mt-2 text-ink-2">{hi ? 'पहला मुद्रित संस्करण स्वीकृत और प्रकाशित होते ही यहाँ दिखाई देगा।' : 'The first print issue will appear here as soon as it is approved and published.'}</p>
-            <Link href={`/${lang}/latest`} className="mt-4 inline-block font-semibold text-brand-red hover:underline">{t(lang).ui.latest} →</Link>
+            <Link href={`/${lang}/latest`} className="mt-4 inline-block font-semibold text-brand-red-fg hover:underline">{t(lang).ui.latest} →</Link>
           </div>
         ) : (
           <>
@@ -69,17 +69,17 @@ export default async function EpaperPage({ params, searchParams }: { params: Pro
             <form className="mb-6 flex flex-wrap items-end gap-3 border-y border-border py-4" action={`/${lang}/epaper`}>
               <label className="flex flex-col text-[13px] font-medium">
                 {hi ? 'संस्करण' : 'Edition'}
-                <select name="edition" defaultValue={edition} className="mt-1 h-10 min-w-[200px] border border-border bg-white px-2 text-[15px]">
+                <select name="edition" defaultValue={edition} className="mt-1 h-10 min-w-[200px] border border-border bg-paper px-2 text-[15px]">
                   <option value="">{hi ? 'सभी संस्करण' : 'All editions'}</option>
                   {data.editions.map((e) => <option key={e.slug} value={e.slug}>{e.name}</option>)}
                 </select>
               </label>
               <label className="flex flex-col text-[13px] font-medium">
                 {hi ? 'तारीख' : 'Date'}
-                <input type="date" name="date" defaultValue={date} className="mt-1 h-10 border border-border bg-white px-2 text-[15px]" />
+                <input type="date" name="date" defaultValue={date} className="mt-1 h-10 border border-border bg-paper px-2 text-[15px]" />
               </label>
-              <button className="h-10 bg-brand-navy px-5 font-semibold text-paper">{hi ? 'खोजें' : 'Show'}</button>
-              {filtered && <Link href={`/${lang}/epaper`} className="h-10 px-2 leading-10 text-brand-red hover:underline">{hi ? 'साफ़ करें' : 'Clear'}</Link>}
+              <button className="h-10 bg-brand-navy px-5 font-semibold text-white">{hi ? 'खोजें' : 'Show'}</button>
+              {filtered && <Link href={`/${lang}/epaper`} className="h-10 px-2 leading-10 text-brand-red-fg hover:underline">{hi ? 'साफ़ करें' : 'Clear'}</Link>}
             </form>
             <h2 className="mb-4 font-serif text-[22px] font-bold">{hi ? 'पुराने अंक' : 'Archive'}</h2>
             {archive.length ? (

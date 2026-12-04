@@ -91,7 +91,7 @@ export function AiSettings({ canEdit }: { canEdit: boolean }) {
         {canEdit && (
           <div className="md:col-span-2">
             <Button type="submit">Save AI settings</Button>
-            {msg && <span className={`ml-3 ${msg.ok ? 'text-[#1e6b3a]' : 'text-danger'}`}>{msg.text}</span>}
+            {msg && <span className={`ml-3 ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</span>}
           </div>
         )}
       </form>

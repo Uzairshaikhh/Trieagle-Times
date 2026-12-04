@@ -80,8 +80,8 @@ export function ReadersPanel() {
           <div className="flex h-36 items-end gap-2 border-b border-ink/30" role="img" aria-label={d.week.map((w) => `${dayLabel(w.date)}: ${w.views} views`).join(', ')}>
             {d.week.map((w) => (
               <div key={w.date} className="group relative flex h-full flex-1 flex-col justify-end" title={`${dayLabel(w.date)}: ${num(w.views)} views, ${num(w.visitors)} readers`}>
-                <span className="pointer-events-none absolute -top-1 left-1/2 hidden -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-ink px-2 py-1 text-[11px] text-paper group-hover:block">{num(w.views)} views · {num(w.visitors)} readers</span>
-                <div className="rounded-t-[4px] bg-navy transition-colors group-hover:bg-brand-red" style={{ height: `${Math.max(w.views ? 3 : 0, (w.views / max) * 100)}%` }} />
+                <span className="pointer-events-none absolute -top-1 left-1/2 hidden -translate-x-1/2 -translate-y-full whitespace-nowrap rounded bg-shade px-2 py-1 text-[11px] text-white group-hover:block">{num(w.views)} views · {num(w.visitors)} readers</span>
+                <div className="rounded-t-[4px] bg-navy-solid transition-colors group-hover:bg-brand-red" style={{ height: `${Math.max(w.views ? 3 : 0, (w.views / max) * 100)}%` }} />
               </div>
             ))}
           </div>

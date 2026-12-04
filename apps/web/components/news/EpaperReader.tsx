@@ -1,5 +1,6 @@
 'use client';
 
+import { ThemeToggle } from '@trieagle/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EpaperIssue } from '@/lib/site';
 
@@ -119,6 +120,8 @@ export function EpaperReader({ issue, lang, title }: { issue: EpaperIssue; lang:
           <button className={btn} onClick={() => setTextMode((v) => !v)} aria-pressed={textMode} data-testid="epaper-text-toggle">{textMode ? (hi ? 'पृष्ठ देखें' : 'Page view') : hi ? 'टेक्स्ट संस्करण' : 'Text version'}</button>
           <button className={btn} onClick={share}>{hi ? 'शेयर' : 'Share'}</button>
           {issue.pdf && <a className={btn} href={issue.pdf} download data-testid="epaper-pdf">{hi ? 'PDF डाउनलोड' : 'Download PDF'}</a>}
+          {/* Reading theme for the controls and text version only; page images and the PDF never change. */}
+          <ThemeToggle tone="onDark" lang={hi ? 'hi' : 'en'} className="self-center" />
         </div>
         {note && <span role="status" className="w-full text-[13px] text-white/80">{note}</span>}
       </div>
@@ -126,7 +129,7 @@ export function EpaperReader({ issue, lang, title }: { issue: EpaperIssue; lang:
       <div className={full ? 'flex min-h-0 flex-1 flex-col lg:flex-row' : 'flex flex-col lg:flex-row'}>
         <nav aria-label={hi ? 'पृष्ठ सूची' : 'Pages'} className="order-2 flex gap-2 overflow-x-auto border-t border-white/15 p-2 lg:order-1 lg:max-h-[86vh] lg:w-[132px] lg:flex-col lg:overflow-y-auto lg:border-r lg:border-t-0">
           {issue.pages.map((p) => (
-            <button key={p.pageNumber} onClick={() => go(p.pageNumber)} aria-current={p.pageNumber === page ? 'page' : undefined} aria-label={hi ? `पृष्ठ ${p.pageNumber}` : `Page ${p.pageNumber}`} className={`shrink-0 border-2 p-0.5 ${p.pageNumber === page ? 'border-[#d4a72c]' : 'border-transparent hover:border-white/40'}`}>
+            <button key={p.pageNumber} onClick={() => go(p.pageNumber)} aria-current={p.pageNumber === page ? 'page' : undefined} aria-label={hi ? `पृष्ठ ${p.pageNumber}` : `Page ${p.pageNumber}`} className={`shrink-0 border-2 p-0.5 ${p.pageNumber === page ? 'border-warning' : 'border-transparent hover:border-white/40'}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.thumb} alt="" loading="lazy" className="w-[72px] bg-white lg:w-[108px]" />
               <span className="block text-center text-[11px] text-white/80">{p.pageNumber}</span>
@@ -145,8 +148,8 @@ export function EpaperReader({ issue, lang, title }: { issue: EpaperIssue; lang:
           }}
         >
           {textMode ? (
-            <article lang={lang} className="mx-auto max-w-[720px] bg-white p-6 text-[#171717]" data-testid="epaper-text">
-              <p className="mb-4 text-[13px] text-[#555]">{hi ? 'यह पृष्ठ का पाठ-संस्करण है (स्क्रीन रीडर और छोटे स्क्रीन के लिए)। मूल पृष्ठ छवि अपरिवर्तित है।' : 'Text version of this page, for screen readers and small screens. The original page image is unchanged.'}</p>
+            <article lang={lang} className="mx-auto max-w-[720px] bg-paper p-6 text-ink" data-testid="epaper-text">
+              <p className="mb-4 text-[13px] text-ink-2">{hi ? 'यह पृष्ठ का पाठ-संस्करण है (स्क्रीन रीडर और छोटे स्क्रीन के लिए)। मूल पृष्ठ छवि अपरिवर्तित है।' : 'Text version of this page, for screen readers and small screens. The original page image is unchanged.'}</p>
               {texts === null ? (
                 <p>{hi ? 'लोड हो रहा है…' : 'Loading…'}</p>
               ) : (

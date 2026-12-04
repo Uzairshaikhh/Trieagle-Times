@@ -37,13 +37,13 @@ export default function VersionPage({ params }: { params: Promise<{ id: string; 
       <PageHeader kicker="Issue snapshot (read-only)" title={`Snapshot ${data.version} · issue version ${data.snapshot.issueVersion}`} description={`${data.statusAtSnapshot.toLowerCase().replace(/_/g, ' ')} · ${fmtDateTime(data.createdAt)}${data.reason ? ` · ${data.reason}` : ''}`} actions={<Link href={`/issues/${id}`} className="text-navy hover:underline">← Back to the issue</Link>} />
       <nav aria-label="Pages" className="mb-4 flex gap-1 text-[13px]">
         {data.snapshot.pages.map((p, i) => (
-          <button key={i} onClick={() => setN(i)} aria-pressed={n === i} className={cx('border px-2.5 py-1 font-semibold', n === i ? 'border-navy bg-navy text-paper' : 'border-border')}>
+          <button key={i} onClick={() => setN(i)} aria-pressed={n === i} className={cx('border px-2.5 py-1 font-semibold', n === i ? 'border-navy bg-navy-solid text-white' : 'border-border')}>
             {p.pageNumber}
           </button>
         ))}
       </nav>
       <p className="mb-3 text-[13px] text-ink-2">Photographs appear as empty frames in snapshots. Text, positions and styles are exactly as they were saved.</p>
-      <div className="overflow-auto bg-[#d9d6ce] p-4">{page && <PageCanvas data={page} layout={layout} zoom={0.5} guides={false} />}</div>
+      <div className="overflow-auto bg-desk p-4">{page && <PageCanvas data={page} layout={layout} zoom={0.5} guides={false} />}</div>
     </>
   );
 }

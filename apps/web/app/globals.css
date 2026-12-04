@@ -2,6 +2,16 @@
 @import "@trieagle/ui/styles/tokens.css";
 @source "../../../packages/ui/src";
 
+/* Website surfaces (light originals; dark values below). */
+:root { --tt-canvas: #f2f1ed; --tt-tint: #f8f6f1; }
+:root[data-theme='dark'] { --tt-canvas: #10161e; --tt-tint: #141b24; }
+:root[data-theme='dark'] .tt-panel { box-shadow: 0 0 0 1px var(--color-border); }
+/* Dark band in the dark theme: a deeper navy so it still reads as a band. */
+:root[data-theme='dark'] .tt-dark {
+  background:
+    radial-gradient(1200px 400px at 85% -10%, rgb(198 2 2 / 0.16), transparent 60%),
+    linear-gradient(180deg, #071526 0%, #0b2038 100%);
+}
 body {
   background: var(--color-paper);
 }
@@ -31,7 +41,7 @@ details > summary { list-style: none; }
 .tt-article blockquote { border-left: 3px solid var(--color-brand-red); padding: 0.1em 0 0.1em 1em; font-size: 1.12em; color: var(--color-ink-2); font-style: italic; }
 .tt-article-hi blockquote { font-style: normal; }
 .tt-article hr { border: 0; border-top: 1px solid var(--color-rule); margin: 2em auto; width: 30%; }
-.tt-dropcap > p:first-of-type::first-letter { float: left; font-size: 3.6em; line-height: 0.82; font-weight: 700; margin: 0.06em 0.08em 0 0; color: var(--color-brand-navy); }
+.tt-dropcap > p:first-of-type::first-letter { float: left; font-size: 3.6em; line-height: 0.82; font-weight: 700; margin: 0.06em 0.08em 0 0; color: var(--color-brand-navy-fg); }
 
 /* ── Visual layer ─────────────────────────────────────────── */
 /* Dark band (navy): every card inside recolours itself through the design tokens. */
@@ -40,17 +50,17 @@ details > summary { list-style: none; }
   --color-ink-2: rgb(255 255 255 / 0.74);
   --color-border: rgb(255 255 255 / 0.16);
   --color-neutral-50: #0b2944;
+  --color-brand-navy-fg: #9cc4ef;
+  --color-brand-red-fg: #ff7a7a;
   background:
     radial-gradient(1200px 400px at 85% -10%, rgb(198 2 2 / 0.22), transparent 60%),
     linear-gradient(180deg, #011c34 0%, #04294a 100%);
   color: var(--color-ink);
 }
-.tt-dark .text-brand-navy { color: #9cc4ef; }
-.tt-dark .text-brand-red { color: #ff7a7a; }
 .tt-dark .divide-border > * + * { border-color: var(--color-border); }
 
 /* Tinted band: separates sections without heavy rules. */
-.tt-tint { background: #f8f6f1; }
+.tt-tint { background: var(--tt-tint); }
 
 /* Photographs ease in on hover (disabled for reduced motion). */
 .tt-zoom { transition: transform 600ms cubic-bezier(.2,.7,.2,1); }
@@ -72,8 +82,8 @@ details > summary { list-style: none; }
 .tt-article figure.tt-embed-figure figcaption { font-family: var(--font-sans); }
 
 /* ── Portal layout: warm grey page, white panels, navy hero band ── */
-body { background: #f2f1ed; }
-.tt-panel { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 2px rgb(1 28 52 / 0.06), 0 0 0 1px rgb(1 28 52 / 0.05); }
+body { background: var(--tt-canvas); }
+.tt-panel { background: var(--color-paper); border-radius: 8px; padding: 20px; box-shadow: 0 1px 2px rgb(1 28 52 / 0.06), 0 0 0 1px rgb(1 28 52 / 0.05); }
 @media (min-width: 1024px) { .tt-panel { padding: 24px 28px; } }
 .tt-hero { background: radial-gradient(900px 380px at 15% -20%, rgb(198 2 2 / 0.35), transparent 60%), linear-gradient(160deg, #011c34 0%, #062b4d 60%, #0a3560 100%); }
 .tt-hero .kicker { letter-spacing: 0.1em; }

@@ -11,7 +11,8 @@ export interface DayPoint {
 /**
  * Stories published per day, stacked by language.
  * Palette validated with the dataviz validator (light surface): blue #2a78d6 (English),
- * orange #eb6834 (Hindi) — all six checks pass, CVD ΔE 24.7.
+ * orange #eb6834 (Hindi) — all six checks pass, CVD ΔE 24.7. Dark surface #18202b: marks 3.7:1
+ * and 5.1:1 (≥ 3:1); grid and labels follow the theme tokens.
  * Marks: columns ≤ 24 px, 4 px rounded top, square baseline, 2 px surface gap between
  * stacked segments; recessive grid; legend with totals; hover tooltip; table view.
  */
@@ -99,8 +100,8 @@ export function PublishingChart({ data, series = SERIES, caption = 'Stories publ
           <svg width={width} height={H} role="img" aria-label={`${caption}: ${series.map((s) => `${totals[s.key]} ${s.label}`).join(', ')}`}>
             {ticks.map((t) => (
               <g key={t}>
-                <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke={t === 0 ? '#bdb8ad' : '#efede8'} strokeWidth={1} />
-                <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill="#626262" className="tabular-nums">
+                <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} className={t === 0 ? 'stroke-rule' : 'stroke-border'} strokeWidth={1} />
+                <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} className="fill-ink-2 tabular-nums">
                   {t}
                 </text>
               </g>
@@ -123,7 +124,7 @@ export function PublishingChart({ data, series = SERIES, caption = 'Stories publ
                   {/* hit target: the whole column band */}
                   <rect x={PAD.left + i * band} y={PAD.top} width={band} height={plotH} fill="transparent" onMouseEnter={() => setHover(i)} />
                   {(i === 0 || i === data.length - 1 || (i % 7 === 0 && data.length - 1 - i >= 4)) && (
-                    <text x={x + barW / 2} y={H - 8} textAnchor="middle" fontSize={11} fill="#626262">
+                    <text x={x + barW / 2} y={H - 8} textAnchor="middle" fontSize={11} className="fill-ink-2">
                       {dayLabel(d.date)}
                     </text>
                   )}

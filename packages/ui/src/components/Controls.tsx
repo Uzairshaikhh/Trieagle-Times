@@ -4,10 +4,10 @@ import { cx } from '../cx';
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const BUTTON: Record<ButtonVariant, string> = {
-  primary: 'bg-navy text-paper hover:bg-brand-navy border border-navy',
+  primary: 'bg-navy-solid text-white hover:bg-brand-navy border border-navy',
   secondary: 'bg-paper text-ink border border-border hover:border-ink-2',
   ghost: 'bg-transparent text-ink hover:bg-neutral-50 border border-transparent',
-  danger: 'bg-paper text-danger border border-danger/40 hover:bg-danger hover:text-paper',
+  danger: 'bg-paper text-danger border border-danger/40 hover:bg-[#a11212] hover:text-white',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md' }>(
@@ -69,7 +69,7 @@ export function Badge({ children, tone = 'neutral' }: { children: ReactNode; ton
   const tones = {
     neutral: 'bg-neutral-50 text-ink-2 border-border',
     navy: 'bg-paper text-navy border-navy/30',
-    red: 'bg-paper text-brand-red border-brand-red/30',
+    red: 'bg-paper text-brand-red-fg border-brand-red/30',
     gold: 'bg-paper text-gold border-gold/40',
     success: 'bg-paper text-success border-success/30',
     warning: 'bg-paper text-warning border-warning/40',

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { LanguageMenu } from '@/components/translated/LanguageMenu';
 import type { SiteLang } from '@/lib/translated';
 import type { LanguageCode } from '@trieagle/shared';
-import { Logo, cx } from '@trieagle/ui';
+import { Logo, ThemeToggle, cx } from '@trieagle/ui';
 import { formatDateLine, NAV_LABELS, NAV_SLUGS, t } from '@/lib/i18n';
 import type { EditionRef } from '@/lib/site';
 import { DropdownManager, EditionPicker } from './client';
@@ -10,10 +10,10 @@ import { DropdownManager, EditionPicker } from './client';
 function SearchForm({ lang, id, autoFocus }: { lang: LanguageCode; id: string; autoFocus?: boolean }) {
   const d = t(lang).ui;
   return (
-    <form action={`/${lang}/search`} role="search" className="flex h-11 w-full items-center border border-border bg-paper transition-colors focus-within:border-brand-navy">
+    <form action={`/${lang}/search`} role="search" className="flex h-11 w-full items-center border border-border bg-paper transition-colors focus-within:border-brand-navy-fg">
       <label htmlFor={id} className="sr-only">{d.search}</label>
       <input id={id} name="q" type="search" required minLength={2} autoFocus={autoFocus} placeholder={d.searchPlaceholder} className="h-full w-full min-w-0 bg-transparent pl-4 pr-2 text-[14.5px] placeholder:text-ink-2/80 focus:outline-none" />
-      <button type="submit" className="flex h-full w-11 shrink-0 items-center justify-center border-l border-border text-brand-navy hover:bg-warm" aria-label={d.search}>
+      <button type="submit" className="flex h-full w-11 shrink-0 items-center justify-center border-l border-border text-brand-navy-fg hover:bg-warm" aria-label={d.search}>
         <SearchIcon />
       </button>
     </form>
@@ -39,7 +39,7 @@ function Dropdown({ label, children, align = 'right' }: { label: string; childre
   );
 }
 
-const ddLink = 'block px-4 py-2 text-[14px] font-medium normal-case tracking-normal hover:bg-warm hover:text-brand-red focus-visible:bg-warm focus-visible:outline-none';
+const ddLink = 'block px-4 py-2 text-[14px] font-medium normal-case tracking-normal hover:bg-warm hover:text-brand-red-fg focus-visible:bg-warm focus-visible:outline-none';
 
 /**
  * Site header. ONE E-Paper entry point (brand row, every breakpoint).
@@ -61,7 +61,7 @@ export function Header({ lang, editions, edition, active, languages = [] }: { la
   const EXTRA = NAV_SLUGS.filter((s) => !(PRIMARY as readonly string[]).includes(s));
 
   const epaper = (
-    <Link href={`/${lang}/epaper`} aria-label={ui.epaper} className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 bg-brand-navy px-3 text-[13.5px] font-semibold text-paper hover:bg-navy focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy min-[480px]:px-4">
+    <Link href={`/${lang}/epaper`} aria-label={ui.epaper} className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 bg-brand-navy px-3 text-[13.5px] font-semibold text-white hover:bg-navy-solid focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy min-[480px]:px-4">
       <PaperIcon />
       <span className="max-[479px]:sr-only">{ui.epaper}</span>
     </Link>
@@ -76,8 +76,9 @@ export function Header({ lang, editions, edition, active, languages = [] }: { la
           <span className="truncate">{formatDateLine(lang)}</span>
           <div className="flex shrink-0 items-center gap-4">
             <EditionPicker lang={lang} editions={editions} current={edition} label={ui.yourEdition} allLabel={ui.allIndia} />
-            <Link href={`/${other}`} hrefLang={other} lang={other} className="font-semibold text-ink hover:text-brand-red">{d.switchTo}</Link>
+            <Link href={`/${other}`} hrefLang={other} lang={other} className="font-semibold text-ink hover:text-brand-red-fg">{d.switchTo}</Link>
             <LanguageMenu langs={languages} current={lang} label={lang === 'hi' ? 'भाषाएँ' : 'Languages'} />
+            <span className="hidden md:block"><ThemeToggle lang={lang} /></span>
           </div>
         </div>
       </div>
@@ -90,7 +91,7 @@ export function Header({ lang, editions, edition, active, languages = [] }: { la
             <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" className="group-open:hidden"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
             <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" className="hidden group-open:block"><path d="M5 5l14 14M19 5L5 19" /></svg>
           </summary>
-          <div data-dd-close aria-hidden className="fixed inset-0 z-40 bg-ink/40" />
+          <div data-dd-close aria-hidden className="fixed inset-0 z-40 bg-shade/40" />
           <nav aria-label={ui.menu} className="fixed inset-y-0 left-0 z-50 w-[86vw] max-w-[360px] overflow-y-auto bg-paper px-5 pb-10 pt-[104px] shadow-lift">
             <p className="absolute left-[76px] top-[63px] text-[12px] font-semibold uppercase tracking-[0.18em] text-ink-2">{ui.menu}</p>
             <ul className="grid grid-cols-2 gap-x-4 border-t border-border pt-3 text-[16px] font-semibold">
@@ -105,6 +106,10 @@ export function Header({ lang, editions, edition, active, languages = [] }: { la
               <li><Link href={`/${lang}/shorts`} className="block py-2.5">Shorts</Link></li>
               <li><Link href={`/${lang}/podcasts`} className="block py-2.5">{lang === 'hi' ? 'पॉडकास्ट' : 'Podcasts'}</Link></li>
             </ul>
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-4">
+              <p className="kicker text-ink-2">{lang === 'hi' ? 'रंग थीम' : 'Theme'}</p>
+              <ThemeToggle lang={lang} variant="labelled" />
+            </div>
             {editions.length > 0 && (
               <div className="mt-4 border-t border-border pt-4">
                 <p className="kicker text-ink-2">{ui.regional}</p>
@@ -132,7 +137,7 @@ export function Header({ lang, editions, edition, active, languages = [] }: { la
           </div>
           {/* Phone search: expands below the header row. */}
           <details data-dd className="group md:hidden">
-            <summary aria-label={ui.search} className="flex h-11 w-11 cursor-pointer list-none items-center justify-center border border-border bg-paper group-open:border-brand-navy [&::-webkit-details-marker]:hidden">
+            <summary aria-label={ui.search} className="flex h-11 w-11 cursor-pointer list-none items-center justify-center border border-border bg-paper group-open:border-brand-navy-fg [&::-webkit-details-marker]:hidden">
               <SearchIcon />
             </summary>
             <div className="absolute inset-x-0 top-full z-40 border-y border-border bg-paper px-4 py-3 shadow-lift">

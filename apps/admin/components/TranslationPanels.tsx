@@ -117,7 +117,7 @@ export function SubtitlesPanel({ videoId, language, uploaded }: { videoId: strin
       )}
       {msg && <p className={msg.tone === 'error' ? 'text-danger' : 'text-success'}>{msg.text}</p>}
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-6" role="dialog" aria-label={`Edit ${editing.label}`}>
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-shade/40 p-6" role="dialog" aria-label={`Edit ${editing.label}`}>
           <div className="w-full max-w-2xl bg-paper p-4">
             <h2 className="mb-2 font-semibold">{editing.label}</h2>
             <ol className="max-h-[60vh] space-y-1 overflow-y-auto" dir={langs?.find((l) => l.code === editing.language)?.direction ?? 'ltr'}>

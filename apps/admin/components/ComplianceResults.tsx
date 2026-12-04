@@ -9,7 +9,7 @@ import { errorMessage } from '@/lib/use-api';
 export interface Result { ruleKey: string; title: string; outcome: string; severity: string; obligation: string; legallyReviewed: boolean; message: string; location?: string; remediation: string; overridden?: boolean }
 export interface Report { id: string; subject: string; subjectId: string; passed: boolean; passedWithOverrides: boolean; blockerCount: number; errorCount: number; warningCount: number; createdAt: string; results: Result[]; overrides: { ruleKey: string; justification: string; createdAt: string }[] }
 
-const TONE: Record<string, string> = { PASS: 'text-[#1e6b3a]', FAIL: 'text-danger font-semibold', REVIEW: 'text-[#7a5a2a] font-semibold', NOT_APPLICABLE: 'text-ink-3', NOT_RUN: 'text-ink-2' };
+const TONE: Record<string, string> = { PASS: 'text-success', FAIL: 'text-danger font-semibold', REVIEW: 'text-gold-ink font-semibold', NOT_APPLICABLE: 'text-ink-3', NOT_RUN: 'text-ink-2' };
 const LABEL: Record<string, string> = { PASS: 'Pass', FAIL: 'Fails', REVIEW: 'Needs an editor’s review', NOT_APPLICABLE: 'Not applicable', NOT_RUN: 'Not run' };
 
 /** A compliance report: every rule's outcome, with a justified Super Admin override for failures. */
@@ -20,7 +20,7 @@ export function ComplianceResults({ report, onChange }: { report: Report; onChan
   const rows = [...report.results].sort((a, b) => ['FAIL', 'REVIEW', 'NOT_RUN', 'PASS', 'NOT_APPLICABLE'].indexOf(a.outcome) - ['FAIL', 'REVIEW', 'NOT_RUN', 'PASS', 'NOT_APPLICABLE'].indexOf(b.outcome));
   return (
     <div className="text-[13.5px]">
-      <p className={`mb-3 font-semibold ${report.passedWithOverrides ? 'text-[#1e6b3a]' : 'text-danger'}`} data-testid="compliance-verdict">
+      <p className={`mb-3 font-semibold ${report.passedWithOverrides ? 'text-success' : 'text-danger'}`} data-testid="compliance-verdict">
         {report.passedWithOverrides ? 'No open mandatory problems' : `${report.blockerCount + report.errorCount} mandatory problem(s) to resolve`}
         {report.warningCount ? ` · ${report.warningCount} item(s) for editorial review` : ''}
       </p>

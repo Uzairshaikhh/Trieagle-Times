@@ -43,7 +43,7 @@ export default function ApprovalCentre() {
         {TABS.map(([k, label]) => (
           <button key={k} onClick={() => setStatus(k)} aria-pressed={status === k} className={cx('-mb-px border-b-2 px-3 py-2', status === k ? 'border-navy font-semibold' : 'border-transparent text-ink-2 hover:text-ink')}>
             {label}
-            {k === 'PENDING_APPROVAL' && (pending?.pending ?? 0) > 0 && <span className="ml-1.5 bg-brand-red px-1.5 text-[11px] font-bold text-paper">{pending!.pending}</span>}
+            {k === 'PENDING_APPROVAL' && (pending?.pending ?? 0) > 0 && <span className="ml-1.5 bg-brand-red px-1.5 text-[11px] font-bold text-white">{pending!.pending}</span>}
           </button>
         ))}
       </nav>

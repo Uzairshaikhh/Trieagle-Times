@@ -56,9 +56,9 @@ export default async function SearchPage({ params, searchParams }: { params: Pro
   const counts = data?.others?.counts;
   const o = data?.others;
   const H = ({ title, k }: { title: string; k: string }) => (
-    <div className="mb-4 mt-10 flex items-end justify-between border-b-2 border-brand-navy pb-2">
+    <div className="mb-4 mt-10 flex items-end justify-between border-b-2 border-brand-navy-fg pb-2">
       <h2 className="font-serif text-[20px] font-bold">{title}</h2>
-      {counts && counts[k]! > 0 && <Link href={`/${lang}/search?${qs({ type: k })}`} className="text-[13px] font-semibold text-brand-red hover:underline">{hi ? 'सभी देखें' : `See all ${counts[k]}`} →</Link>}
+      {counts && counts[k]! > 0 && <Link href={`/${lang}/search?${qs({ type: k })}`} className="text-[13px] font-semibold text-brand-red-fg hover:underline">{hi ? 'सभी देखें' : `See all ${counts[k]}`} →</Link>}
     </div>
   );
   const items = (data?.items ?? []) as unknown[];
@@ -71,7 +71,7 @@ export default async function SearchPage({ params, searchParams }: { params: Pro
           <div className="flex border border-ink">
             <label htmlFor="sq" className="sr-only">{ui.search}</label>
             <input id="sq" name="q" type="search" defaultValue={q} autoFocus placeholder={ui.searchPlaceholder} className="h-12 min-w-0 flex-1 px-4 text-[16px] focus:outline-none" />
-            <button className="bg-brand-navy px-5 text-[14px] font-semibold text-paper">{ui.search}</button>
+            <button className="bg-brand-navy px-5 text-[14px] font-semibold text-white">{ui.search}</button>
           </div>
           {type && <input type="hidden" name="type" value={type} />}
           <details className="group relative md:w-[280px]" open={Boolean(section || from || to)}>
@@ -85,7 +85,7 @@ export default async function SearchPage({ params, searchParams }: { params: Pro
               </label>
               <label className="flex flex-col gap-1">{hi ? 'से' : 'From'}<input type="date" name="from" defaultValue={from} className="h-9 border border-border px-2" /></label>
               <label className="flex flex-col gap-1">{hi ? 'तक' : 'To'}<input type="date" name="to" defaultValue={to} className="h-9 border border-border px-2" /></label>
-              <button className="h-9 bg-brand-navy font-semibold text-paper">{hi ? 'लागू करें' : 'Apply'}</button>
+              <button className="h-9 bg-brand-navy font-semibold text-white">{hi ? 'लागू करें' : 'Apply'}</button>
             </div>
           </details>
         </form>
@@ -95,7 +95,7 @@ export default async function SearchPage({ params, searchParams }: { params: Pro
             {TYPES.map((x) => {
               const n = x.key === '' ? undefined : counts?.[x.key];
               return (
-                <Link key={x.key || 'all'} href={`/${lang}/search?${qs({ type: x.key })}`} aria-current={type === x.key ? 'page' : undefined} className={cx('rounded-full border px-3.5 py-1.5 text-[13px] font-medium', type === x.key ? 'border-brand-navy bg-brand-navy text-paper' : 'border-border hover:border-ink-2')}>
+                <Link key={x.key || 'all'} href={`/${lang}/search?${qs({ type: x.key })}`} aria-current={type === x.key ? 'page' : undefined} className={cx('rounded-full border px-3.5 py-1.5 text-[13px] font-medium', type === x.key ? 'border-brand-navy-fg bg-brand-navy text-white' : 'border-border hover:border-ink-2')}>
                   {hi ? x.hi : x.en}{n !== undefined ? <span className="ml-1.5 text-[11.5px] opacity-75">{n}</span> : null}
                 </Link>
               );
@@ -142,7 +142,7 @@ function GalleryGrid({ items, lang }: { items: Gallery[]; lang: 'en' | 'hi' }) {
           <span className="relative block aspect-[3/2] overflow-hidden bg-neutral-50">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {g.cover && <img src={g.cover} alt="" loading="lazy" className="tt-zoom h-full w-full object-cover" />}
-            <span className="absolute bottom-2 right-2 bg-ink/85 px-2 py-0.5 text-[11px] font-semibold text-paper">{g.count} {lang === 'hi' ? 'फ़ोटो' : 'photos'}</span>
+            <span className="absolute bottom-2 right-2 bg-shade/85 px-2 py-0.5 text-[11px] font-semibold text-white">{g.count} {lang === 'hi' ? 'फ़ोटो' : 'photos'}</span>
           </span>
           <span className="mt-2 block font-serif text-[16px] font-semibold leading-snug group-hover:underline">{g.title}</span>
         </Link>
@@ -170,11 +170,11 @@ function EpaperList({ items, lang }: { items: Epaper[]; lang: 'en' | 'hi' }) {
     <ul className="grid gap-4 sm:grid-cols-2" data-testid="search-epaper">
       {items.map((p) => (
         <li key={p.path}>
-          <Link href={p.path} className="group flex gap-3 border border-border p-3 hover:border-brand-navy">
+          <Link href={p.path} className="group flex gap-3 border border-border p-3 hover:border-brand-navy-fg">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={p.thumb} alt="" loading="lazy" className="h-28 w-20 shrink-0 border border-border object-cover object-top" />
             <span className="min-w-0">
-              <span className="block text-[12.5px] font-semibold text-brand-red">{p.edition} · {new Date(`${p.issueDate}T00:00:00Z`).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} · {lang === 'hi' ? 'पृष्ठ' : 'page'} {p.pageNumber}</span>
+              <span className="block text-[12.5px] font-semibold text-brand-red-fg">{p.edition} · {new Date(`${p.issueDate}T00:00:00Z`).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} · {lang === 'hi' ? 'पृष्ठ' : 'page'} {p.pageNumber}</span>
               <span className="mt-1 line-clamp-3 block text-[14px] text-ink-2">{p.snippet}</span>
             </span>
           </Link>

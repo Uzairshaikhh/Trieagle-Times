@@ -4,7 +4,7 @@ import { cx } from '../cx';
 /** Small uppercase section label with a short brand-red lead rule. */
 export function SectionLabel({ children, className, as: Tag = 'h2' }: { children: ReactNode; className?: string; as?: 'h2' | 'h3' | 'p' }) {
   return (
-    <Tag className={cx('flex items-center gap-2 text-brand-navy kicker', className)}>
+    <Tag className={cx('flex items-center gap-2 text-brand-navy-fg kicker', className)}>
       <span aria-hidden className="inline-block h-[3px] w-5 bg-brand-red" />
       {children}
     </Tag>
@@ -17,5 +17,5 @@ export function Rule({ variant = 'hairline', className }: { variant?: 'hairline'
 }
 
 export function Kicker({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cx('kicker text-brand-red', className)}>{children}</p>;
+  return <p className={cx('kicker text-brand-red-fg', className)}>{children}</p>;
 }

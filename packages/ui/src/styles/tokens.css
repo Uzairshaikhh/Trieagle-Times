@@ -24,6 +24,17 @@
   --color-warning: #8a5a00;
   --color-danger: #a11212;
 
+  /* Theme-aware pairs. Light values are the originals; the dark theme overrides them below. */
+  --color-navy-solid: #183451; /* navy as a filled surface (buttons, active tabs) — white text on it */
+  --color-brand-navy-fg: #011c34; /* brand navy used as text or a rule */
+  --color-brand-red-fg: #c60202; /* brand red used as text (filled red surfaces keep --color-brand-red) */
+  --color-shade: #171717; /* video letterbox, photo overlays, tooltips: dark in both themes */
+  --color-success-tint: #e6f4ea;
+  --color-warning-tint: #fff8e6;
+  --color-danger-tint: #fdecec;
+  --color-info-tint: #eef3f9;
+  --color-desk: #d9d6ce; /* pasteboard around newspaper pages in the designer */
+
   /* Self-hosted via Fontsource (OFL-1.1); loaded in each app's root layout. */
   --font-latin-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, "Times New Roman", serif;
   --font-latin-sans: "Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif;
@@ -42,6 +53,121 @@
   --shadow-hairline: 0 0 0 1px var(--color-border);
   --shadow-lift: 0 1px 2px rgb(23 23 23 / 0.06);
 }
+
+/*
+ * ── Dark theme ──────────────────────────────────────────────────────────────
+ * One place: every utility reads these variables, so components need no dark styles of
+ * their own. Set by the theme script as <html data-theme="dark"> before first paint.
+ * Dark navy and charcoal (never pure black), light warm text, brand red kept for
+ * filled surfaces and lightened only where it is used as text (WCAG AA on these surfaces).
+ */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #18202b;
+  --color-warm: #10161e;
+  --color-neutral-50: #1f2834;
+  --color-highlight: #2a3442;
+  --color-ink: #ebe8e1;
+  --color-ink-2: #a9b1bc;
+  --color-border: #2e3947;
+  --color-rule: #4b5664;
+  --color-navy: #9dbfe6;
+  --color-navy-solid: #2c5583;
+  --color-gold: #c9a46b;
+  --color-gold-ink: #d9b780;
+  --color-brand-navy-fg: #c6d8ee;
+  --color-brand-red-fg: #ff6e61;
+  --color-success: #62c68f;
+  --color-warning: #e2b24e;
+  --color-danger: #ff7d74;
+  --color-shade: #0b0f14;
+  --color-success-tint: #14301f;
+  --color-warning-tint: #33290f;
+  --color-danger-tint: #3b1719;
+  --color-info-tint: #172a40;
+  --color-desk: #0c1117;
+  --shadow-lift: 0 1px 3px rgb(0 0 0 / 0.45);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+/*
+ * Newspaper pages are print artwork, not interface: the designer canvas, print route,
+ * template previews and printed documents always use the original light print colours.
+ */
+.tt-print-scope,
+:root[data-theme='dark'] .tt-print-scope {
+  color-scheme: light;
+  --color-paper: #ffffff;
+  --color-warm: #faf9f6;
+  --color-neutral-50: #f4f3ef;
+  --color-highlight: #f0eee8;
+  --color-ink: #171717;
+  --color-ink-2: #626262;
+  --color-border: #e7e5df;
+  --color-rule: #bdb8ad;
+  --color-navy: #183451;
+  --color-navy-solid: #183451;
+  --color-gold: #a6814d;
+  --color-gold-ink: #7a5c2e;
+  --color-brand-navy-fg: #011c34;
+  --color-brand-red-fg: #c60202;
+  --color-success: #1f6b3a;
+  --color-warning: #8a5a00;
+  --color-danger: #a11212;
+  --color-shade: #171717;
+  --color-success-tint: #e6f4ea;
+  --color-warning-tint: #fff8e6;
+  --color-danger-tint: #fdecec;
+  --color-info-tint: #eef3f9;
+  --color-desk: #d9d6ce;
+  color: var(--color-ink);
+}
+@media print {
+  :root[data-theme='dark'] {
+    color-scheme: light;
+    --color-paper: #ffffff;
+    --color-warm: #ffffff;
+    --color-neutral-50: #f4f3ef;
+    --color-highlight: #f0eee8;
+    --color-ink: #171717;
+    --color-ink-2: #626262;
+    --color-border: #e7e5df;
+    --color-rule: #bdb8ad;
+    --color-navy: #183451;
+    --color-navy-solid: #183451;
+    --color-gold: #a6814d;
+    --color-gold-ink: #7a5c2e;
+    --color-brand-navy-fg: #011c34;
+    --color-brand-red-fg: #c60202;
+    --color-success: #1f6b3a;
+    --color-warning: #8a5a00;
+    --color-danger: #a11212;
+    --color-shade: #171717;
+    --color-success-tint: #e6f4ea;
+    --color-warning-tint: #fff8e6;
+    --color-danger-tint: #fdecec;
+    --color-info-tint: #eef3f9;
+  }
+}
+
+/* The official logo has navy lettering on a transparent background: in the dark theme it
+   sits on a small warm-white plate so it stays fully visible. The artwork is never altered. */
+:root[data-theme='dark'] img.tt-logo:not(.tt-logo-bare) {
+  background: #faf9f6;
+  border-radius: 6px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+}
+:root[data-theme='dark'] .tt-print-scope img.tt-logo { background: none; padding: 0; }
+
+/* Section accent colours used as text: lifted toward white in the dark theme so every
+   accent stays readable, while keeping its hue. */
+.tt-accent { color: var(--tt-accent); }
+:root[data-theme='dark'] .tt-accent { color: color-mix(in oklab, var(--tt-accent) 55%, white); }
 
 @layer base {
   html {

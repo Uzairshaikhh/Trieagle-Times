@@ -442,7 +442,7 @@ export function PageCanvas({ data, layout, zoom, guides = true, selectedId, inte
   const colW = (liveW - g.gutterMm * (g.columns - 1)) / g.columns;
   const problemIds = print ? new Set<string>() : new Set(pageProblems(data, layout).filter((p) => p.level === 'error').map((p) => p.blockId));
   return (
-    <div style={{ width: W * PX_PER_MM * zoom, height: H * PX_PER_MM * zoom }} className="relative">
+    <div style={{ width: W * PX_PER_MM * zoom, height: H * PX_PER_MM * zoom }} className="tt-print-scope relative">
       <div
         lang={data.issue.language}
         onPointerDown={(e) => e.target === e.currentTarget && onBackgroundPointerDown?.()}

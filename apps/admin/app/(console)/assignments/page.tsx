@@ -102,7 +102,7 @@ export default function AssignmentsPage() {
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <nav aria-label="Assignment filters" className="flex flex-wrap gap-1.5">
           {TABS.map((t) => (
-            <button key={t.key} onClick={() => setTab(t.key)} aria-pressed={tab === t.key} className={cx('rounded-full border px-3.5 py-1.5 text-[13px] font-medium', tab === t.key ? 'border-navy bg-navy text-paper' : 'border-border bg-paper')}>
+            <button key={t.key} onClick={() => setTab(t.key)} aria-pressed={tab === t.key} className={cx('rounded-full border px-3.5 py-1.5 text-[13px] font-medium', tab === t.key ? 'border-navy bg-navy-solid text-white' : 'border-border bg-paper')}>
               {t.label}
               {t.key !== 'open' && t.key !== 'all' && data?.counts[t.key] ? <span className="ml-1.5 text-[11px] opacity-80">{data.counts[t.key]}</span> : null}
             </button>

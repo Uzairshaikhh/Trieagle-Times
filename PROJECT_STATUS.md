@@ -1,6 +1,6 @@
 # PROJECT STATUS — Trieagle Times
 
-_Last updated: 2026-12-04 · all phases built · multi-page e-newspaper, two-language e-paper and free self-hosted website translation added · next: go-live on the publisher's KVM 2 VPS_
+_Last updated: 2026-12-04 · all phases built · multi-page e-newspaper, two-language e-paper and free self-hosted website translation and light/dark mode added · next: go-live on the publisher's KVM 2 VPS_
 
 ## Phase overview
 | # | Phase | Status |
@@ -513,6 +513,46 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
 
 **Tests:** new suites `multipage.e2e` (44/44), `translation.e2e` (54/54) and shared `translation.test` (11/11). The issues suites were updated for the new page tools.
 **Full regression (2026-12-04): 38 suites, 1,399 checks, 0 failures.** Each suite ran on a freshly migrated and seeded stack.
+
+### Done: light and dark mode across the whole digital platform (2026-12-04)
+- **One central system:**
+  - The design tokens in `packages/ui/src/styles/tokens.css` have light values (the originals, unchanged) and dark values under `<html data-theme="dark">`. Every component reads the tokens, so there are no per-component dark styles.
+  - Hard-coded colours were replaced by tokens: 78 files, including new status tints, `navy-solid`, `brand-navy-fg`, `brand-red-fg` and `shade`.
+  - The theme manager is `packages/ui/src/theme.ts`; the ☀️/🌙 toggle is `ThemeToggle`.
+- **Dark palette:**
+  - dark navy and charcoal surfaces (`#10161e` / `#18202b`), never pure black;
+  - warm light text;
+  - brand red kept on filled surfaces and lightened only where it is used as text;
+  - section accents lifted toward white so they stay readable.
+  - Every text colour passes WCAG AA (lowest 5.98:1). Chart series pass 3:1.
+- **The logo is never altered:** in dark mode it sits on a small warm-white plate.
+- **Toggles:**
+  - website header, phone menu and translated-language header;
+  - e-paper reader controls;
+  - newsroom login and the Normal Admin and Super Admin header;
+  - designer toolbar.
+- **Persistence:**
+  - The choice is saved and applied before the first paint (an inline head script, so there is no flash).
+  - It survives refresh and navigation, follows open tabs, and follows the device setting until a choice is made.
+  - In the newsroom, each staff member's choice is remembered separately on that browser.
+- **Print protection:**
+  - newspaper pages (designer canvas, previews, thumbnails, template wireframes, reconstruction canvas, print route) are pinned to the original print colours (`.tt-print-scope`);
+  - the `/print` route is never themed;
+  - the PDF renderer forces a light colour scheme;
+  - printing any newsroom page (invoices etc.) uses light colours.
+  - Tested: the designer page is **pixel-identical** in light and dark (0 of 536,665 pixels differ).
+  - The e-paper's text version follows the reading theme; page images and PDFs never change.
+- **Test:** new suite `tests/e2e/theme.e2e.cjs` (155 checks). It covers:
+  - first paint for each device setting;
+  - instant switching without a reload;
+  - persistence across refresh, pages and tabs;
+  - per-person choice;
+  - phone, tablet and desktop;
+  - an automatic contrast audit of every visible text on 17 website pages and 20 newsroom pages in both themes (no text below 3:1);
+  - no stray white panels in dark mode;
+  - no hydration errors;
+  - the print route is always light.
+- **Full regression after dark mode (2026-12-04): 39 suites, 1,554 checks, 0 failures.** Type checks and 188 unit tests pass, and the production build succeeds. The only fix needed was one test selector that used a renamed colour class.
 
 ### Still to do from this brief
 - Static pages (Advertise with us, Editorial standards) once the publisher supplies the text. The CMS for them already exists under Pages & Policies.

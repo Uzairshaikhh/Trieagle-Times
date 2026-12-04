@@ -109,7 +109,7 @@ export default async function ArticlePage({ params }: { params: P }) {
       <div className="mx-auto grid max-w-[1120px] gap-10 py-8 lg:grid-cols-[minmax(0,1fr)_300px]">
         <article lang={lang}>
           <nav aria-label="Breadcrumb" className="text-[13px] font-semibold">
-            <Link href={`/${lang}/${a.section.slug}`} className="text-brand-red hover:underline">{a.section.name}</Link>
+            <Link href={`/${lang}/${a.section.slug}`} className="text-brand-red-fg hover:underline">{a.section.name}</Link>
             {a.subsection && <> <span className="text-ink-2">/</span> <Link href={`/${lang}/${a.section.slug}?sub=${a.subsection.slug}`} className="text-ink-2 hover:underline">{a.subsection.name}</Link></>}
           </nav>
           {a.sponsored && <p className="mt-3 inline-block border border-gold px-2 py-0.5 text-[12px] font-bold uppercase tracking-wider text-gold-ink">{ui.sponsored}: {a.sponsored}</p>}
@@ -129,7 +129,7 @@ export default async function ArticlePage({ params }: { params: P }) {
               {lang === 'hi' ? `${a.readingMinutes} मिनट में पढ़ें` : `${a.readingMinutes} min read`}
             </span>
             {a.editions.length > 0 && <span>{lang === 'hi' ? 'संस्करण' : 'Edition'}: {a.editions.join(', ')}</span>}
-            {a.counterpart && <Link href={a.counterpart.path} hrefLang={a.counterpart.language} className="ml-auto font-semibold text-brand-navy hover:underline">{ui.readIn} →</Link>}
+            {a.counterpart && <Link href={a.counterpart.path} hrefLang={a.counterpart.language} className="ml-auto font-semibold text-brand-navy-fg hover:underline">{ui.readIn} →</Link>}
           </div>
           {a.image && (
             <figure className="mt-6">
@@ -157,7 +157,7 @@ export default async function ArticlePage({ params }: { params: P }) {
           )}
           {a.tags.length > 0 && (
             <nav aria-label={ui.topics} className="mt-8 flex flex-wrap gap-2">
-              {a.tags.map((tg) => <Link key={tg.slug} href={`/${lang}/topic/${encodeURIComponent(tg.slug)}`} className="border border-border px-2.5 py-1 text-[13px] hover:border-brand-red hover:text-brand-red">#{tg.name}</Link>)}
+              {a.tags.map((tg) => <Link key={tg.slug} href={`/${lang}/topic/${encodeURIComponent(tg.slug)}`} className="border border-border px-2.5 py-1 text-[13px] hover:border-brand-red hover:text-brand-red-fg">#{tg.name}</Link>)}
             </nav>
           )}
           <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-border pt-4 text-[13px] font-semibold">
@@ -176,7 +176,7 @@ export default async function ArticlePage({ params }: { params: P }) {
               </a>
             ))}
             <CopyLink url={`${SITE}${a.path}`} lang={lang} />
-            <Link href={reportHref} className="ml-auto text-[13px] font-semibold text-ink-2 underline-offset-2 hover:text-brand-red hover:underline" data-testid="report-error">
+            <Link href={reportHref} className="ml-auto text-[13px] font-semibold text-ink-2 underline-offset-2 hover:text-brand-red-fg hover:underline" data-testid="report-error">
               {lang === 'hi' ? 'त्रुटि की सूचना दें' : 'Report an error'}
             </Link>
           </div>
@@ -187,13 +187,13 @@ export default async function ArticlePage({ params }: { params: P }) {
           <AdSlot ad={adFor('article-sidebar')} lang={lang} />
           {a.relatedVideos.length > 0 && (
             <div>
-              <h2 className="mb-4 flex items-center gap-2 border-b-2 border-brand-navy pb-2 font-serif text-[19px] font-bold"><span aria-hidden className="h-4 w-1.5 bg-brand-red" />{lang === 'hi' ? 'संबंधित वीडियो' : 'Related videos'}</h2>
+              <h2 className="mb-4 flex items-center gap-2 border-b-2 border-brand-navy-fg pb-2 font-serif text-[19px] font-bold"><span aria-hidden className="h-4 w-1.5 bg-brand-red" />{lang === 'hi' ? 'संबंधित वीडियो' : 'Related videos'}</h2>
               <div className="space-y-5">{a.relatedVideos.slice(0, 3).map((v) => <VideoTile key={v.slug} v={v} />)}</div>
             </div>
           )}
           {a.related.length > 0 && (
             <div>
-              <h2 className="mb-4 flex items-center gap-2 border-b-2 border-brand-navy pb-2 font-serif text-[19px] font-bold"><span aria-hidden className="h-4 w-1.5 bg-brand-red" />{ui.related}</h2>
+              <h2 className="mb-4 flex items-center gap-2 border-b-2 border-brand-navy-fg pb-2 font-serif text-[19px] font-bold"><span aria-hidden className="h-4 w-1.5 bg-brand-red" />{ui.related}</h2>
               <div className="space-y-6">
                 {a.related.map((c) => <FeatureStory key={c.id} card={c} lang={lang} ratio="16/9" />)}
               </div>

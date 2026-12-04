@@ -71,11 +71,11 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
     <section aria-label="Workflow" className="mb-8 border border-border bg-warm p-4">
       <ol className="mb-3 flex flex-wrap items-center gap-1 text-[11.5px]">
         {PATH.map(([s, label], i) => (
-          <li key={s} className={cx('px-2 py-1', idx >= 0 && i < idx ? 'bg-[#dfe7ef] text-navy' : i === idx ? 'bg-navy font-semibold text-paper' : 'bg-paper text-ink-2')}>
+          <li key={s} className={cx('px-2 py-1', idx >= 0 && i < idx ? 'bg-info-tint text-navy' : i === idx ? 'bg-navy-solid font-semibold text-white' : 'bg-paper text-ink-2')}>
             {label}
           </li>
         ))}
-        {SIDE[wf.status] && <li className={cx('px-2 py-1 font-semibold', wf.status === 'REJECTED' ? 'bg-danger text-paper' : 'bg-[#fff1d6] text-[#8a5a00]')}>{SIDE[wf.status]}</li>}
+        {SIDE[wf.status] && <li className={cx('px-2 py-1 font-semibold', wf.status === 'REJECTED' ? 'bg-[#a11212] text-white' : 'bg-warning-tint text-warning')}>{SIDE[wf.status]}</li>}
       </ol>
 
       {receipt && (
@@ -187,7 +187,7 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
           {wf.checks.length === 0 && <p className="text-[13px] text-success">All issue checks pass.</p>}
           <ul className="space-y-1 text-[13px]">
             {wf.checks.map((c, i) => (
-              <li key={i} className={c.level === 'error' ? 'text-danger' : 'text-[#8a5a00]'}>
+              <li key={i} className={c.level === 'error' ? 'text-danger' : 'text-warning'}>
                 {c.level === 'error' ? '✕' : '!'} {c.page ? `p. ${c.page}: ` : ''}
                 {c.message}
               </li>

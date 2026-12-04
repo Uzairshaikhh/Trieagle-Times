@@ -149,7 +149,7 @@ export function ReconstructionEditor({ page, preview, widthMm, heightMm, editabl
           onPointerDown={(e) => down(e, 'draw')}
           onPointerMove={move}
           onPointerUp={up}
-          className={cx('relative select-none border border-border bg-white', editable && 'cursor-crosshair')}
+          className={cx('tt-print-scope relative select-none border border-border bg-white', editable && 'cursor-crosshair')}
           style={{ width: W, height: H, touchAction: 'none' }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}

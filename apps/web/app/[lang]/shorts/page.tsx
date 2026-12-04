@@ -35,7 +35,7 @@ export default async function ShortsPage({ params, searchParams }: { params: Pro
         ) : (
           <div className="mx-4 border border-border bg-warm p-10 text-center lg:mx-6">
             <p className="font-serif text-[19px]">{hi ? 'अभी कोई शॉर्ट प्रकाशित नहीं हुआ है।' : 'No shorts have been published yet.'}</p>
-            <Link href={`/${lang}/videos`} className="mt-3 inline-block font-semibold text-brand-red hover:underline">{hi ? 'सभी वीडियो देखें →' : 'Watch all videos →'}</Link>
+            <Link href={`/${lang}/videos`} className="mt-3 inline-block font-semibold text-brand-red-fg hover:underline">{hi ? 'सभी वीडियो देखें →' : 'Watch all videos →'}</Link>
           </div>
         )}
       </div>

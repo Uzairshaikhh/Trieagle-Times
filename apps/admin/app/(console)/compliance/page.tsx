@@ -90,7 +90,7 @@ export default function CompliancePage() {
                 </td>
                 <td className={td}>{r.subject.toLowerCase()}</td>
                 <td className={td}>{r.severity.toLowerCase()} · {r.obligation.toLowerCase()}{r.requiresHumanReview ? ' · human review' : ''}</td>
-                <td className={td}>{r.reviewStatus === 'VERIFIED' ? <span className="text-[#1e6b3a]">Legally reviewed{r.lastReviewedAt ? ` ${new Date(r.lastReviewedAt).toLocaleDateString('en-IN')}` : ''}</span> : <span className="text-[#7a5a2a]">Pending legal review</span>}</td>
+                <td className={td}>{r.reviewStatus === 'VERIFIED' ? <span className="text-success">Legally reviewed{r.lastReviewedAt ? ` ${new Date(r.lastReviewedAt).toLocaleDateString('en-IN')}` : ''}</span> : <span className="text-gold-ink">Pending legal review</span>}</td>
                 <td className={td}>
                   {can('compliance.manage_rules') && (r.reviewStatus === 'VERIFIED' ? <Button size="sm" variant="ghost" onClick={() => review(r, 'PENDING_LEGAL_REVIEW')}>Re-open</Button> : <Button size="sm" variant="secondary" onClick={() => review(r, 'VERIFIED')}>Mark legally reviewed</Button>)}
                 </td>

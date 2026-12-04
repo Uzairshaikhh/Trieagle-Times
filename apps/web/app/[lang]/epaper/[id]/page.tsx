@@ -33,10 +33,10 @@ export default async function EpaperIssuePage({ params }: { params: Promise<{ la
     <Shell lang={lang}>
       <div className="py-6">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-2">
-          <nav aria-label={hi ? 'ब्रेडक्रम्ब' : 'Breadcrumb'}><Link href={`/${lang}/epaper`} className="hover:text-brand-red">{t(lang).ui.epaper}</Link> › {e.edition.name}</nav>
+          <nav aria-label={hi ? 'ब्रेडक्रम्ब' : 'Breadcrumb'}><Link href={`/${lang}/epaper`} className="hover:text-brand-red-fg">{t(lang).ui.epaper}</Link> › {e.edition.name}</nav>
           <div className="flex gap-3">
-            <Link href={`/${lang}/epaper`} className="font-semibold hover:text-brand-red">{hi ? 'अन्य संस्करण' : 'Other editions'}</Link>
-            <Link href={`/${hi ? 'en' : 'hi'}/epaper`} lang={hi ? 'en' : 'hi'} className="font-semibold hover:text-brand-red">{hi ? 'English E-Paper' : 'हिंदी ई-पेपर'}</Link>
+            <Link href={`/${lang}/epaper`} className="font-semibold hover:text-brand-red-fg">{hi ? 'अन्य संस्करण' : 'Other editions'}</Link>
+            <Link href={`/${hi ? 'en' : 'hi'}/epaper`} lang={hi ? 'en' : 'hi'} className="font-semibold hover:text-brand-red-fg">{hi ? 'English E-Paper' : 'हिंदी ई-पेपर'}</Link>
           </div>
         </div>
         <h1 className="font-serif text-[26px] font-bold leading-tight sm:text-[30px]">{e.edition.name} · {dateLabel(e.issueDate, lang)}</h1>
@@ -45,7 +45,7 @@ export default async function EpaperIssuePage({ params }: { params: Promise<{ la
         {e.previous.length > 0 && (
           <section className="mt-8" aria-labelledby="ep-prev">
             <h2 id="ep-prev" className="mb-3 font-serif text-[20px] font-bold">{hi ? 'इस संस्करण के पिछले अंक' : 'Earlier issues of this edition'}</h2>
-            <ul className="flex flex-wrap gap-2">{e.previous.map((p) => <li key={p.id}><Link href={`/${lang}/epaper/${p.id}`} className="inline-block border border-border px-3 py-1.5 text-[14px] hover:border-brand-red hover:text-brand-red">{dateLabel(p.issueDate, lang)}</Link></li>)}</ul>
+            <ul className="flex flex-wrap gap-2">{e.previous.map((p) => <li key={p.id}><Link href={`/${lang}/epaper/${p.id}`} className="inline-block border border-border px-3 py-1.5 text-[14px] hover:border-brand-red hover:text-brand-red-fg">{dateLabel(p.issueDate, lang)}</Link></li>)}</ul>
           </section>
         )}
       </div>

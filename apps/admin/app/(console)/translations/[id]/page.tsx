@@ -77,7 +77,7 @@ export default function TranslationReview({ params }: { params: Promise<{ id: st
       {!t.sourceLive && <Notice tone="info">The original is not published, so the translation is not shown on the website.</Notice>}
       {['QUEUED', 'TRANSLATING'].includes(t.status) && <Notice tone="info">The translation server is working on it…</Notice>}
       {t.warnings && t.warnings.length > 0 && (
-        <div className="mb-4 border-l-[3px] border-warning bg-[#fff8e6] px-4 py-2 text-[13px]" data-testid="translation-warnings">
+        <div className="mb-4 border-l-[3px] border-warning bg-warning-tint px-4 py-2 text-[13px]" data-testid="translation-warnings">
           <p className="font-semibold">Check these before approving</p>
           <ul className="list-disc ps-5">{t.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
         </div>

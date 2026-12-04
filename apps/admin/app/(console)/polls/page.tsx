@@ -117,7 +117,7 @@ export default function PollsPage() {
               {results.options.map((o) => (
                 <li key={o.id}>
                   <div className="flex justify-between text-[14px]"><span>{o.label}</span><span className="font-semibold tabular-nums">{o.percent}% <span className="font-normal text-ink-2">({o.votes})</span></span></div>
-                  <div className="mt-1 h-2 rounded-full bg-neutral-100"><div className="h-2 rounded-full bg-navy" style={{ width: `${o.percent}%` }} /></div>
+                  <div className="mt-1 h-2 rounded-full bg-neutral-100"><div className="h-2 rounded-full bg-navy-solid" style={{ width: `${o.percent}%` }} /></div>
                 </li>
               ))}
             </ul>

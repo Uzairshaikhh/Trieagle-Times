@@ -48,7 +48,7 @@ export function NotificationBell() {
       >
         Notifications
         {Boolean(data?.unread) && (
-          <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-red px-1 text-[10.5px] font-bold text-paper tabular-nums">{data!.unread}</span>
+          <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-red px-1 text-[10.5px] font-bold text-white tabular-nums">{data!.unread}</span>
         )}
       </button>
       {open && (

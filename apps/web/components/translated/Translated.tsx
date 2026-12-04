@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Logo, cx } from '@trieagle/ui';
+import { Logo, ThemeToggle, cx } from '@trieagle/ui';
 import { getPublic } from '@/lib/site';
 import { siteLanguages, uiStrings, type SiteLang, type TCard, type TPara, type Ui } from '@/lib/translated';
 import { PageView } from '@/components/news/client';
@@ -27,13 +27,16 @@ export async function TShell({ lang, ui, sections, children, active }: { lang: S
         <div className="border-b border-t-[3px] border-border border-t-brand-red bg-warm">
           <div className="mx-auto flex h-9 max-w-[1280px] items-center justify-between gap-3 px-4 text-[12.5px] text-ink-2 lg:px-6">
             <span>{lang.nativeName}</span>
-            <LanguageMenu langs={langs} current={lang.code} label={s(ui, 'language', 'Language')} />
+            <div className="flex items-center gap-3">
+              <LanguageMenu langs={langs} current={lang.code} label={s(ui, 'language', 'Language')} />
+              <ThemeToggle />
+            </div>
           </div>
         </div>
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-4 px-4 py-4 lg:px-6">
           <Link href={`/${lang.code}`} aria-label="Trieagle Times" dir="ltr"><Logo width={260} priority /></Link>
           <form action={`/${lang.code}/search`} className="flex" role="search">
-            <input name="q" placeholder={s(ui, 'searchPlaceholder', 'Search news')} aria-label={s(ui, 'search', 'Search')} className="h-10 w-56 border border-border px-3 text-[15px]" />
+            <input name="q" placeholder={s(ui, 'searchPlaceholder', 'Search news')} aria-label={s(ui, 'search', 'Search')} className="h-10 w-56 border border-border bg-paper px-3 text-[15px]" />
             <button className="h-10 bg-brand-navy px-4 text-[14px] font-semibold text-white">{s(ui, 'search', 'Search')}</button>
           </form>
         </div>
@@ -68,7 +71,7 @@ function CardView({ c, big }: { c: TCard; big?: boolean }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={big ? c.image.url : (c.image.thumb ?? c.image.url)} alt={c.image.alt} loading={big ? 'eager' : 'lazy'} className={cx('mb-2 w-full object-cover', big ? 'aspect-[16/9]' : 'aspect-[16/10]')} />
         )}
-        <p className="text-[12px] font-bold uppercase tracking-wide text-brand-red">{c.section.name}</p>
+        <p className="text-[12px] font-bold uppercase tracking-wide text-brand-red-fg">{c.section.name}</p>
         <h2 className={cx('mt-1 font-serif font-bold leading-snug group-hover:underline', big ? 'text-[28px]' : 'text-[18px]')}>{c.headline}</h2>
         {big && c.summary && <p className="mt-2 text-[16px] text-ink-2">{c.summary}</p>}
       </Link>
@@ -96,7 +99,7 @@ export async function THome({ lang }: { lang: SiteLang }) {
           </div>
           {home.sections.map((sec) => (
             <section key={sec.section.slug} className="tt-panel mt-8 p-4" aria-label={sec.section.name}>
-              <h2 className="mb-4 font-serif text-[22px] font-bold"><Link href={`/${lang.code}/${sec.section.slug}`} className="hover:text-brand-red">{sec.section.name}</Link></h2>
+              <h2 className="mb-4 font-serif text-[22px] font-bold"><Link href={`/${lang.code}/${sec.section.slug}`} className="hover:text-brand-red-fg">{sec.section.name}</Link></h2>
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{sec.items.map((c) => <CardView key={c.id} c={c} />)}</div>
             </section>
           ))}
@@ -112,7 +115,7 @@ export async function TSection({ lang, slug, page }: { lang: SiteLang; slug: str
   return (
     <TShell lang={lang} ui={ui} active={slug}>
       <div className="py-8">
-        <h1 className="mb-6 border-b-2 border-brand-navy pb-2 font-serif text-[30px] font-bold">{data.section.name}</h1>
+        <h1 className="mb-6 border-b-2 border-brand-navy-fg pb-2 font-serif text-[30px] font-bold">{data.section.name}</h1>
         {data.items.length ? <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">{data.items.map((c) => <CardView key={c.id} c={c} />)}</div> : <p className="text-ink-2">{s(ui, 'noStories', 'No stories in this language yet.')}</p>}
       </div>
     </TShell>
@@ -129,15 +132,15 @@ export async function TArticle({ lang, slug }: { lang: SiteLang; slug: string })
   return (
     <TShell lang={lang} ui={ui} active={a.section.slug}>
       <article className="mx-auto max-w-[780px] py-8" data-testid="t-article">
-        <p className="text-[13px] font-bold uppercase text-brand-red"><Link href={`/${lang.code}/${a.section.slug}`}>{a.section.name}</Link></p>
+        <p className="text-[13px] font-bold uppercase text-brand-red-fg"><Link href={`/${lang.code}/${a.section.slug}`}>{a.section.name}</Link></p>
         <h1 className="mt-2 font-serif text-[34px] font-bold leading-tight">{a.headline}</h1>
         {a.subheadline && <p className="mt-2 font-serif text-[20px] text-ink-2">{a.subheadline}</p>}
         <p className="mt-3 border-y border-border py-2 text-[13px] text-ink-2">{a.byline ? <span dir="auto">{a.byline} · </span> : null}{s(ui, 'published', 'Published')}: {fmt(a.publishedAt, lang.code)}</p>
-        <p className="mt-4 border-s-[3px] border-brand-navy bg-warm px-4 py-2 text-[13.5px]" data-testid="t-notice">
+        <p className="mt-4 border-s-[3px] border-brand-navy-fg bg-warm px-4 py-2 text-[13.5px]" data-testid="t-notice">
           {s(ui, 'translatedNotice', 'This article was translated from the original with the help of a machine translation system and checked by our editors.')}{' '}
-          <Link href={a.originalPath} hrefLang={a.originalLanguage} className="font-semibold text-brand-navy underline">{s(ui, 'readOriginal', 'Read the original')}</Link>
+          <Link href={a.originalPath} hrefLang={a.originalLanguage} className="font-semibold text-brand-navy-fg underline">{s(ui, 'readOriginal', 'Read the original')}</Link>
         </p>
-        {a.outdated && <p className="mt-2 border-s-[3px] border-brand-red bg-[#fff4f4] px-4 py-2 text-[13.5px]" data-testid="t-outdated">{s(ui, 'outdatedNotice', 'The original article has been updated since this translation was published.')}</p>}
+        {a.outdated && <p className="mt-2 border-s-[3px] border-brand-red bg-danger-tint px-4 py-2 text-[13.5px]" data-testid="t-outdated">{s(ui, 'outdatedNotice', 'The original article has been updated since this translation was published.')}</p>}
         {a.image && (
           <figure className="mt-6">
             {/* eslint-disable-next-line @next/next/no-img-element */}

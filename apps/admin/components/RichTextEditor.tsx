@@ -73,7 +73,7 @@ function Toolbar({ editor, embeds, language }: { editor: Editor; embeds: boolean
       aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
       onClick={run}
-      className={cx('h-8 min-w-8 rounded-xs px-2 text-[13px] font-semibold', active ? 'bg-navy text-paper' : 'text-ink hover:bg-neutral-50')}
+      className={cx('h-8 min-w-8 rounded-xs px-2 text-[13px] font-semibold', active ? 'bg-navy-solid text-white' : 'text-ink hover:bg-neutral-50')}
     >
       {label}
     </button>

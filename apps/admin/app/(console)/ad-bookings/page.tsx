@@ -137,7 +137,7 @@ function NewBooking({ onDone, advertiserId }: { onDone: (msg: string) => void; a
     <form onSubmit={submit} className="space-y-4">
       <div role="tablist" aria-label="Channel" className="flex border border-border">
         {(['PRINT', 'WEB'] as const).map((c) => (
-          <button type="button" key={c} role="tab" aria-selected={channel === c} onClick={() => setChannel(c)} className={cx('flex-1 py-2 text-[13px]', channel === c ? 'bg-navy text-paper' : 'bg-paper')}>
+          <button type="button" key={c} role="tab" aria-selected={channel === c} onClick={() => setChannel(c)} className={cx('flex-1 py-2 text-[13px]', channel === c ? 'bg-navy-solid text-white' : 'bg-paper')}>
             {c === 'PRINT' ? 'Newspaper' : 'Website'}
           </button>
         ))}

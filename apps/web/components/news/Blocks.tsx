@@ -11,7 +11,7 @@ export function SectionHeader({ title, href, lang, tone = 'light', as: Tag = 'h2
   const slug = href?.split('/')[2]?.split('?')[0];
   const accent = tone === 'dark' ? '#c60202' : slug && accentFor(slug) !== '#c60202' ? accentFor(slug) : null;
   return (
-    <div className={cx('mb-5 flex items-end justify-between gap-3 border-b-2', tone === 'dark' ? 'border-white/30' : 'border-brand-navy')}>
+    <div className={cx('mb-5 flex items-end justify-between gap-3 border-b-2', tone === 'dark' ? 'border-white/30' : 'border-brand-navy-fg')}>
       <Tag
         style={accent && tone !== 'dark' ? { background: accent } : undefined}
         className={cx(
@@ -25,7 +25,7 @@ export function SectionHeader({ title, href, lang, tone = 'light', as: Tag = 'h2
         {title}
       </Tag>
       {href && (
-        <Link href={href} className={cx('group/va mb-1.5 inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold', tone === 'dark' ? 'text-white/90 hover:text-white' : 'text-brand-red hover:text-brand-navy')}>
+        <Link href={href} className={cx('group/va mb-1.5 inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold', tone === 'dark' ? 'text-white/90 hover:text-white' : 'text-brand-red-fg hover:text-brand-navy-fg')}>
           {t(lang).ui.viewAll}
           <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" className="transition-transform group-hover/va:translate-x-0.5"><path d="M9 6l6 6-6 6" /></svg>
         </Link>
@@ -83,7 +83,7 @@ export function AdSlot({ ad, lang, className }: { ad?: Ad; lang: LanguageCode; c
 
 function PlayBadge({ d }: { d: string | null }) {
   return (
-    <span className="absolute bottom-2 left-2 flex items-center gap-1.5 bg-ink/85 px-2 py-1 text-[11px] font-semibold text-paper">
+    <span className="absolute bottom-2 left-2 flex items-center gap-1.5 bg-shade/85 px-2 py-1 text-[11px] font-semibold text-white">
       <svg aria-hidden width="10" height="10" viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="currentColor" /></svg>
       {d}
     </span>
@@ -93,11 +93,11 @@ function PlayBadge({ d }: { d: string | null }) {
 export function VideoTile({ v, large, tone = 'light' }: { v: VideoCard; large?: boolean; tone?: 'light' | 'dark' }) {
   return (
     <Link href={v.path} className="group block">
-      <span className="relative block overflow-hidden bg-ink" style={{ aspectRatio: '16/9' }}>
+      <span className="relative block overflow-hidden bg-shade" style={{ aspectRatio: '16/9' }}>
         {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-opacity group-hover:opacity-90" />}
         <PlayBadge d={duration(v.durationSec)} />
       </span>
-      <h3 className={cx('mt-2 font-serif font-semibold group-hover:underline', large ? 'text-[22px] leading-snug' : 'text-[15.5px] leading-snug', tone === 'dark' ? 'text-paper' : 'text-ink')}>{v.title}</h3>
+      <h3 className={cx('mt-2 font-serif font-semibold group-hover:underline', large ? 'text-[22px] leading-snug' : 'text-[15.5px] leading-snug', tone === 'dark' ? 'text-white' : 'text-ink')}>{v.title}</h3>
     </Link>
   );
 }
@@ -105,10 +105,10 @@ export function VideoTile({ v, large, tone = 'light' }: { v: VideoCard; large?: 
 export function ShortTile({ v }: { v: VideoCard }) {
   return (
     <Link href={`/${v.path.split('/')[1]}/shorts?start=${encodeURIComponent(v.slug)}`} className="group block w-[150px] shrink-0 snap-start sm:w-[168px]">
-      <span className="relative block overflow-hidden bg-ink" style={{ aspectRatio: '9/16' }}>
+      <span className="relative block overflow-hidden bg-shade" style={{ aspectRatio: '9/16' }}>
         {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
         <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/90 to-transparent p-2.5 pt-10">
-          <span className="line-clamp-3 font-serif text-[14px] font-semibold leading-snug text-paper">{v.title}</span>
+          <span className="line-clamp-3 font-serif text-[14px] font-semibold leading-snug text-white">{v.title}</span>
         </span>
       </span>
     </Link>
@@ -120,7 +120,7 @@ export function PhotoTile({ g, lang, large }: { g: GalleryCard; lang: LanguageCo
     <Link href={g.path} className="group block">
       <span className="relative block">
         <Picture img={g.cover} ratio={large ? '4/3' : '3/2'} />
-        <span className="absolute bottom-2 right-2 bg-ink/85 px-2 py-0.5 text-[11px] font-semibold text-paper">
+        <span className="absolute bottom-2 right-2 bg-shade/85 px-2 py-0.5 text-[11px] font-semibold text-white">
           {g.count} {t(lang).ui.photosCount}
         </span>
       </span>
@@ -260,7 +260,7 @@ export function SectionBlock({ s, lang, currentEdition, tone = 'light' }: { s: S
                 key={e.slug}
                 href={`/${lang}?edition=${e.slug}#s-${s.id}`}
                 aria-current={e.slug === (currentEdition ?? s.edition.slug) ? 'true' : undefined}
-                className={cx('border px-3 py-1 text-[13px] font-medium', e.slug === s.edition.slug ? 'border-brand-navy bg-brand-navy text-paper' : 'border-border hover:border-ink-2')}
+                className={cx('border px-3 py-1 text-[13px] font-medium', e.slug === s.edition.slug ? 'border-brand-navy-fg bg-brand-navy text-white' : 'border-border hover:border-ink-2')}
               >
                 {e.name}
               </Link>
@@ -271,16 +271,16 @@ export function SectionBlock({ s, lang, currentEdition, tone = 'light' }: { s: S
       );
     case 'OPINION':
       return (
-        <section aria-labelledby={`s-${s.id}`} className="border-y-4 border-double border-brand-navy/70 bg-[#fbf8f1] px-4 py-7 shadow-[0_0_0_100vmax_#fbf8f1] [clip-path:inset(0_-100vmax)] lg:px-0">
+        <section aria-labelledby={`s-${s.id}`} className="border-y-4 border-double border-brand-navy-fg/70 bg-warm px-4 py-7 shadow-[0_0_0_100vmax_#fbf8f1] [clip-path:inset(0_-100vmax)] lg:px-0">
           <div id={`s-${s.id}`}>
             <SectionHeader title={s.title} href={s.viewAll} lang={lang} />
           </div>
           <ul className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
             {s.items.map((c) => (
               <li key={c.id} className="relative border-t-2 border-brand-red pt-4">
-                <span aria-hidden className="absolute -top-1 right-0 font-serif text-[64px] leading-none text-brand-red/15">“</span>
+                <span aria-hidden className="absolute -top-1 right-0 font-serif text-[64px] leading-none text-brand-red-fg/15">“</span>
                 <Link href={c.path} className="group block">
-                  <p className="text-[12.5px] font-bold uppercase tracking-[0.12em] text-brand-navy">{c.byline ?? (lang === 'hi' ? 'संपादकीय' : 'Editorial')}</p>
+                  <p className="text-[12.5px] font-bold uppercase tracking-[0.12em] text-brand-navy-fg">{c.byline ?? (lang === 'hi' ? 'संपादकीय' : 'Editorial')}</p>
                   <h3 className={cx('mt-2 font-serif font-semibold italic text-ink group-hover:underline', lang === 'hi' ? 'text-[19px] not-italic leading-[1.45]' : 'text-[19px] leading-snug')}>{c.headline}</h3>
                   {c.summary && <p className="mt-2 line-clamp-3 text-[14px] leading-relaxed text-ink-2">{c.summary}</p>}
                 </Link>

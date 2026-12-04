@@ -850,12 +850,12 @@ function CompareView({ diff, onClose, lang }: { diff: Diff; onClose: () => void;
     f.changed ? (
       <div className="mb-3">
         <p className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-2">{label}</p>
-        {f.from && <p className="bg-[#fde8e8] px-2 py-1 line-through decoration-danger/60">{f.from}</p>}
-        {f.to && <p className="bg-[#e6f4ea] px-2 py-1">{f.to}</p>}
+        {f.from && <p className="bg-danger-tint px-2 py-1 line-through decoration-danger/60">{f.from}</p>}
+        {f.to && <p className="bg-success-tint px-2 py-1">{f.to}</p>}
       </div>
     ) : null;
   return (
-    <div role="dialog" aria-label="Compare versions" className="fixed inset-0 z-50 flex justify-end bg-ink/40" onClick={onClose}>
+    <div role="dialog" aria-label="Compare versions" className="fixed inset-0 z-50 flex justify-end bg-shade/40" onClick={onClose}>
       <div className="h-full w-full max-w-[760px] overflow-y-auto bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()} data-testid="compare-view" lang={lang}>
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
@@ -870,7 +870,7 @@ function CompareView({ diff, onClose, lang }: { diff: Diff; onClose: () => void;
         <p className="mb-1 text-[11.5px] font-semibold uppercase tracking-wider text-ink-2">Story</p>
         <div className="space-y-2 font-serif text-[15.5px] leading-relaxed">
           {diff.body.map((b, i) => (
-            <p key={i} className={b.op === 'added' ? 'border-l-4 border-success bg-[#e6f4ea] px-3 py-1' : b.op === 'removed' ? 'border-l-4 border-danger bg-[#fde8e8] px-3 py-1 line-through decoration-danger/50' : 'px-3 py-1 text-ink-2'}>
+            <p key={i} className={b.op === 'added' ? 'border-l-4 border-success bg-success-tint px-3 py-1' : b.op === 'removed' ? 'border-l-4 border-danger bg-danger-tint px-3 py-1 line-through decoration-danger/50' : 'px-3 py-1 text-ink-2'}>
               {b.op === 'added' ? '+ ' : b.op === 'removed' ? '− ' : ''}
               {b.text}
             </p>

@@ -151,7 +151,7 @@ export default function RolesPage() {
                   <label key={p.key} className={cx('flex items-center gap-2 py-0.5 text-[13px]', !editable && 'cursor-default')}>
                     <input type="checkbox" checked={active.has(p.key)} onChange={() => toggle(p.key)} disabled={!editable} />
                     <span>{p.action.replace(/_/g, ' ')}</span>
-                    {p.sensitive && <span className="text-[10px] font-bold uppercase tracking-wide text-brand-red">sensitive</span>}
+                    {p.sensitive && <span className="text-[10px] font-bold uppercase tracking-wide text-brand-red-fg">sensitive</span>}
                   </label>
                 ))}
               </fieldset>

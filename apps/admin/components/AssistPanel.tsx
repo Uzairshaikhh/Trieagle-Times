@@ -100,7 +100,7 @@ export function AssistPanel(props: {
             {res.duplicates.length ? (
               <ul className="mt-1 space-y-1">
                 {res.duplicates.map((d) => (
-                  <li key={d.id} className="border-l-2 border-[#a6814d] pl-2">
+                  <li key={d.id} className="border-l-2 border-gold pl-2">
                     <Link href={`/articles/${d.id}`} className="underline">{d.headline}</Link>
                     <span className="block text-[11.5px] text-ink-2">
                       text {d.bodySimilarity}% · headline {d.headlineSimilarity}% · {d.status.toLowerCase()}
@@ -180,7 +180,7 @@ export function AssistPanel(props: {
             <ul className="space-y-1">
               {seo.checks.map((c) => (
                 <li key={c.label}>
-                  <span className={c.ok ? 'text-success' : 'text-[#a35a00]'}>{c.ok ? '✓' : '!'}</span> {c.label}
+                  <span className={c.ok ? 'text-success' : 'text-warning'}>{c.ok ? '✓' : '!'}</span> {c.label}
                   {c.advice && <span className="block pl-3 text-[11.5px] text-ink-2">{c.advice}</span>}
                 </li>
               ))}
@@ -206,7 +206,7 @@ export function AssistPanel(props: {
                   <button className="shrink-0 text-navy underline" onClick={() => onUseHeadline(h)}>Use</button>
                 </li>
               ))}
-              <li className="text-[11.5px] text-[#7a5a2a]">AI suggestions — check every fact against the story before using one.</li>
+              <li className="text-[11.5px] text-gold-ink">AI suggestions — check every fact against the story before using one.</li>
             </ul>
           )}
           {!props.hasCounterpart && (
@@ -260,7 +260,7 @@ export function CaptionIdeas({ mediaId, language, disabled, onUse }: { mediaId: 
               <button type="button" className="shrink-0 text-navy underline" onClick={() => onUse(c)}>Use</button>
             </li>
           ))}
-          <li className="text-[11.5px] text-[#7a5a2a]">Describes only what is visible. Add who, where and when from your own reporting.</li>
+          <li className="text-[11.5px] text-gold-ink">Describes only what is visible. Add who, where and when from your own reporting.</li>
         </ul>
       )}
       {msg && <p className="text-danger">{msg}</p>}

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { LANGUAGES } from '@trieagle/shared';
+import { themeInitScript } from '@trieagle/ui';
 import '../globals.css';
 import '@/lib/fonts';
 import { parseLang } from '@/lib/i18n';
@@ -27,7 +28,21 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   };
 }
 
-export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#10161e' },
+  ],
+  width: 'device-width',
+  initialScale: 1,
+};
+
+/** Applies the reader's light/dark choice before first paint (no flash of the wrong theme). */
+const ThemeHead = () => (
+  <head>
+    <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+  </head>
+);
 
 export default async function RootLayout({ children, params }: { children: ReactNode; params: Promise<{ lang: string }> }) {
   const code = (await params).lang;
@@ -37,12 +52,14 @@ export default async function RootLayout({ children, params }: { children: React
   if (!lang && !ext) notFound();
   if (ext)
     return (
-      <html lang={ext.code} dir={ext.dir}>
+      <html lang={ext.code} dir={ext.dir} suppressHydrationWarning>
+        <ThemeHead />
         <body className="min-h-dvh bg-paper text-ink antialiased">{children}</body>
       </html>
     );
   return (
-    <html lang={lang!}>
+    <html lang={lang!} suppressHydrationWarning>
+      <ThemeHead />
       <body className="min-h-dvh bg-paper text-ink antialiased">
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:bg-paper focus:px-3 focus:py-2">
           {lang === 'hi' ? 'मुख्य सामग्री पर जाएँ' : 'Skip to main content'}

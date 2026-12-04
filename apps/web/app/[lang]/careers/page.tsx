@@ -41,7 +41,7 @@ export default async function CareersPage({ params }: { params: Promise<{ lang: 
                   <li key={j.slug}>
                     <Link href={`/${lang}/careers/${encodeURIComponent(j.slug)}`} className="group grid gap-2 py-6 md:grid-cols-[1fr_auto] md:items-baseline">
                       <div>
-                        {j.department && <p className="kicker text-brand-red">{j.department}</p>}
+                        {j.department && <p className="kicker text-brand-red-fg">{j.department}</p>}
                         <h2 lang={j.language} className="mt-1 font-serif text-[22px] font-semibold leading-snug group-hover:underline">
                           {j.title}
                         </h2>

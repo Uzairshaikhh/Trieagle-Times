@@ -23,7 +23,7 @@ export function Logo({ width, src = '/brand/trieagle-times-logo.png', className,
       width={width}
       height={height}
       alt={alt}
-      className={className}
+      className={className ? `tt-logo ${className}` : 'tt-logo'}
       // Responsive: never wider than its container, never stretched.
       style={{ width: '100%', maxWidth: width, height: 'auto', aspectRatio: `${BRAND.logoAspectRatio}`, objectFit: 'contain' }}
       decoding="async"

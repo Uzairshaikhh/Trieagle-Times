@@ -59,7 +59,7 @@ export default function TagsPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label="Language" className="flex border border-border">
           {(['en', 'hi'] as const).map((l) => (
-            <button key={l} role="tab" aria-selected={language === l} onClick={() => { setLanguage(l); setPage(1); }} className={cx('px-3 py-1.5 text-[13px]', language === l ? 'bg-navy text-paper' : 'bg-paper')}>
+            <button key={l} role="tab" aria-selected={language === l} onClick={() => { setLanguage(l); setPage(1); }} className={cx('px-3 py-1.5 text-[13px]', language === l ? 'bg-navy-solid text-white' : 'bg-paper')}>
               {l === 'en' ? 'English' : 'हिन्दी'}
             </button>
           ))}

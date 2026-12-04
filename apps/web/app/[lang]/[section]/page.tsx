@@ -55,8 +55,8 @@ export default async function SectionPage({ params, searchParams }: { params: P;
         <AdSlot ad={(await getAds(lang, ['category-top']))[0]} lang={lang} className="mb-6" />
         {c.subcategories.length > 0 && (
           <nav aria-label={c.name} className="mb-6 flex flex-wrap gap-2">
-            <Link href={`/${lang}/${c.slug}`} className={cx('border px-3 py-1 text-[13px] font-medium', !c.active ? 'border-brand-navy bg-brand-navy text-paper' : 'border-border')}>{lang === 'hi' ? 'सभी' : 'All'}</Link>
-            {c.subcategories.map((s) => <Link key={s.slug} href={`/${lang}/${c.slug}?sub=${s.slug}`} className={cx('border px-3 py-1 text-[13px] font-medium', c.active === s.slug ? 'border-brand-navy bg-brand-navy text-paper' : 'border-border')}>{s.name}</Link>)}
+            <Link href={`/${lang}/${c.slug}`} className={cx('border px-3 py-1 text-[13px] font-medium', !c.active ? 'border-brand-navy-fg bg-brand-navy text-white' : 'border-border')}>{lang === 'hi' ? 'सभी' : 'All'}</Link>
+            {c.subcategories.map((s) => <Link key={s.slug} href={`/${lang}/${c.slug}?sub=${s.slug}`} className={cx('border px-3 py-1 text-[13px] font-medium', c.active === s.slug ? 'border-brand-navy-fg bg-brand-navy text-white' : 'border-border')}>{s.name}</Link>)}
           </nav>
         )}
         {!lead ? (

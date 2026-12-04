@@ -94,7 +94,7 @@ export function Drawer({ open, title, onClose, children, width = 480 }: { open: 
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-ink/20" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-shade/20" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className="flex h-full flex-col border-l border-border bg-paper shadow-lift" style={{ width: `min(${width}px, 100vw)` }}>
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <h2 className="font-serif text-[20px] font-semibold">{title}</h2>

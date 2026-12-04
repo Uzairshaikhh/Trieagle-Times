@@ -46,7 +46,7 @@ export default async function Preview({ params, searchParams }: { params: Promis
         Preview — not published{a.preview ? ` (${a.preview.status.toLowerCase().replace(/_/g, ' ')})` : ''} · only people with this link can see it
       </div>
       <article className="mx-auto max-w-[780px] py-8" lang={a.language}>
-        <p className="kicker text-brand-red">{a.section.name}</p>
+        <p className="kicker text-brand-red-fg">{a.section.name}</p>
         <h1 className={cx('mt-3 font-serif font-bold', a.language === 'hi' ? 'text-[32px] leading-[1.35] md:text-[40px]' : 'text-[32px] leading-[1.12] md:text-[44px]')}>{a.headline}</h1>
         {a.subheadline && <p className="mt-3 font-serif text-[20px] leading-snug text-ink-2">{a.subheadline}</p>}
         <p className="mt-5 border-y border-border py-3 text-[13px] text-ink-2">

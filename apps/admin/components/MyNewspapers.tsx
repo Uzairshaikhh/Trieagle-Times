@@ -25,7 +25,7 @@ export function MyNewspapers() {
       </h2>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         {ORDER.map(([k, label]) => (
-          <Link key={k} href="/issues" className={`block border-t-2 pt-2 hover:opacity-80 ${k === 'REVISION_REQUESTED' && data[k] ? 'border-[#c77d00]' : k === 'REJECTED' && data[k] ? 'border-danger' : 'border-ink'}`}>
+          <Link key={k} href="/issues" className={`block border-t-2 pt-2 hover:opacity-80 ${k === 'REVISION_REQUESTED' && data[k] ? 'border-warning' : k === 'REJECTED' && data[k] ? 'border-danger' : 'border-ink'}`}>
             <p className="text-[12px] text-ink-2">{label}</p>
             <p className="font-serif text-[26px] font-semibold tabular-nums">{data[k] ?? 0}</p>
           </Link>

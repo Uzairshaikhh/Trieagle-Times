@@ -25,7 +25,7 @@ export default async function PodcastList({ params }: { params: Promise<{ lang: 
         <SectionHeader title={hi ? 'पॉडकास्ट' : 'Podcasts'} lang={lang} as="h1" />
         {shows.map((show) => (
           <section key={show} aria-labelledby={`show-${show}`} className="tt-panel mb-6 p-5">
-            <h2 id={`show-${show}`} className="kicker text-brand-red">{show}</h2>
+            <h2 id={`show-${show}`} className="kicker text-brand-red-fg">{show}</h2>
             <ul className="mt-2 divide-y divide-border" data-testid="episodes">
               {items.filter((e) => e.show === show).map((e) => (
                 <li key={e.id} className="py-4">

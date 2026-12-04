@@ -61,7 +61,7 @@ export default function AdEnquiriesPage() {
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       <nav aria-label="Enquiry status" className="mb-4 flex flex-wrap gap-1.5">
         {TABS.map((t) => (
-          <button key={t.key || 'all'} type="button" onClick={() => setTab(t.key)} aria-pressed={tab === t.key} className={cx('rounded-full border px-3 py-1 text-[13px] font-medium', tab === t.key ? 'border-navy bg-navy text-paper' : 'border-border hover:border-navy')}>
+          <button key={t.key || 'all'} type="button" onClick={() => setTab(t.key)} aria-pressed={tab === t.key} className={cx('rounded-full border px-3 py-1 text-[13px] font-medium', tab === t.key ? 'border-navy bg-navy-solid text-white' : 'border-border hover:border-navy')}>
             {t.label}
             {t.key && data?.counts[t.key] ? <span className="ml-1.5 text-[11px] opacity-80">{data.counts[t.key]}</span> : null}
           </button>

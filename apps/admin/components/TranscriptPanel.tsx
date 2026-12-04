@@ -85,7 +85,7 @@ export function TranscriptPanel({ kind, id, language, uploaded = true }: { kind:
             {can(publish) && status === 'READY' && text.trim() === (t?.text ?? '').trim() && <Button size="sm" onClick={() => void run(() => api(`${base}/approve`, { method: 'POST' }), 'Approved. Readers now see the transcript.')}>Approve for readers</Button>}
           </div>
           {t?.approvedAt && <p className="text-[11.5px] text-ink-2">Approved {fmtDateTime(t.approvedAt)}</p>}
-          <p className="text-[11.5px] text-[#7a5a2a]">Automatic transcripts mishear names and numbers. Listen and check before approving.</p>
+          <p className="text-[11.5px] text-gold-ink">Automatic transcripts mishear names and numbers. Listen and check before approving.</p>
         </>
       )}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}

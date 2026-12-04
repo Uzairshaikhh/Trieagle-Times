@@ -52,13 +52,13 @@ export function VideoPlayer({ id, title, sources, embedUrl, poster, width, heigh
 
   if (!sources.length && embedUrl)
     return (
-      <div className={cx('relative overflow-hidden bg-ink', className)} style={{ aspectRatio: portrait ? '9/16' : '16/9' }}>
+      <div className={cx('relative overflow-hidden bg-shade', className)} style={{ aspectRatio: portrait ? '9/16' : '16/9' }}>
         <iframe src={embedUrl} title={title} className="absolute inset-0 h-full w-full" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen />
       </div>
     );
   if (!src) return null;
   return (
-    <div ref={box} className={cx('group/player relative overflow-hidden bg-ink', className)} style={{ aspectRatio: width && height ? `${width}/${height}` : '16/9' }}>
+    <div ref={box} className={cx('group/player relative overflow-hidden bg-shade', className)} style={{ aspectRatio: width && height ? `${width}/${height}` : '16/9' }}>
       <video
         ref={ref}
         key={src.url}
@@ -78,11 +78,11 @@ export function VideoPlayer({ id, title, sources, embedUrl, poster, width, heigh
       </video>
       {sources.length > 1 && (
         <div className="absolute right-2 top-2 z-10">
-          <button type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label={lang === 'hi' ? 'वीडियो गुणवत्ता' : 'Video quality'} className="rounded bg-ink/70 px-2 py-1 text-[11.5px] font-semibold text-white opacity-80 hover:opacity-100">
+          <button type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label={lang === 'hi' ? 'वीडियो गुणवत्ता' : 'Video quality'} className="rounded bg-shade/70 px-2 py-1 text-[11.5px] font-semibold text-white opacity-80 hover:opacity-100">
             {src.name} ⚙
           </button>
           {menu && (
-            <ul className="mt-1 overflow-hidden rounded bg-ink/90 text-[12.5px] text-white shadow-lg">
+            <ul className="mt-1 overflow-hidden rounded bg-shade/90 text-[12.5px] text-white shadow-lg">
               {sources.map((s) => (
                 <li key={s.name}>
                   <button type="button" onClick={() => choose(s)} className={cx('block w-full px-3 py-1.5 text-left hover:bg-white/15', s.name === src.name && 'font-bold text-[#ffb4b4]')}>{s.name}</button>

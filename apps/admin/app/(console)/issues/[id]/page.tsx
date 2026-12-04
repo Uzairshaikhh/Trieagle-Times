@@ -38,7 +38,7 @@ function Thumb({ issueId, n, role, label, total, editable, busy, act, onDragStar
       className={over ? 'outline outline-2 outline-offset-4 outline-navy' : ''}
     >
       <Link href={`/issues/${issueId}/pages/${n}`} className="group block">
-        <div className="overflow-hidden border border-border bg-[#e9e7e1] transition-shadow group-hover:shadow-md">{data ? <PageCanvas data={data} layout={layout} zoom={0.2} guides={false} /> : <div className="h-[340px]" />}</div>
+        <div className="overflow-hidden border border-border bg-highlight transition-shadow group-hover:shadow-md">{data ? <PageCanvas data={data} layout={layout} zoom={0.2} guides={false} /> : <div className="h-[340px]" />}</div>
       </Link>
       <p className="mt-2 flex items-center gap-1.5 text-[13.5px] font-semibold">
         {editable && n !== 1 && <span aria-hidden className="cursor-grab text-ink-2" title="Drag to reorder">⠿</span>}

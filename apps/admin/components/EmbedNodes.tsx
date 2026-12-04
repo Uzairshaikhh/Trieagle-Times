@@ -109,7 +109,7 @@ export function VideoDialog({ open, onClose, onInsert, language }: { open: boole
               {data?.items.filter((v) => v.status !== 'ARCHIVED').map((v) => (
                 <li key={v.id}>
                   <button type="button" onClick={() => setPicked({ videoId: v.id, label: v.title })} className={cx('block w-full border text-left', picked?.videoId === v.id ? 'border-navy ring-2 ring-navy' : 'border-border')}>
-                    <span className="relative block aspect-video bg-ink">
+                    <span className="relative block aspect-video bg-shade">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       {v.thumbnail && <img src={v.thumbnail} alt="" className="absolute inset-0 h-full w-full object-cover" />}
                     </span>
@@ -124,7 +124,7 @@ export function VideoDialog({ open, onClose, onInsert, language }: { open: boole
         )}
         {tab === 'upload' && (
           <div className="space-y-2 text-[13.5px]">
-            <label className="inline-flex h-10 cursor-pointer items-center bg-navy px-4 font-semibold text-paper">
+            <label className="inline-flex h-10 cursor-pointer items-center bg-navy-solid px-4 font-semibold text-white">
               Choose a video file
               <input type="file" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
             </label>

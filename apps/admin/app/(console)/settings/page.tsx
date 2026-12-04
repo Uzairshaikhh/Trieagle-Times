@@ -101,7 +101,7 @@ export default function SettingsPage() {
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       <div className="mb-6 flex flex-wrap gap-2">
         {pubs?.map((x, i) => (
-          <button key={x.id} onClick={() => setSel(i)} className={`border px-3 py-1.5 text-[13px] ${i === sel ? 'border-navy bg-navy text-paper' : 'border-border bg-paper'}`}>
+          <button key={x.id} onClick={() => setSel(i)} className={`border px-3 py-1.5 text-[13px] ${i === sel ? 'border-navy bg-navy-solid text-white' : 'border-border bg-paper'}`}>
             {x.name}
           </button>
         ))}

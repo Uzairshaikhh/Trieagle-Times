@@ -1,5 +1,6 @@
 'use client';
 
+import { setThemeUser } from '@trieagle/ui';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, onAuthChange, refreshSession, setAccessToken, ApiError } from './api-client';
 
@@ -59,6 +60,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMe(null);
   }, []);
 
+  // Each staff member's light/dark choice is remembered separately on this browser.
+  useEffect(() => {
+    if (!loading) setThemeUser(me?.id ?? null);
+  }, [loading, me?.id]);
   const can = useCallback((p: string) => Boolean(me?.permissions.includes(p)), [me]);
   const needsMfa = Boolean(me && me.mfa.requiredByRole && !me.mfa.verifiedThisSession);
   const needsPassword = Boolean(me?.mustChangePassword);

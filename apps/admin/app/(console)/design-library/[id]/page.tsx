@@ -99,7 +99,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
         title={data.name}
         description={`${data.sourceKind} · ${data.pageCount} page${data.pageCount === 1 ? '' : 's'} · ${data.widthMm} × ${data.heightMm} mm · uploaded by ${data.uploadedBy ?? '—'} on ${new Date(data.createdAt).toLocaleDateString('en-IN')}`}
         actions={
-          <a href={`${API_BASE}/design-uploads/${id}/original`} className="text-[14px] font-semibold text-brand-red hover:underline" onClick={async (e) => {
+          <a href={`${API_BASE}/design-uploads/${id}/original`} className="text-[14px] font-semibold text-brand-red-fg hover:underline" onClick={async (e) => {
             e.preventDefault();
             const r = await fetch(`${API_BASE}/design-uploads/${id}/original`, { headers: { authorization: `Bearer ${getAccessToken() ?? ''}` }, credentials: 'include' });
             if (!r.ok) return setMsg({ tone: 'error', text: 'Could not download the original' });
@@ -137,7 +137,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       </div>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {(data.analysis?.findings ?? []).length > 0 && (
-        <ul className="mb-4 space-y-1 border-l-4 border-[#a6814d] bg-[#fbf6ec] p-3 text-[13px]">
+        <ul className="mb-4 space-y-1 border-l-4 border-gold bg-warning-tint p-3 text-[13px]">
           {data.analysis!.findings.map((f, i) => (
             <li key={i}>{f.message}</li>
           ))}
@@ -192,17 +192,17 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           <Button variant="secondary" disabled={busy || dirty} onClick={() => run(() => api(`/design-uploads/${id}/submit`, { method: 'POST' }), 'Submitted to the Super Admin for approval')}>
             Submit for approval
           </Button>
-          <label className="cursor-pointer text-brand-red underline">
+          <label className="cursor-pointer text-brand-red-fg underline">
             Replace this page
             <input type="file" className="sr-only" accept="application/pdf,image/png,image/jpeg,image/svg+xml" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0], `/design-uploads/${id}/pages/${cur}`, `Page ${cur} replaced`)} />
           </label>
-          {dirty && <span className="text-[#7a5a2a]">Unsaved changes</span>}
+          {dirty && <span className="text-gold-ink">Unsaved changes</span>}
         </section>
       )}
       {can('templates.create') && !data.editable && (
         <p className="mt-6 text-[13px]">
           To change this design, upload a new version:{' '}
-          <label className="cursor-pointer text-brand-red underline">
+          <label className="cursor-pointer text-brand-red-fg underline">
             choose file
             <input type="file" className="sr-only" accept="application/pdf,image/png,image/jpeg,image/svg+xml" onChange={async (e) => {
               const f = e.target.files?.[0];

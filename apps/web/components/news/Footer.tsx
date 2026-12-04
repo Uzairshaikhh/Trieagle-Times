@@ -14,7 +14,7 @@ export async function Footer({ lang }: { lang: LanguageCode }) {
     <footer className="mt-16 border-t-4 border-brand-red bg-brand-navy text-white">
       <div className="mx-auto grid max-w-[1280px] gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_1fr] lg:px-6">
         <div>
-          <span className="inline-block rounded-md bg-white px-3 py-2"><Logo width={210} /></span>
+          <span className="inline-block rounded-md bg-white px-3 py-2"><Logo width={210} className="tt-logo-bare" /></span>
           <p className={`mt-3 font-serif text-[13px] font-semibold text-white ${lang === 'en' ? 'tracking-[0.2em]' : ''}`}>{lang === 'hi' ? 'समाचार | अन्वेषण | विश्लेषण' : 'NEWS | INVESTIGATION | ANALYSIS'}</p>
           <div className="mt-5 flex gap-3 text-[13px] font-semibold">
             <Link href={`/${lang}/epaper`} className="bg-brand-red px-3 py-1.5 text-white hover:bg-[#a30000]">{d.ui.epaper}</Link>
@@ -25,26 +25,26 @@ export async function Footer({ lang }: { lang: LanguageCode }) {
         <nav aria-label={lang === 'hi' ? 'ख़बरें देखें' : 'Browse news'}>
           <p className="mb-3 border-b-2 border-brand-red pb-1.5 text-[12px] font-bold uppercase tracking-[0.14em] text-white">{lang === 'hi' ? 'सेक्शन' : 'Sections'}</p>
           <ul className={col}>
-            {NAV_SLUGS.slice(0, 8).map((s) => <li key={s}><Link href={`/${lang}/${s}`} className="hover:text-brand-red">{NAV_LABELS[lang][s]}</Link></li>)}
+            {NAV_SLUGS.slice(0, 8).map((s) => <li key={s}><Link href={`/${lang}/${s}`} className="hover:text-brand-red-fg">{NAV_LABELS[lang][s]}</Link></li>)}
           </ul>
         </nav>
         <nav aria-label={d.ui.more}>
           <p className="mb-3 border-b-2 border-brand-red pb-1.5 text-[12px] font-bold uppercase tracking-[0.14em] text-white">{lang === 'hi' ? 'और' : 'More'}</p>
           <ul className={col}>
-            {NAV_SLUGS.slice(8).map((s) => <li key={s}><Link href={`/${lang}/${s}`} className="hover:text-brand-red">{NAV_LABELS[lang][s]}</Link></li>)}
-            <li><Link href={`/${lang}/videos`} className="hover:text-brand-red">{d.ui.videos}</Link></li>
-            <li><Link href={`/${lang}/photos`} className="hover:text-brand-red">{d.ui.photos}</Link></li>
-            <li><Link href={`/${lang}/latest`} className="hover:text-brand-red">{d.ui.latest}</Link></li>
+            {NAV_SLUGS.slice(8).map((s) => <li key={s}><Link href={`/${lang}/${s}`} className="hover:text-brand-red-fg">{NAV_LABELS[lang][s]}</Link></li>)}
+            <li><Link href={`/${lang}/videos`} className="hover:text-brand-red-fg">{d.ui.videos}</Link></li>
+            <li><Link href={`/${lang}/photos`} className="hover:text-brand-red-fg">{d.ui.photos}</Link></li>
+            <li><Link href={`/${lang}/latest`} className="hover:text-brand-red-fg">{d.ui.latest}</Link></li>
           </ul>
         </nav>
         <nav aria-label="Trieagle Times">
           <p className="mb-3 border-b-2 border-brand-red pb-1.5 text-[12px] font-bold uppercase tracking-[0.14em] text-white">{lang === 'hi' ? 'हमारे बारे में' : 'About us'}</p>
           <ul className={col}>
-            <li><Link href={`/${lang}/team`} className="hover:text-brand-red">{d.ui.team}</Link></li>
-            <li><Link href={`/${lang}/careers`} className="hover:text-brand-red">{d.footer.careers}</Link></li>
-            <li><Link href={`/${lang}/contact`} className="hover:text-brand-red">{d.ui.contact}</Link></li>
-            <li><Link href={`/${lang}/advertise`} className="hover:text-brand-red">{lang === 'hi' ? 'विज्ञापन दें' : 'Advertise with us'}</Link></li>
-            {pages.filter((p) => p.key !== 'contact' && p.key !== 'advertise').map((p) => <li key={p.key}><Link href={`/${lang}/page/${p.key}`} className="hover:text-brand-red">{p.title}</Link></li>)}
+            <li><Link href={`/${lang}/team`} className="hover:text-brand-red-fg">{d.ui.team}</Link></li>
+            <li><Link href={`/${lang}/careers`} className="hover:text-brand-red-fg">{d.footer.careers}</Link></li>
+            <li><Link href={`/${lang}/contact`} className="hover:text-brand-red-fg">{d.ui.contact}</Link></li>
+            <li><Link href={`/${lang}/advertise`} className="hover:text-brand-red-fg">{lang === 'hi' ? 'विज्ञापन दें' : 'Advertise with us'}</Link></li>
+            {pages.filter((p) => p.key !== 'contact' && p.key !== 'advertise').map((p) => <li key={p.key}><Link href={`/${lang}/page/${p.key}`} className="hover:text-brand-red-fg">{p.title}</Link></li>)}
           </ul>
         </nav>
       </div>

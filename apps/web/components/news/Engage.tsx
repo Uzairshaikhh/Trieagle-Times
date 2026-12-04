@@ -34,24 +34,24 @@ export function PollWidget({ lang, articleId }: { lang: 'en' | 'hi'; articleId?:
   }
   return (
     <section aria-labelledby={`poll-${poll.id}`} className="tt-panel border-t-4 border-brand-red p-5" data-testid="poll">
-      <p className="kicker text-brand-red">{hi ? 'पाठक सर्वे' : 'Readers’ poll'}</p>
+      <p className="kicker text-brand-red-fg">{hi ? 'पाठक सर्वे' : 'Readers’ poll'}</p>
       <h2 id={`poll-${poll.id}`} className="mt-1 font-serif text-[19px] font-bold leading-snug" lang={lang}>{poll.question}</h2>
       {showResults ? (
         <ul className="mt-4 space-y-3" aria-live="polite">
           {poll.options.map((o) => (
             <li key={o.id}>
               <div className="flex justify-between gap-3 text-[14.5px]">
-                <span className={cx(poll.voted === o.id && 'font-bold')}>{o.label}{poll.voted === o.id && <span className="ml-1.5 text-[12px] font-semibold text-brand-red">✓ {hi ? 'आपका वोट' : 'your vote'}</span>}</span>
+                <span className={cx(poll.voted === o.id && 'font-bold')}>{o.label}{poll.voted === o.id && <span className="ml-1.5 text-[12px] font-semibold text-brand-red-fg">✓ {hi ? 'आपका वोट' : 'your vote'}</span>}</span>
                 <span className="font-semibold tabular-nums">{o.percent}%</span>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#e8e6e0]"><div className={cx('h-2 rounded-full', poll.voted === o.id ? 'bg-brand-red' : 'bg-brand-navy')} style={{ width: `${o.percent}%` }} /></div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-highlight"><div className={cx('h-2 rounded-full', poll.voted === o.id ? 'bg-brand-red' : 'bg-brand-navy')} style={{ width: `${o.percent}%` }} /></div>
             </li>
           ))}
         </ul>
       ) : (
         <div className="mt-4 grid gap-2">
           {poll.options.map((o) => (
-            <button key={o.id} type="button" disabled={busy} onClick={() => void vote(o.id)} className="rounded-md border border-border bg-paper px-4 py-2.5 text-left text-[15px] font-medium transition-colors hover:border-brand-navy hover:bg-[#f3f6fa] disabled:opacity-60">
+            <button key={o.id} type="button" disabled={busy} onClick={() => void vote(o.id)} className="rounded-md border border-border bg-paper px-4 py-2.5 text-left text-[15px] font-medium transition-colors hover:border-brand-navy-fg hover:bg-info-tint disabled:opacity-60">
               {o.label}
             </button>
           ))}
@@ -91,7 +91,7 @@ export function Comments({ lang, slug, initial }: { lang: 'en' | 'hi'; slug: str
   const fmt = (iso: string) => new Intl.DateTimeFormat(hi ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).format(new Date(iso));
   return (
     <section aria-labelledby="comments" className="mt-10" data-testid="comments">
-      <h2 id="comments" className="flex items-center gap-2 border-b-2 border-brand-navy pb-2 font-serif text-[20px] font-bold">
+      <h2 id="comments" className="flex items-center gap-2 border-b-2 border-brand-navy-fg pb-2 font-serif text-[20px] font-bold">
         <span aria-hidden className="h-4 w-1.5 bg-brand-red" />
         {hi ? 'पाठकों की टिप्पणियाँ' : 'Readers’ comments'} {initial.length > 0 && <span className="text-[15px] font-normal text-ink-2">({initial.length})</span>}
       </h2>

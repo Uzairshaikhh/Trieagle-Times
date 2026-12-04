@@ -79,7 +79,7 @@ export function MediaPicker({ open, onClose, onPick, kind = 'IMAGE' }: { open: b
     <Drawer open={open} title={audio ? 'Choose an audio file' : 'Choose an image'} onClose={onClose} width={720}>
       <div className="mb-4 flex items-end gap-3">
         <Field label="Search" name="media-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="File name, caption or credit" className="flex-1" />
-        <label className={cx('inline-flex h-10 cursor-pointer items-center rounded-sm border border-navy bg-navy px-4 text-sm font-medium text-paper', busy && 'opacity-50')}>
+        <label className={cx('inline-flex h-10 cursor-pointer items-center rounded-sm border border-navy bg-navy-solid px-4 text-sm font-medium text-white', busy && 'opacity-50')}>
           {busy ? 'Uploading…' : 'Upload new'}
           <input type="file" accept={audio ? 'audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,.mp3,.m4a,.aac,.wav,.ogg' : 'image/jpeg,image/png,image/webp,image/tiff,image/gif'} className="sr-only" disabled={busy} onChange={(e) => void onFile(e.target.files?.[0])} />
         </label>

@@ -209,7 +209,7 @@ export default function PrintPage({ params, searchParams }: { params: Promise<{ 
   if (error) return <p id="print-error">{error}</p>;
   if (!data) return null;
   return (
-    <main lang={data.issue.language}>
+    <main lang={data.issue.language} className="tt-print-scope">
       <style>{pageCss}</style>
       {data.pages.map((p, i) => (
         <Sheet key={p.page.id} data={data} page={p} index={i} onReport={onReport} />

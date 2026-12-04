@@ -39,7 +39,7 @@ export function Ticker({ label, items }: { label: string; items: { href: string;
   const loop = [...items, ...items];
   return (
     <div className="tt-ticker flex items-stretch border-y border-brand-red/30 bg-paper" role="region" aria-label={label}>
-      <span className="flex shrink-0 items-center gap-2 bg-brand-red px-3 text-[12px] font-bold uppercase tracking-wider text-paper">
+      <span className="flex shrink-0 items-center gap-2 bg-brand-red px-3 text-[12px] font-bold uppercase tracking-wider text-white">
         <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-paper" />
         {label}
       </span>
@@ -47,10 +47,10 @@ export function Ticker({ label, items }: { label: string; items: { href: string;
         <ul className="tt-ticker-track flex w-max gap-8 py-2 pl-4 text-[14px] font-medium">
           {loop.map((i, n) => (
             <li key={n} aria-hidden={n >= items.length ? true : undefined} className="flex items-center gap-8 whitespace-nowrap">
-              <a href={i.href} tabIndex={n >= items.length ? -1 : undefined} className="hover:text-brand-red hover:underline">
+              <a href={i.href} tabIndex={n >= items.length ? -1 : undefined} className="hover:text-brand-red-fg hover:underline">
                 {i.text}
               </a>
-              <span aria-hidden className="text-brand-red">•</span>
+              <span aria-hidden className="text-brand-red-fg">•</span>
             </li>
           ))}
         </ul>
@@ -127,7 +127,7 @@ export function CopyLink({ url, lang }: { url: string; lang: 'en' | 'hi' }) {
           window.prompt(lang === 'hi' ? 'लिंक कॉपी करें' : 'Copy this link', url);
         }
       }}
-      className="rounded-full border border-ink/30 px-3.5 py-1.5 text-ink transition-colors hover:border-brand-navy hover:bg-brand-navy hover:text-white"
+      className="rounded-full border border-ink/30 px-3.5 py-1.5 text-ink transition-colors hover:border-brand-navy-fg hover:bg-brand-navy hover:text-white"
     >
       {done ? (lang === 'hi' ? 'कॉपी हो गया ✓' : 'Copied ✓') : lang === 'hi' ? 'लिंक कॉपी करें' : 'Copy link'}
     </button>

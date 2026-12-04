@@ -45,7 +45,7 @@ export default function CommentsPage() {
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       <nav aria-label="Comment status" className="mb-4 flex gap-1.5">
         {TABS.map((t) => (
-          <button key={t.key} type="button" onClick={() => setTab(t.key)} aria-pressed={tab === t.key} className={cx('rounded-full border px-3 py-1 text-[13px] font-medium', tab === t.key ? 'border-navy bg-navy text-paper' : 'border-border hover:border-navy')}>
+          <button key={t.key} type="button" onClick={() => setTab(t.key)} aria-pressed={tab === t.key} className={cx('rounded-full border px-3 py-1 text-[13px] font-medium', tab === t.key ? 'border-navy bg-navy-solid text-white' : 'border-border hover:border-navy')}>
             {t.label}
           </button>
         ))}

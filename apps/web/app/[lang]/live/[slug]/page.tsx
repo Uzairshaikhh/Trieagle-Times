@@ -31,14 +31,14 @@ export default async function LivePage({ params }: { params: P }) {
     <Shell lang={lang}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, '\\u003c') }} />
       <div className="mx-auto max-w-[1100px] py-8" lang={lang}>
-        <nav className="mb-3 text-[13px] text-ink-2"><Link href={`/${lang}/live`} className="hover:text-brand-red">{hi ? 'लाइव' : 'Live'}</Link></nav>
+        <nav className="mb-3 text-[13px] text-ink-2"><Link href={`/${lang}/live`} className="hover:text-brand-red-fg">{hi ? 'लाइव' : 'Live'}</Link></nav>
         <p className="flex items-center gap-2">
           {b.isLive ? (
             <span className="inline-flex items-center gap-2 rounded-sm bg-brand-red px-2.5 py-1 text-[12px] font-bold uppercase tracking-wider text-white" data-testid="live-badge">
               <span aria-hidden className="tt-pulse h-2 w-2 rounded-full bg-white" /> {hi ? 'लाइव' : 'Live'}
             </span>
           ) : (
-            <span className="rounded-sm bg-ink/80 px-2.5 py-1 text-[12px] font-bold uppercase tracking-wider text-white">{hi ? 'समाप्त' : 'Ended'}</span>
+            <span className="rounded-sm bg-shade/80 px-2.5 py-1 text-[12px] font-bold uppercase tracking-wider text-white">{hi ? 'समाप्त' : 'Ended'}</span>
           )}
           {b.startedAt && <span className="text-[13px] text-ink-2">{hi ? 'शुरू' : 'Started'} {longDateTime(b.startedAt, lang)}</span>}
         </p>

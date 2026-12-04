@@ -55,7 +55,7 @@ export default function TemplatesPage() {
         actions={
           <div className="flex gap-2">
             {can('templates.create') && (
-              <Link href="/design-library" className="bg-navy px-4 py-2 text-[14px] font-medium text-paper hover:bg-brand-navy">
+              <Link href="/design-library" className="bg-navy-solid px-4 py-2 text-[14px] font-medium text-white hover:bg-brand-navy">
                 Upload a design
               </Link>
             )}
@@ -63,7 +63,7 @@ export default function TemplatesPage() {
         }
       />
       {can('templates.approve') && pending > 0 && (
-        <button onClick={() => setStatus('PENDING_APPROVAL')} className="mb-4 w-full border border-[#a6814d] bg-[#fbf6ec] px-4 py-3 text-left text-[14px]">
+        <button onClick={() => setStatus('PENDING_APPROVAL')} className="mb-4 w-full border border-gold bg-warning-tint px-4 py-3 text-left text-[14px]">
           <strong>{pending}</strong> design{pending === 1 ? '' : 's'} waiting for your approval — show them
         </button>
       )}
@@ -103,14 +103,14 @@ export default function TemplatesPage() {
         </Select>
         <div className="flex border border-border text-[13px]" role="group" aria-label="Preview language">
           {(['en', 'hi'] as const).map((l) => (
-            <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx('px-3 py-2', lang === l ? 'bg-navy text-paper' : 'hover:bg-warm')}>
+            <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} className={cx('px-3 py-2', lang === l ? 'bg-navy-solid text-white' : 'hover:bg-warm')}>
               {l === 'en' ? 'English' : 'हिन्दी'}
             </button>
           ))}
         </div>
         <div className="flex border border-border text-[13px]" role="group" aria-label="Preview page">
           {['Page 1', 'Page 2', 'Page 3', 'Page 4'].map((l, i) => (
-            <button key={l} onClick={() => setPageIdx(i)} aria-pressed={pageIdx === i} className={cx('px-3 py-2', pageIdx === i ? 'bg-navy text-paper' : 'hover:bg-warm')}>
+            <button key={l} onClick={() => setPageIdx(i)} aria-pressed={pageIdx === i} className={cx('px-3 py-2', pageIdx === i ? 'bg-navy-solid text-white' : 'hover:bg-warm')}>
               {l}
             </button>
           ))}
@@ -135,7 +135,7 @@ export default function TemplatesPage() {
                   {t.createdBy ?? '—'} · {new Date(t.createdAt).toLocaleDateString('en-IN')}
                 </p>
                 {st && <span className={cx('mt-1 inline-block border px-1.5 py-0.5 text-[11px] font-semibold', st.tone)}>{st.label}</span>}
-                {t.pendingVersions > 0 && <span className="ml-1 mt-1 inline-block border border-[#a6814d] px-1.5 py-0.5 text-[11px] font-semibold text-[#7a5a2a]">Change awaiting approval</span>}
+                {t.pendingVersions > 0 && <span className="ml-1 mt-1 inline-block border border-gold px-1.5 py-0.5 text-[11px] font-semibold text-gold-ink">Change awaiting approval</span>}
                 {t.editions.length > 0 && <p className="text-[11px] text-ink-2">For: {t.editions.map((e) => e.name).join(', ')}</p>}
               </Link>
             </li>

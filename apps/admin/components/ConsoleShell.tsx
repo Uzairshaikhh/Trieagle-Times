@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api-client';
-import { Badge, Logo, cx } from '@trieagle/ui';
+import { Badge, Logo, ThemeToggle, cx } from '@trieagle/ui';
 import { useAuth } from '@/lib/auth-context';
 import { ADMIN_MODULES, CURRENT_PHASE, type AdminModule } from '@/lib/modules';
 import { NotificationBell } from './NotificationBell';
@@ -67,7 +67,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                             >
                               {m.label}
                               {m.href === '/super-admin/approvals' && pending > 0 && (
-                                <span aria-label={`${pending} waiting`} className="ml-auto bg-brand-red px-1.5 text-[11px] font-bold leading-[18px] text-paper">{pending}</span>
+                                <span aria-label={`${pending} waiting`} className="ml-auto bg-brand-red px-1.5 text-[11px] font-bold leading-[18px] text-white">{pending}</span>
                               )}
                             </Link>
                           ) : (
@@ -97,6 +97,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-4 border-b border-border bg-paper/95 px-8 print:hidden">
+          <ThemeToggle />
           {me && (
             <>
               {!locked && can('notifications.read') && <NotificationBell />}

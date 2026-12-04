@@ -26,9 +26,9 @@ export function Pager({ page, pages, base, lang }: { page: number; pages: number
   const labels = lang === 'hi' ? { prev: '← नई', next: 'पुरानी →', of: 'में से' } : { prev: '← Newer', next: 'Older →', of: 'of' };
   return (
     <nav aria-label="Pagination" className="mt-8 flex items-center justify-between border-t border-border pt-4 text-[14px] font-semibold">
-      {page > 1 ? <a href={href(page - 1)} className="hover:text-brand-red">{labels.prev}</a> : <span />}
+      {page > 1 ? <a href={href(page - 1)} className="hover:text-brand-red-fg">{labels.prev}</a> : <span />}
       <span className="text-ink-2">{page} {labels.of} {pages}</span>
-      {page < pages ? <a href={href(page + 1)} className="hover:text-brand-red">{labels.next}</a> : <span />}
+      {page < pages ? <a href={href(page + 1)} className="hover:text-brand-red-fg">{labels.next}</a> : <span />}
     </nav>
   );
 }

@@ -75,7 +75,7 @@ export function PrintPanel({ issueId, status, currentVersion, onChange }: { issu
           </p>
           <ul className="space-y-1 text-[13px]">
             {current.results.items.map((i, k) => (
-              <li key={k} className={i.level === 'error' ? 'text-danger' : i.level === 'warning' ? 'text-[#8a5a00]' : 'text-ink-2'}>
+              <li key={k} className={i.level === 'error' ? 'text-danger' : i.level === 'warning' ? 'text-warning' : 'text-ink-2'}>
                 {i.level === 'error' ? '✕' : i.level === 'warning' ? '!' : 'i'} {i.page ? `p. ${i.page}: ` : ''}
                 {i.message}
               </li>

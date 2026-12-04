@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Button, Field, Logo } from '@trieagle/ui';
+import { Button, Field, Logo, ThemeToggle } from '@trieagle/ui';
 import { loginSchema, mfaVerifySchema } from '@trieagle/validation';
 import { api, ApiError, setAccessToken } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
@@ -75,11 +75,12 @@ export function LoginForm({ panel }: { panel?: 'super-admin' | 'admin' }) {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center px-4">
+    <main className="relative grid min-h-dvh place-items-center px-4">
+      <ThemeToggle className="absolute right-4 top-4" />
       <div className="w-full max-w-[400px]">
         <div className="mb-8 flex flex-col items-center">
           <Logo width={260} priority />
-          <p className={panel === 'super-admin' ? 'mt-3 bg-brand-navy px-3 py-1 kicker text-paper' : 'mt-3 kicker text-ink-2'}>{panel === 'super-admin' ? 'Super Admin panel' : panel === 'admin' ? 'Admin panel' : 'Newsroom'}</p>
+          <p className={panel === 'super-admin' ? 'mt-3 bg-brand-navy px-3 py-1 kicker text-white' : 'mt-3 kicker text-ink-2'}>{panel === 'super-admin' ? 'Super Admin panel' : panel === 'admin' ? 'Admin panel' : 'Newsroom'}</p>
         </div>
         <div className="border border-border bg-paper p-8 shadow-lift">
           {step === 'credentials' ? (

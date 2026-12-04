@@ -187,7 +187,7 @@ function MediaLibrary() {
       .filter((x) => x.parentId === parent)
       .map((fo) => (
         <li key={fo.id}>
-          <button onClick={() => { setFolder(fo.id); setPage(1); }} className={cx('flex w-full items-center justify-between rounded-sm py-1.5 pr-2 text-left text-[13.5px] hover:bg-warm', folder === fo.id && 'bg-navy text-paper hover:bg-navy')} style={{ paddingLeft: 10 + depth * 14 }}>
+          <button onClick={() => { setFolder(fo.id); setPage(1); }} className={cx('flex w-full items-center justify-between rounded-sm py-1.5 pr-2 text-left text-[13.5px] hover:bg-warm', folder === fo.id && 'bg-navy-solid text-white hover:bg-navy-solid')} style={{ paddingLeft: 10 + depth * 14 }}>
             <span className="truncate">📁 {fo.name}</span>
             <span className="text-[11.5px] opacity-70">{fo.count}</span>
           </button>
@@ -205,7 +205,7 @@ function MediaLibrary() {
         description="One library for photos, graphics, infographics, logos, documents and audio. Originals are stored privately at full quality for print; the website only receives resized copies with camera metadata (including GPS) removed. Videos live in Videos & Shorts."
         actions={
           can('media.upload') && (
-            <label className={cx('inline-flex h-10 cursor-pointer items-center rounded-sm border border-navy bg-navy px-4 text-sm font-medium text-paper', busy && 'pointer-events-none opacity-60')}>
+            <label className={cx('inline-flex h-10 cursor-pointer items-center rounded-sm border border-navy bg-navy-solid px-4 text-sm font-medium text-white', busy && 'pointer-events-none opacity-60')}>
               Upload{current ? ` to “${current.name}”` : ''}
               <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/tiff,image/gif,application/pdf,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,.mp3,.m4a,.wav,.ogg,.aac" className="sr-only" disabled={Boolean(busy)} onChange={(e) => void onFiles(e.target.files)} data-testid="media-upload" />
             </label>
@@ -218,8 +218,8 @@ function MediaLibrary() {
       <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         {/* Folders */}
         <aside aria-label="Folders" className="space-y-1">
-          <button onClick={() => { setFolder(''); setPage(1); }} className={cx('block w-full rounded-sm px-2.5 py-1.5 text-left text-[13.5px] font-medium hover:bg-warm', folder === '' && 'bg-navy text-paper hover:bg-navy')}>All files</button>
-          <button onClick={() => { setFolder('none'); setPage(1); }} className={cx('block w-full rounded-sm px-2.5 py-1.5 text-left text-[13.5px] hover:bg-warm', folder === 'none' && 'bg-navy text-paper hover:bg-navy')}>No folder</button>
+          <button onClick={() => { setFolder(''); setPage(1); }} className={cx('block w-full rounded-sm px-2.5 py-1.5 text-left text-[13.5px] font-medium hover:bg-warm', folder === '' && 'bg-navy-solid text-white hover:bg-navy-solid')}>All files</button>
+          <button onClick={() => { setFolder('none'); setPage(1); }} className={cx('block w-full rounded-sm px-2.5 py-1.5 text-left text-[13.5px] hover:bg-warm', folder === 'none' && 'bg-navy-solid text-white hover:bg-navy-solid')}>No folder</button>
           <ul data-testid="folder-tree">{tree(null, 0)}</ul>
           {can('media.upload') && <button onClick={() => void newFolder()} className="mt-2 text-[13px] font-semibold text-navy hover:underline">+ New folder{current ? ' inside' : ''}</button>}
           {current && can('media.update') && (
@@ -265,7 +265,7 @@ function MediaLibrary() {
           </div>
 
           {picked.size > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-3 border border-navy bg-[#eef3f9] px-3 py-2 text-[13px]" data-testid="bulk-bar">
+            <div className="mb-3 flex flex-wrap items-center gap-3 border border-navy bg-info-tint px-3 py-2 text-[13px]" data-testid="bulk-bar">
               <strong>{picked.size} selected</strong>
               <select aria-label="Move to folder" defaultValue="" onChange={(e) => e.target.value && void moveSelected(e.target.value)} className="h-8 border border-border bg-paper px-2">
                 <option value="">Move to folder…</option>
@@ -435,7 +435,7 @@ function AutoPanel({ m, onChange, canEdit }: { m: MediaItem; onChange: (m: Media
       <h3 className="mb-2 text-[11.5px] font-semibold uppercase tracking-wider">Automatic editing</h3>
       <ol className="mb-3 flex flex-wrap gap-1">
         {steps.map((s, i) => (
-          <li key={s} className={cx('rounded-full px-2 py-0.5 text-[11px]', status === 'FAILED' ? 'bg-neutral-50 text-ink-2' : i < at || status === 'COMPLETED' ? 'bg-success/15 text-success' : i === at ? 'bg-navy text-paper' : 'bg-neutral-50 text-ink-2')}>
+          <li key={s} className={cx('rounded-full px-2 py-0.5 text-[11px]', status === 'FAILED' ? 'bg-neutral-50 text-ink-2' : i < at || status === 'COMPLETED' ? 'bg-success/15 text-success' : i === at ? 'bg-navy-solid text-white' : 'bg-neutral-50 text-ink-2')}>
             {STAGE[s]}
           </li>
         ))}
@@ -465,7 +465,7 @@ function AutoPanel({ m, onChange, canEdit }: { m: MediaItem; onChange: (m: Media
               {p.destinations?.map((d) => (
                 <li key={d.name}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {m.versions?.auto[d.name] && <img src={m.versions.auto[d.name]} alt="" className="w-full border border-border bg-ink object-contain" style={{ aspectRatio: `${d.width}/${d.height}` }} />}
+                  {m.versions?.auto[d.name] && <img src={m.versions.auto[d.name]} alt="" className="w-full border border-border bg-shade object-contain" style={{ aspectRatio: `${d.width}/${d.height}` }} />}
                   <span className="block font-medium">{d.label}</span>
                   <span className={cx('block text-[11px]', d.ok ? 'text-ink-2' : 'text-warning')}>{d.width}×{d.height}{d.note ? ` · ${d.note}` : ''}</span>
                 </li>

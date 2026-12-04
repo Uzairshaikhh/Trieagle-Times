@@ -60,7 +60,7 @@ export default async function JobPage({ params }: { params: Params }) {
             {jobPostingLd && job.acceptingApplications && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jobPostingLd).replace(/</g, '\\u003c') }} />}
             <article lang={job.language} className="mt-4 grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
               <div>
-                {job.department && <p className="kicker text-brand-red">{job.department}</p>}
+                {job.department && <p className="kicker text-brand-red-fg">{job.department}</p>}
                 <h1 className="mt-2 font-serif text-[34px] font-bold leading-tight md:text-[42px]">{job.title}</h1>
                 <h2 className="mt-8 border-t border-ink pt-3 text-[13px] font-semibold uppercase tracking-wider" lang={lang}>
                   {c.about}

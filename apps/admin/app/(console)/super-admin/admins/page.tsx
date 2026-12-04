@@ -167,7 +167,7 @@ export default function AdminAccountsPage() {
                 <span className="block text-[12.5px] text-ink-2">{a.email}</span>
               </td>
               <td>{a.status === 'ACTIVE' ? <Badge tone="success">active</Badge> : <Badge tone="red">{a.status.toLowerCase()}</Badge>}</td>
-              <td>{a.mfaEnabled ? 'on' : <span className="text-[#8a5a00]">not yet</span>}</td>
+              <td>{a.mfaEnabled ? 'on' : <span className="text-warning">not yet</span>}</td>
               <td>{a.permissions.length} permissions</td>
               <td>{a.lastLoginAt ? fmtDateTime(a.lastLoginAt) : 'never'}</td>
               <td className="space-x-3 text-right text-[13px]">

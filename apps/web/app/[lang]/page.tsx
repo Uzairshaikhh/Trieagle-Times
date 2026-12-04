@@ -67,7 +67,7 @@ export default async function HomePage({ params, searchParams }: { params: Promi
           <Ticker label={home.breaking.length ? ui.breaking : lang === 'hi' ? 'ताज़ा' : 'Latest'} items={(home.breaking.length ? home.breaking : home.latest.slice(0, 8)).map((c) => ({ href: c.path, text: c.headline }))} />
           {home.trending.length > 0 && (
             <nav aria-label={ui.trending} className="flex items-center gap-2 overflow-x-auto py-1 text-[13px] [scrollbar-width:none]">
-              <span className="flex shrink-0 items-center gap-1.5 font-bold uppercase tracking-wider text-brand-red">
+              <span className="flex shrink-0 items-center gap-1.5 font-bold uppercase tracking-wider text-brand-red-fg">
                 <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></svg>
                 {ui.trending}
               </span>
@@ -215,7 +215,7 @@ function LiveStrip({ home, lang }: { home: Home; lang: 'en' | 'hi' }) {
       {home.live && home.live.length > 0 && (
         <div className="mt-4 space-y-2" data-testid="home-live">
           {home.live.map((b) => (
-            <Link key={b.slug} href={b.path} className="group flex items-center gap-3 border-l-4 border-brand-red bg-[#fff1f1] px-4 py-2.5">
+            <Link key={b.slug} href={b.path} className="group flex items-center gap-3 border-l-4 border-brand-red bg-danger-tint px-4 py-2.5">
               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-sm bg-brand-red px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white"><span aria-hidden className="tt-pulse h-1.5 w-1.5 rounded-full bg-white" />{lang === 'hi' ? 'लाइव' : 'Live'}</span>
               <span className="min-w-0 truncate font-serif text-[17px] font-bold group-hover:underline">{b.title}</span>
             </Link>

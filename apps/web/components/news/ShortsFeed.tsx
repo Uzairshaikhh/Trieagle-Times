@@ -205,7 +205,7 @@ export function ShortsFeed({ initial, lang, pages }: { initial: VideoCard[]; lan
           <Icon d="M6 9l6 6 6-6" />
         </button>
       </div>
-      {note && <p role="status" className="absolute left-1/2 top-4 -translate-x-1/2 rounded-full bg-white px-4 py-1.5 text-[13px] font-semibold text-ink shadow">{note}</p>}
+      {note && <p role="status" className="absolute left-1/2 top-4 -translate-x-1/2 rounded-full bg-paper px-4 py-1.5 text-[13px] font-semibold text-ink shadow">{note}</p>}
       <p className={cx('sr-only')} aria-live="polite">{items[active]?.title}</p>
     </div>
   );

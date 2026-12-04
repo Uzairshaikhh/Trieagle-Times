@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { use, useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { Badge, Button, Field, cx } from '@trieagle/ui';
+import { Badge, Button, Field, ThemeToggle, cx } from '@trieagle/ui';
 import { MediaPicker, type MediaItem } from '@/components/MediaPicker';
 import { Drawer, Notice, StatusBadge } from '@/components/Kit';
 import { PageCanvas, pageProblems, usePageLayout } from '@/components/designer/PageCanvas';
@@ -242,9 +242,12 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         <Link href={`/issues/${id}`} className="font-medium text-navy hover:underline">
           ← Issue
         </Link>
+        <span className="order-last ml-auto" title="Changes the workspace only — the newspaper page and its PDF keep their print colours">
+          <ThemeToggle />
+        </span>
         <nav aria-label="Pages" className="flex gap-1">
           {Array.from({ length: data.issue.pageCount }, (_, i) => i + 1).map((p) => (
-            <Link key={p} href={`/issues/${id}/pages/${p}`} aria-current={p === pageNo ? 'page' : undefined} className={cx('border px-2.5 py-1 font-semibold', p === pageNo ? 'border-navy bg-navy text-paper' : 'border-border hover:border-ink-2')}>
+            <Link key={p} href={`/issues/${id}/pages/${p}`} aria-current={p === pageNo ? 'page' : undefined} className={cx('border px-2.5 py-1 font-semibold', p === pageNo ? 'border-navy bg-navy-solid text-white' : 'border-border hover:border-ink-2')}>
               {p}
             </Link>
           ))}
@@ -287,7 +290,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         </span>
       </div>
       {conflict && (
-        <div className="border-b border-warning bg-[#fff8e6] px-4 py-2 text-[13px]">
+        <div className="border-b border-warning bg-warning-tint px-4 py-2 text-[13px]">
           Someone else changed this page. Your last change was not saved. <button className="font-semibold text-navy underline" onClick={() => void load()}>Reload the latest version</button>
         </div>
       )}
@@ -297,7 +300,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-auto bg-[#d9d6ce] p-6" onPointerDown={(e) => e.target === e.currentTarget && setSelectedId(null)}>
+        <div className="min-w-0 flex-1 overflow-auto bg-desk p-6" onPointerDown={(e) => e.target === e.currentTarget && setSelectedId(null)}>
           <Rulers data={data} zoom={zoom}>
             <PageCanvas data={data} layout={layout} zoom={zoom} guides={guides} selectedId={selectedId} interactive onBlockPointerDown={onBlockPointerDown} onBackgroundPointerDown={() => setSelectedId(null)} canEditProtected={canProtected} referenceOpacity={refOpacity} />
           </Rulers>
@@ -312,7 +315,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
             <ul className="space-y-2">
               {problems.map((p, i) => (
                 <li key={i}>
-                  <button onClick={() => setSelectedId(p.blockId)} className={cx('w-full text-left hover:underline', p.level === 'error' ? 'text-danger' : 'text-[#8a5a00]')}>
+                  <button onClick={() => setSelectedId(p.blockId)} className={cx('w-full text-left hover:underline', p.level === 'error' ? 'text-danger' : 'text-warning')}>
                     {p.level === 'error' ? '✕' : '!'} {p.message}
                   </button>
                 </li>
@@ -397,7 +400,7 @@ function Layers({ data, selectedId, onSelect, editable, update }: { data: DPage;
       <summary className="cursor-pointer border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Layers ({items.length})</summary>
       <ul className="mt-2 max-h-72 space-y-0.5 overflow-y-auto">
         {items.map((b) => (
-          <li key={b.id} className={cx('flex items-center gap-1.5 px-1 py-0.5', b.id === selectedId && 'bg-[#e8f0fb]')}>
+          <li key={b.id} className={cx('flex items-center gap-1.5 px-1 py-0.5', b.id === selectedId && 'bg-info-tint')}>
             <button type="button" onClick={() => onSelect(b.id)} className="min-w-0 flex-1 truncate text-left hover:underline" title={b.name}>
               <span className="text-ink-2">{BLOCK_LABEL[b.type] ?? b.type}</span> · {b.name}
             </button>
@@ -420,20 +423,20 @@ function Rulers({ data, zoom, children }: { data: DPage; zoom: number; children:
   return (
     <div className="relative w-fit" style={{ paddingLeft: R, paddingTop: R }}>
       <svg aria-hidden data-testid="ruler-top" className="absolute left-0 top-0" width={R + (W + 2 * b) * px} height={R}>
-        <rect width="100%" height={R} fill="#f4f2ec" />
+        <rect width="100%" height={R} className="fill-neutral-50" />
         {ticks(W).map((t) => (
           <g key={t} transform={`translate(${R + (b + t) * px},0)`}>
-            <line y1={t % 10 === 0 ? 7 : 12} y2={R} stroke="#888" strokeWidth={1} />
-            {t % 50 === 0 && <text x={2} y={9} fontSize={9} fill="#555">{t}</text>}
+            <line y1={t % 10 === 0 ? 7 : 12} y2={R} className="stroke-rule" strokeWidth={1} />
+            {t % 50 === 0 && <text x={2} y={9} fontSize={9} className="fill-ink-2">{t}</text>}
           </g>
         ))}
       </svg>
       <svg aria-hidden data-testid="ruler-left" className="absolute left-0 top-0" width={R} height={R + (H + 2 * b) * px}>
-        <rect width={R} height="100%" fill="#f4f2ec" />
+        <rect width={R} height="100%" className="fill-neutral-50" />
         {ticks(H).map((t) => (
           <g key={t} transform={`translate(0,${R + (b + t) * px})`}>
-            <line x1={t % 10 === 0 ? 7 : 12} x2={R} stroke="#888" strokeWidth={1} />
-            {t % 50 === 0 && t > 0 && <text x={1} y={-2} fontSize={9} fill="#555">{t}</text>}
+            <line x1={t % 10 === 0 ? 7 : 12} x2={R} className="stroke-rule" strokeWidth={1} />
+            {t % 50 === 0 && t > 0 && <text x={1} y={-2} fontSize={9} className="fill-ink-2">{t}</text>}
           </g>
         ))}
       </svg>

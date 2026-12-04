@@ -110,7 +110,7 @@ export default function VideosPage() {
             onDragLeave={() => setDrag(false)}
             onDrop={onDrop}
             data-testid="video-dropzone"
-            className={cx('flex flex-col items-center justify-center gap-3 border-2 border-dashed px-6 py-8 text-center transition-colors', drag ? 'border-navy bg-[#eef3f9]' : 'border-border bg-warm')}
+            className={cx('flex flex-col items-center justify-center gap-3 border-2 border-dashed px-6 py-8 text-center transition-colors', drag ? 'border-navy bg-info-tint' : 'border-border bg-warm')}
           >
             <svg aria-hidden width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="text-navy"><rect x="3" y="5" width="13" height="14" rx="2" /><path d="M16 10l5-3v10l-5-3z" /><path d="M9.5 9v6M7 11.5l2.5-2.5 2.5 2.5" /></svg>
             <p className="text-[15px] font-semibold">Drag and drop video files here</p>
@@ -126,7 +126,7 @@ export default function VideosPage() {
                 <option value="STANDARD">Full-length video</option>
                 <option value="SHORT">Short (vertical 9:16)</option>
               </Select>
-              <label className="inline-flex h-10 cursor-pointer items-center rounded-sm bg-navy px-5 text-sm font-semibold text-paper hover:opacity-90">
+              <label className="inline-flex h-10 cursor-pointer items-center rounded-sm bg-navy-solid px-5 text-sm font-semibold text-white hover:opacity-90">
                 Choose video files
                 <input type="file" multiple accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-m4v,.mp4,.mov,.m4v,.webm,.mkv" className="sr-only" data-testid="video-file-input" onChange={(e) => e.target.files && add(e.target.files)} />
               </label>
@@ -148,7 +148,7 @@ export default function VideosPage() {
                         </span>
                       </div>
                       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-neutral-50" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Upload of ${u.fileName}`}>
-                        <div className={cx('h-full transition-[width]', u.state === 'error' ? 'bg-danger' : u.state === 'queued' ? 'bg-success' : 'bg-navy')} style={{ width: `${pct}%` }} />
+                        <div className={cx('h-full transition-[width]', u.state === 'error' ? 'bg-danger' : u.state === 'queued' ? 'bg-success' : 'bg-navy-solid')} style={{ width: `${pct}%` }} />
                       </div>
                       <p className={cx('mt-1 text-[12.5px]', u.state === 'error' ? 'text-danger' : 'text-ink-2')}>
                         {STATE_LABEL[u.state]}
@@ -180,7 +180,7 @@ export default function VideosPage() {
           {TABS.map((t) => {
             const n = t.key === 'review' ? data?.counts.byStatus['PENDING_REVIEW'] : t.key === 'failed' ? data?.counts.byProcessing['FAILED'] : t.key === 'processing' ? (data?.counts.byProcessing['PROCESSING'] ?? 0) + (data?.counts.byProcessing['QUEUED'] ?? 0) : undefined;
             return (
-              <button key={t.key} onClick={() => { setTab(t.key); setPage(1); }} aria-pressed={tab === t.key} className={cx('rounded-full border px-3.5 py-1.5 text-[13px] font-medium', tab === t.key ? 'border-navy bg-navy text-paper' : 'border-border bg-paper hover:border-ink-2')}>
+              <button key={t.key} onClick={() => { setTab(t.key); setPage(1); }} aria-pressed={tab === t.key} className={cx('rounded-full border px-3.5 py-1.5 text-[13px] font-medium', tab === t.key ? 'border-navy bg-navy-solid text-white' : 'border-border bg-paper hover:border-ink-2')}>
                 {t.label}
                 {n ? <span className={cx('ml-1.5 rounded-full px-1.5 text-[11px]', tab === t.key ? 'bg-paper/20' : 'bg-warm')}>{n}</span> : null}
               </button>
@@ -204,18 +204,18 @@ export default function VideosPage() {
           return (
             <li key={v.id}>
               <Link href={`/videos/${v.id}`} className="group block border border-border bg-paper transition-shadow hover:shadow-[0_6px_20px_rgb(1_28_52/0.12)]">
-                <span className="relative block aspect-video overflow-hidden bg-ink">
+                <span className="relative block aspect-video overflow-hidden bg-shade">
                   {v.thumbnail ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={v.thumbnail} alt="" className={cx('absolute inset-0 h-full w-full', portrait ? 'object-contain' : 'object-cover')} />
                   ) : (
-                    <span className="absolute inset-0 flex items-center justify-center text-[12px] text-paper/70">{PROCESSING[v.processing]?.label ?? 'No thumbnail'}</span>
+                    <span className="absolute inset-0 flex items-center justify-center text-[12px] text-white/70">{PROCESSING[v.processing]?.label ?? 'No thumbnail'}</span>
                   )}
                   <span className="absolute left-2 top-2 flex gap-1">
                     {v.kind === 'SHORT' || v.alsoShort ? <span className="bg-brand-red px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white">Short</span> : null}
-                    {v.provider !== 'UPLOAD' && <span className="bg-ink/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-white">{v.provider === 'YOUTUBE' ? 'YouTube' : 'Vimeo'}</span>}
+                    {v.provider !== 'UPLOAD' && <span className="bg-shade/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-white">{v.provider === 'YOUTUBE' ? 'YouTube' : 'Vimeo'}</span>}
                   </span>
-                  {v.durationSec ? <span className="absolute bottom-2 right-2 bg-ink/85 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">{fmtDuration(v.durationSec)}</span> : null}
+                  {v.durationSec ? <span className="absolute bottom-2 right-2 bg-shade/85 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">{fmtDuration(v.durationSec)}</span> : null}
                   {['QUEUED', 'PROCESSING', 'UPLOADING'].includes(v.processing) && <span className="absolute inset-x-0 bottom-0 h-1 animate-pulse bg-warning" />}
                 </span>
                 <span className="block p-3">

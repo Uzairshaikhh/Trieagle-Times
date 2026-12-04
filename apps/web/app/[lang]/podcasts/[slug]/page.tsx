@@ -29,7 +29,7 @@ export default async function EpisodePage({ params }: { params: P }) {
   return (
     <Shell lang={lang}>
       <div className="mx-auto max-w-[860px] py-8">
-        <nav aria-label="Breadcrumb" className="text-[13px] font-semibold"><Link href={`/${lang}/podcasts`} className="text-brand-red hover:underline">{hi ? 'पॉडकास्ट' : 'Podcasts'}</Link> <span className="text-ink-2">/ {e.show}</span></nav>
+        <nav aria-label="Breadcrumb" className="text-[13px] font-semibold"><Link href={`/${lang}/podcasts`} className="text-brand-red-fg hover:underline">{hi ? 'पॉडकास्ट' : 'Podcasts'}</Link> <span className="text-ink-2">/ {e.show}</span></nav>
         <article className="tt-hero mt-4 grid gap-6 rounded-xl p-6 text-white sm:grid-cols-[180px_minmax(0,1fr)]">
           <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-white/10 text-[56px]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -39,7 +39,7 @@ export default async function EpisodePage({ params }: { params: P }) {
             <p className="kicker text-[#ffb3b3]">{e.show}</p>
             <h1 className="mt-1 font-serif text-[28px] font-bold leading-tight md:text-[34px]" lang={lang}>{e.title}</h1>
             <p className="mt-2 text-[13px] text-white/75">{duration(e.durationSec, lang)}{e.publishedAt ? ` · ${new Date(e.publishedAt).toLocaleDateString(hi ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : ''}</p>
-            <div className="mt-4 rounded-lg bg-white p-2"><PodcastPlayer id={e.id} src={e.audio} title={e.title} /></div>
+            <div className="mt-4 rounded-lg bg-paper p-2"><PodcastPlayer id={e.id} src={e.audio} title={e.title} /></div>
           </div>
         </article>
         {e.description && <p className="mt-6 whitespace-pre-line text-[17px] leading-relaxed">{e.description}</p>}
@@ -51,7 +51,7 @@ export default async function EpisodePage({ params }: { params: P }) {
         )}
         {e.more.length > 0 && (
           <section aria-labelledby="more" className="mt-10">
-            <h2 id="more" className="mb-3 flex items-center gap-2 border-b-2 border-brand-navy pb-2 font-serif text-[19px] font-bold"><span aria-hidden className="h-4 w-1.5 bg-brand-red" />{hi ? `${e.show} के और एपिसोड` : `More from ${e.show}`}</h2>
+            <h2 id="more" className="mb-3 flex items-center gap-2 border-b-2 border-brand-navy-fg pb-2 font-serif text-[19px] font-bold"><span aria-hidden className="h-4 w-1.5 bg-brand-red" />{hi ? `${e.show} के और एपिसोड` : `More from ${e.show}`}</h2>
             <ul className="divide-y divide-border">
               {e.more.map((m) => (
                 <li key={m.id} className="py-3"><Link href={m.path} className="font-serif text-[17px] font-semibold hover:underline">{m.title}</Link> <span className="text-[12.5px] text-ink-2">· {duration(m.durationSec, lang)}</span></li>
