@@ -13,7 +13,7 @@ The copy contains:
 - **Nothing is lost by mistake.** If a file is changed or deleted on the server, the office keeps the old version for 30 days in `files-history`. Database copies are kept for 90 days.
 - **The office stays closed to the internet.** An office computer connects *out* to the server. No ports are opened on the office router, and the NAS is never reachable from the internet.
 - **Read-only access.** The backup login can only read backups. It cannot change or delete anything on the live site, even if the office computer were stolen.
-- **Free tools only:** OpenSSH (built into Windows 10/11 and macOS) and [rclone](https://rclone.org).
+- **Free tools only:** OpenSSH (built into Windows 10/11 and macOS) and [rclone](https://rclone.org). The copy uses one read-only SFTP login with a key, no passwords.
 
 Files: [infrastructure/office-backup/](infrastructure/office-backup/)
 
@@ -59,18 +59,14 @@ Files: [infrastructure/office-backup/](infrastructure/office-backup/)
 ### 3. On the hosting server (once)
 
 1. In `infrastructure/production/.env`, check these two lines:
-   - `MINIO_BACKUP_USER=office-backup`
+   - `STORAGE_DIR=/srv/trieagle-backups/files` (where the website keeps photos, videos and PDFs)
    - `BACKUP_EXPORT_DIR=/srv/trieagle-backups/db`
-2. Run `./generate-secrets.sh`. It fills in `MINIO_BACKUP_PASSWORD` without changing anything already set.
-3. Create the read-only storage login:
-   ```sh
-   docker compose up -d minio minio-init
-   ```
-4. Create the read-only server login, giving it the **public** key from the office computer:
+2. Create the read-only server login, giving it the **public** key from the office computer:
    ```sh
    sudo sh ../office-backup/vps-setup-backup-login.sh "ssh-ed25519 AAAA…paste the .pub line…"
    ```
-5. Run the nightly database backup at 02:00:
+   It can read `db/` (database dumps) and `files/` (photos, videos, PDFs), and nothing else. It cannot change or delete anything.
+3. Run the nightly database backup at 02:00:
    ```sh
    crontab -e
    0 2 * * * /opt/trieagle/infrastructure/production/backup.sh >> /var/log/trieagle-backup.log 2>&1
@@ -82,10 +78,9 @@ Files: [infrastructure/office-backup/](infrastructure/office-backup/)
 2. Fill in:
    - `VPS_HOST`: your server's address, or your domain;
    - `SSH_KEY`: the private key path;
-   - `NAS_DIR`: for example `\\MYCLOUDEX2ULTRA\TrieagleBackup`;
-   - `MINIO_BACKUP_PASSWORD`: copy it from the server's `.env`.
+   - `NAS_DIR`: for example `\\MYCLOUDEX2ULTRA\TrieagleBackup`.
 
-Type the password into the file yourself. Do not send it by chat or email.
+There is no password in this file: the office computer signs in with its private key. Keep the key private; never send it by chat or email.
 
 ### 5. Test, then schedule
 
@@ -127,13 +122,11 @@ docker compose exec -T postgres pg_restore -U trieagle -d trieagle_times --clean
 **Everything, onto a new server:**
 
 1. Install as in [DEPLOYMENT.md](DEPLOYMENT.md). Use the same `.env`; keep a copy of it somewhere safe, for example a password manager.
-2. Copy the NAS folders `files\trieagle-media`, `files\trieagle-print` and `files\trieagle-private` to the server, for example to `/srv/restore/`, with rclone or WinSCP.
-3. Put the files back into storage:
+2. Copy the NAS folders `files\trieagle-media`, `files\trieagle-print` and `files\trieagle-private` back into the server's storage folder (`/srv/trieagle-backups/files/`), with rclone or WinSCP. Then give them back to the website user:
    ```sh
-   docker compose run --rm -v /srv/restore:/restore --entrypoint sh minio-init -c \
-     'mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && for b in trieagle-media trieagle-print trieagle-private; do mc mirror --overwrite /restore/$b local/$b; done'
+   sudo chown -R 10001 /srv/trieagle-backups/files
    ```
-4. Restore the newest database dump, as above.
+3. Restore the newest database dump, as above.
 
 **Practise once every three months:** restore onto a test server, so you know it works before you need it.
 

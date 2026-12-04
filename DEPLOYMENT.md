@@ -39,10 +39,10 @@ cp .env.production.example .env
 nano .env                    # set SITE_DOMAIN, ADMIN_DOMAIN, ACME_EMAIL, CORS_ORIGINS, COOKIE_DOMAIN, SEED_SUPERADMIN_EMAIL
 ./generate-secrets.sh        # fills every secret with fresh random values and prints the first Super Admin password
 docker compose up -d --build # first build takes 10–20 minutes
-docker compose ps            # every service "running"/"healthy"; "migrate" and "minio-init" exit 0
+docker compose ps            # every service "running"/"healthy"; "migrate" and "storage-init" exit 0
 ```
 
-Firewall: open only ports 22, 80 and 443. The database, Redis, storage and API are on a private Docker network and are never exposed.
+Firewall: open only ports 22, 80 and 443. The database, Redis and API are on a private Docker network and are never exposed. Photos, videos and PDFs are stored on the server's disk in `STORAGE_DIR` (default `/srv/trieagle-backups/files`), outside the containers, so rebuilding never loses them.
 
 ```sh
 sudo ufw allow OpenSSH && sudo ufw allow 80 && sudo ufw allow 443/tcp && sudo ufw allow 443/udp && sudo ufw enable
@@ -106,7 +106,7 @@ docker compose exec -T postgres pg_restore -U trieagle -d trieagle_times --clean
 Internet ──443──▶ Caddy ─┬─▶ web:3000   (public website, e-paper)   ─┐
                          └─▶ admin:3001 (newsroom, /api/v1 proxy)   ─┼─▶ api:4000 ─┬─ postgres
                                                                      │             ├─ redis ◀── worker
-                                                                     │             └─ minio (private buckets)
+                                                                     │             └─ files on the server disk (/srv/trieagle-backups/files)
                                           api ── Chromium ──▶ admin:3001/print (PDF rendering)
 ```
 

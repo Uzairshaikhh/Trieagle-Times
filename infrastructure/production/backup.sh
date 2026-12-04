@@ -2,7 +2,7 @@
 # Nightly backup on the server.
 #  · Database dump every night (kept 14 days here). If BACKUP_EXPORT_DIR is set, the newest dumps are
 #    also copied there for the office backup (read-only SFTP login; see OFFICE_BACKUP.md).
-#  · Photos, videos and PDFs: the office copies them incrementally straight from storage, so a full
+#  · Photos, videos and PDFs (in STORAGE_DIR): the office copies them incrementally, so a full
 #    archive on this server is optional (BACKUP_FILES_ARCHIVE=1), e.g. if you have no office copy.
 # Cron (02:00 daily):  0 2 * * * /opt/trieagle/infrastructure/production/backup.sh >> /var/log/trieagle-backup.log 2>&1
 # A backup kept only on the same machine is not a backup: make sure the office copy runs.
@@ -17,9 +17,8 @@ mkdir -p backups
 docker compose exec -T postgres pg_dump -U trieagle -Fc trieagle_times > "backups/db-$stamp.dump.part"
 mv "backups/db-$stamp.dump.part" "backups/db-$stamp.dump"   # never leave a half-written dump looking complete
 if [ "${FILES_ARCHIVE:-0}" = "1" ]; then
-  docker compose run --rm -T -v "$(pwd)/backups/files-$stamp:/backup" --entrypoint sh minio-init -c \
-    "mc alias set local http://minio:9000 \"\$MINIO_ROOT_USER\" \"\$MINIO_ROOT_PASSWORD\" >/dev/null && mc mirror --quiet local /backup"
-  tar -czf "backups/files-$stamp.tar.gz" -C backups "files-$stamp" && rm -rf "backups/files-$stamp"
+  STORAGE_DIR="${STORAGE_DIR:-$(val STORAGE_DIR)}"; STORAGE_DIR="${STORAGE_DIR:-/srv/trieagle-backups/files}"
+  tar -czf "backups/files-$stamp.tar.gz.part" -C "$STORAGE_DIR" . && mv "backups/files-$stamp.tar.gz.part" "backups/files-$stamp.tar.gz"
 fi
 if [ -n "$EXPORT_DIR" ] && [ -d "$EXPORT_DIR" ]; then
   cp "backups/db-$stamp.dump" "$EXPORT_DIR/db-$stamp.dump.part" && mv "$EXPORT_DIR/db-$stamp.dump.part" "$EXPORT_DIR/db-$stamp.dump"

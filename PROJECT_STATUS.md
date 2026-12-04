@@ -1,6 +1,6 @@
 # PROJECT STATUS — Trieagle Times
 
-_Last updated: 2026-12-04 · all phases built · multi-page e-newspaper, two-language e-paper and free self-hosted website translation and light/dark mode added · next: go-live on the publisher's KVM 2 VPS_
+_Last updated: 2026-12-04 · all phases built · multi-page e-newspaper, two-language e-paper and free self-hosted website translation and light/dark mode added · LIVE at https://trieagletimes.com (newsroom waits for the admin DNS record)_
 
 ## Phase overview
 | # | Phase | Status |
@@ -553,6 +553,37 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
   - no hydration errors;
   - the print route is always light.
 - **Full regression after dark mode (2026-12-04): 39 suites, 1,554 checks, 0 failures.** Type checks and 188 unit tests pass, and the production build succeeds. The only fix needed was one test selector that used a renamed colour class.
+
+### LIVE: trieagletimes.com deployed on the Hostinger KVM 2 (2026-12-04)
+- **Server:**
+  - Hostinger KVM 2 in **Mumbai** (2 vCPU, 8 GB, 96 GB), Ubuntu 26.04 LTS, Docker 29.10.
+  - Firewall allows only 22/80/443; automatic security updates; 4 GB swap; time zone IST.
+  - Access for setup was via a dedicated SSH key (`~/.ssh/trieagle_vps` on the publisher's Mac); the publisher can remove it in hPanel.
+- **Site:** https://trieagletimes.com is live with Let's Encrypt HTTPS (auto-renewing). `www` and `http` redirect.
+- **Newsroom:** `admin.trieagletimes.com` is **waiting for its DNS A record** (→ 200.97.177.170).
+- **Live verification:**
+  - all 57 header/footer links work (EN + HI);
+  - unpublished policy pages stay hidden;
+  - forms reach the API, and invalid input is rejected without storing anything;
+  - 400 page loads in parallel bursts, all 200;
+  - only ports 22/80/443 are reachable (database, Redis, API and app ports closed);
+  - security headers present (HSTS, CSP, nosniff, frame options, referrer policy).
+- **Clean start, as required:**
+  - only the base seed: roles, the first Super Admin (the publisher’s Gmail address; password in a root-only file on the server), publications, categories, compliance rules, templates, and the 18 page drafts (unpublished);
+  - no demo content.
+- **Backups:** nightly database dump at 02:00 IST (tested: 785 KB), also exported to `/srv/trieagle-backups/db` for the office NAS pull.
+- **Fixes found during deployment (all fixed, tested and in git):**
+  1. **MinIO no longer publishes Docker images** (`minio/minio` "repository does not exist"). Production now stores files on the server disk (`STORAGE_DIR=/srv/trieagle-backups/files`, mounted into the containers; a one-shot `storage-init` prepares it).
+     - The API still refuses relative storage paths in production.
+     - The office backup now reads `files/` over the same read-only SFTP login as the database dumps (no tunnel, no storage password).
+     - Local development no longer uses MinIO either.
+  2. **`packages/storage` and `apps/api/src/storage` had never been in git** (`.gitignore` rule `storage/` also matched them), so a clean checkout could not build. The rule is now `/storage/`.
+     - `make-bundle.sh` now builds its file list from git rather than loose exclude patterns, which on macOS also matched those folders.
+  3. **Website → API rate limit:** server-side page rendering shared one internal address, capped at 120 API calls a minute for the whole site.
+     - The website server now sends a private `INTERNAL_SSR_TOKEN` (GET only, constant-time check) and is not throttled; visitors' own requests still are.
+  4. **Turbo's strict environment mode dropped `API_INTERNAL_URL`** at build time, so form submissions (proxied `/api/v1/public/*`) failed. It is now declared in `turbo.json`.
+  5. **The Next.js cache folder was not writable** by the app user in the image. Fixed in the Dockerfile.
+- **Regression after these fixes:** the affected suites (site-pages, careers, media-library, auth, website: 261 checks) pass, and type checks and unit tests pass.
 
 ### Done: website About, contact and policy pages (2026-12-04)
 - **Nine pages, in English and Hindi:** About Us, Contact Us, Advertise with Us, Editorial Standards, Corrections and Complaints Policy, Grievance Redressal, Privacy Policy, Terms and Conditions, Disclaimer. They are professionally written starting drafts, created by the seed as **drafts only** (never published automatically, and existing pages are never overwritten).

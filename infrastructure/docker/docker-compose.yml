@@ -1,5 +1,6 @@
 # Local development infrastructure for Trieagle Times.
 # Not a production deployment. Production credentials must come from a secret manager.
+# Files (photos, videos, PDFs) are stored on disk in STORAGE_LOCAL_DIR, as on the live server.
 name: trieagle-times
 services:
   postgres:
@@ -19,25 +20,6 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     ports: ["6379:6379"]
     volumes: [redisdata:/data]
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: trieagle_minio
-      MINIO_ROOT_PASSWORD: trieagle_minio_dev_only
-    ports: ["9000:9000", "9001:9001"]
-    volumes: [miniodata:/data]
-  minio-init:
-    image: minio/mc:latest
-    depends_on: [minio]
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 trieagle_minio trieagle_minio_dev_only; do sleep 2; done;
-      mc mb --ignore-existing local/trieagle-media;
-      mc mb --ignore-existing local/trieagle-print;
-      mc mb --ignore-existing local/trieagle-private;
-      exit 0;"
 volumes:
   pgdata:
   redisdata:
-  miniodata:

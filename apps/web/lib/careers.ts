@@ -1,4 +1,5 @@
 import { CAREERS_NOTICE_VERSION, type LanguageCode } from '@trieagle/shared';
+import { ssrHeaders } from './site';
 
 const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
 
@@ -23,7 +24,7 @@ export interface PublicJob {
 
 export async function getJobs(): Promise<PublicJob[] | null> {
   try {
-    const r = await fetch(`${API}/api/v1/public/careers/jobs`, { cache: 'no-store' });
+    const r = await fetch(`${API}/api/v1/public/careers/jobs`, { cache: 'no-store', headers: ssrHeaders() });
     return r.ok ? ((await r.json()) as PublicJob[]) : null;
   } catch {
     return null;
@@ -32,7 +33,7 @@ export async function getJobs(): Promise<PublicJob[] | null> {
 
 export async function getJob(slug: string): Promise<PublicJob | null | 'error'> {
   try {
-    const r = await fetch(`${API}/api/v1/public/careers/jobs/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+    const r = await fetch(`${API}/api/v1/public/careers/jobs/${encodeURIComponent(slug)}`, { cache: 'no-store', headers: ssrHeaders() });
     if (r.status === 404) return null;
     return r.ok ? ((await r.json()) as PublicJob) : 'error';
   } catch {

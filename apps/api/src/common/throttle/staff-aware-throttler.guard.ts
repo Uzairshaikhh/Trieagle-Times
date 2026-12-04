@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectThrottlerOptions, InjectThrottlerStorage, ThrottlerGuard, type ThrottlerModuleOptions, type ThrottlerStorage } from '@nestjs/throttler';
@@ -48,8 +49,23 @@ export class StaffAwareThrottlerGuard extends ThrottlerGuard {
     return id ? `user:${id}` : super.getTracker(req);
   }
 
+  /**
+   * The public website renders pages on its own server and calls this API for every visitor from
+   * one internal address. Those GET requests carry a private token (INTERNAL_SSR_TOKEN, shared only
+   * by the website and API containers) and are not rate-limited; readers' own requests still are.
+   */
+  private fromWebsiteServer(req: Record<string, any>): boolean {
+    const token = process.env.INTERNAL_SSR_TOKEN;
+    const given = req.headers?.['x-tt-ssr'];
+    if (!token || token.length < 32 || typeof given !== 'string' || (req.method !== 'GET' && req.method !== 'HEAD')) return false;
+    const a = Buffer.from(given);
+    const b = Buffer.from(token);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
   protected override async handleRequest(props: ThrottlerRequest): Promise<boolean> {
     const { req } = this.getRequestResponse(props.context);
+    if (this.fromWebsiteServer(req)) return true;
     const usesDefault = props.limit === ANON_LIMIT_PER_MIN && props.ttl === DEFAULT_TTL_MS;
     if (usesDefault && this.staffId(req)) return super.handleRequest({ ...props, limit: STAFF_LIMIT_PER_MIN });
     return super.handleRequest(props);

@@ -15,7 +15,7 @@ A commercial newspaper publishing platform for Trieagle Times. It covers the pub
 ```bash
 cp .env.example .env            # then generate real secrets (see ENVIRONMENT.md)
 npm install
-npm run infra:up                # Postgres, Redis, MinIO via Docker
+npm run infra:up                # Postgres and Redis via Docker
 npm run db:deploy && npm run db:seed
 npm run dev
 ```

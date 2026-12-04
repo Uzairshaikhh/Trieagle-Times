@@ -30,6 +30,8 @@ RUN npx --no-install playwright-core install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/*
 ENV PDF_CHROMIUM_PATH=/usr/local/bin/tt-chromium FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe UPLOAD_TMP_DIR=/app/uploads MEDIA_TMP_DIR=/app/media-tmp
 RUN useradd --system --uid 10001 --home /app tt && mkdir -p /app/storage /app/uploads /app/media-tmp && chown -R tt /app/storage /app/uploads /app/media-tmp /ms-playwright
+# Next.js writes its page/data cache at run time: give the app user that folder (only that folder).
+RUN mkdir -p /app/apps/web/.next/cache /app/apps/admin/.next/cache && chown -R tt /app/apps/web/.next/cache /app/apps/admin/.next/cache
 USER tt
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "apps/api/dist/main.js"]

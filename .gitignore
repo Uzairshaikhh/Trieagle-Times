@@ -9,7 +9,7 @@ coverage/
 !.env.example
 apps/*/public/brand/
 .DS_Store
-storage/
+/storage/
 .local-demo/
 !infrastructure/production/.env.production.example
 infrastructure/production/backups/

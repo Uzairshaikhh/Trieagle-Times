@@ -54,7 +54,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (parsed.data.STORAGE_DRIVER === 's3' && !(parsed.data.S3_ACCESS_KEY_ID && parsed.data.S3_SECRET_ACCESS_KEY))
     throw new Error('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required when STORAGE_DRIVER=s3');
   if (parsed.data.NODE_ENV === 'production') {
-    if (parsed.data.STORAGE_DRIVER === 'local') throw new Error('STORAGE_DRIVER=local is not allowed in production');
+    // Disk storage is fine on a single server, but only in an absolute folder mounted from the host;
+    // a relative path would live inside the container and be lost when it is rebuilt.
+    if (parsed.data.STORAGE_DRIVER === 'local' && !source['STORAGE_LOCAL_DIR']?.startsWith('/'))
+      throw new Error('STORAGE_DRIVER=local in production needs STORAGE_LOCAL_DIR set to an absolute path on a mounted host folder');
     if (!parsed.data.COOKIE_SECURE) throw new Error('COOKIE_SECURE must be true in production');
     if (/replace-with/i.test(parsed.data.JWT_ACCESS_SECRET + parsed.data.JWT_MFA_CHALLENGE_SECRET))
       throw new Error('Placeholder JWT secrets detected in production');

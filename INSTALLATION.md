@@ -2,7 +2,7 @@
 
 ## Prerequisites
 * Node.js ≥ 20.18 (developed on 22/26) and npm ≥ 10
-* Docker (for local Postgres 17, Redis 7 and MinIO), or your own instances of each
+* Docker (for local Postgres 17 and Redis 7), or your own instances of each. Files are stored on disk (`STORAGE_LOCAL_DIR`).
 
 ## Steps
 ```bash
@@ -12,7 +12,7 @@ npm 11 blocks dependency install scripts by default. The scripts this project ne
 
 ```bash
 cp .env.example .env                # fill in secrets — see ENVIRONMENT.md
-npm run infra:up                    # postgres:5432, redis:6379, minio:9000 (console :9001)
+npm run infra:up                    # postgres:5432, redis:6379
 npm run db:deploy                   # apply migrations (use db:migrate while developing schema changes)
 npm run db:seed                     # idempotent: permissions, roles, Super Admin, publications, categories, compliance rules, homepage sections, 100 template families
 npm run db:seed:demo                # OPTIONAL: labelled sample stories, photos, ad, issue, vacancy (demos/training only)

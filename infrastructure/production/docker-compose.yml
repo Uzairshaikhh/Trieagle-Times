@@ -1,6 +1,7 @@
 # TRIEAGLE TIMES — production deployment on a single Linux server (Docker Compose).
 # Only Caddy is reachable from the internet (ports 80/443, automatic HTTPS).
-# Postgres, Redis, MinIO and the API live on a private network.
+# Postgres, Redis and the API live on a private network. Photos, videos and PDFs are stored on
+# the server's disk in STORAGE_DIR (default /srv/trieagle-backups/files), outside the containers.
 #   cp .env.production.example .env && ./generate-secrets.sh   (then edit domains)
 #   docker compose up -d --build
 name: trieagle-prod
@@ -16,11 +17,8 @@ x-app: &app
     REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
     API_INTERNAL_URL: http://api:4000
     ADMIN_INTERNAL_URL: http://admin:3001
-    STORAGE_DRIVER: s3
-    S3_ENDPOINT: http://minio:9000
-    S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
-    S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
-    S3_FORCE_PATH_STYLE: "true"
+    STORAGE_DRIVER: local
+    STORAGE_LOCAL_DIR: /app/storage
     COOKIE_SECURE: "true"
     TRUST_PROXY_HOPS: "2"
   networks: [internal]
@@ -46,39 +44,15 @@ services:
     environment: { REDIS_PASSWORD: "${REDIS_PASSWORD}" }
     networks: [internal]
 
-  minio:
-    image: minio/minio:latest
-    restart: unless-stopped
-    command: server /data
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
-    volumes: [miniodata:/data]
-    # Reachable ONLY from the server itself (127.0.0.1), for the office backup through an SSH tunnel.
-    # Never published to the internet; Caddy does not proxy it.
-    ports: ["127.0.0.1:9000:9000"]
-    networks: [internal]
-
-  minio-init:
-    image: minio/mc:latest
-    depends_on: [minio]
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
-      MINIO_BACKUP_USER: ${MINIO_BACKUP_USER:-}
-      MINIO_BACKUP_PASSWORD: ${MINIO_BACKUP_PASSWORD:-}
-    # Buckets stay private. If backup credentials are set, a READ-ONLY user is created for the
-    # office backup (it can copy files but never change or delete anything).
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\"; do sleep 2; done;
-      mc mb --ignore-existing local/trieagle-media local/trieagle-print local/trieagle-private &&
-      mc anonymous set none local/trieagle-media local/trieagle-print local/trieagle-private &&
-      if [ -n \"$$MINIO_BACKUP_USER\" ] && [ -n \"$$MINIO_BACKUP_PASSWORD\" ]; then
-        mc admin user add local \"$$MINIO_BACKUP_USER\" \"$$MINIO_BACKUP_PASSWORD\" &&
-        mc admin policy attach local readonly --user \"$$MINIO_BACKUP_USER\" || true;
-      fi"
-    networks: [internal]
+  # One-shot: prepares the storage folder on the host (owned by the app user 10001, group-readable
+  # for the office backup login, new folders inherit the group). Only the top level is touched.
+  storage-init:
+    <<: *app
+    user: "0"
+    restart: "no"
+    command: ["sh", "-c", "mkdir -p /app/storage/trieagle-media /app/storage/trieagle-print /app/storage/trieagle-private && chown 10001 /app/storage /app/storage/trieagle-media /app/storage/trieagle-print /app/storage/trieagle-private && chmod 2750 /app/storage /app/storage/trieagle-media /app/storage/trieagle-print /app/storage/trieagle-private"]
+    volumes: ["${STORAGE_DIR:-/srv/trieagle-backups/files}:/app/storage"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
 
   # One-shot: applies database migrations and the base seed (roles, rules, templates, first Super Admin).
   migrate:
@@ -98,11 +72,12 @@ services:
   api:
     <<: *app
     command: ["node", "apps/api/dist/main.js"]
-    volumes: [uploads:/app/uploads] # resumable video upload chunks (needs room for the largest upload)
+    # Stored files (host folder, survives rebuilds) + resumable video upload chunks.
+    volumes: ["${STORAGE_DIR:-/srv/trieagle-backups/files}:/app/storage", "uploads:/app/uploads"]
     shm_size: 512mb # Chromium (print PDFs, e-paper pages)
     depends_on:
+      storage-init: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
-      minio-init: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 15s, retries: 10, start_period: 30s }
     # Optional free AI (Settings → AI assistance): lets the API reach a model on this server
@@ -114,7 +89,9 @@ services:
   worker:
     <<: *app
     command: ["node", "apps/worker/dist/main.js"]
+    volumes: ["${STORAGE_DIR:-/srv/trieagle-backups/files}:/app/storage"]
     depends_on:
+      storage-init: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
@@ -122,7 +99,7 @@ services:
   media-worker:
     <<: *app
     command: ["node", "apps/worker/dist/media-worker.js"]
-    volumes: [mediatmp:/app/media-tmp]
+    volumes: ["${STORAGE_DIR:-/srv/trieagle-backups/files}:/app/storage", "mediatmp:/app/media-tmp"]
     # Video conversion is the heaviest job. Capping its CPU keeps the website and newsroom fast
     # while a video converts (KVM 2 = 2 cores → 1; on KVM 4 set MEDIA_WORKER_CPUS=3 in .env).
     cpus: ${MEDIA_WORKER_CPUS:-1}
@@ -130,8 +107,8 @@ services:
     networks: [internal, ai]
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
+      storage-init: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
-      minio-init: { condition: service_completed_successfully }
 
   web:
     <<: *app
@@ -171,6 +148,5 @@ volumes:
   mediatmp:
   pgdata:
   redisdata:
-  miniodata:
   caddydata:
   caddyconfig:

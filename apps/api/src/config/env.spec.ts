@@ -24,8 +24,10 @@ describe('env', () => {
   it('requires S3 credentials when the S3 driver is selected', () => {
     expect(() => loadEnv({ ...base, STORAGE_DRIVER: 's3' } as any)).toThrow(/S3_ACCESS_KEY_ID/);
   });
-  it('refuses local storage in production', () => {
+  it('refuses local storage in production unless it is an absolute mounted folder', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: 'production' } as any)).toThrow(/STORAGE_DRIVER=local/);
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production', STORAGE_LOCAL_DIR: './storage' } as any)).toThrow(/STORAGE_DRIVER=local/);
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production', STORAGE_LOCAL_DIR: '/app/storage', COOKIE_SECURE: 'true', JWT_ACCESS_SECRET: 'a'.repeat(40), JWT_MFA_CHALLENGE_SECRET: 'b'.repeat(40) } as any)).not.toThrow(/STORAGE_DRIVER=local/);
   });
   it('refuses insecure cookies and placeholder secrets in production', () => {
     const prod = { ...base, NODE_ENV: 'production', STORAGE_DRIVER: 's3', S3_ACCESS_KEY_ID: 'k', S3_SECRET_ACCESS_KEY: 's' };

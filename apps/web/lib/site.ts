@@ -2,6 +2,11 @@ import 'server-only';
 import type { LanguageCode } from '@trieagle/shared';
 
 const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
+/**
+ * Server-side calls from this website to the API carry a private token (never sent to browsers),
+ * so the API does not count every visitor's page render against one shared address.
+ */
+export const ssrHeaders = (): Record<string, string> => (process.env.INTERNAL_SSR_TOKEN ? { 'x-tt-ssr': process.env.INTERNAL_SSR_TOKEN } : {});
 
 /**
  * Server-side GET against the public API. 404 → null; other failures throw (error page).
@@ -11,7 +16,7 @@ const API = process.env.API_INTERNAL_URL ?? 'http://localhost:4000';
  * into `revalidate`.
  */
 export async function getPublic<T>(path: string, opts: { revalidate?: number; noStore?: boolean } = {}): Promise<T | null> {
-  const res = await fetch(`${API}/api/v1/public${path}`, opts.revalidate && !opts.noStore ? { next: { revalidate: opts.revalidate } } : { cache: 'no-store' });
+  const res = await fetch(`${API}/api/v1/public${path}`, { headers: ssrHeaders(), ...(opts.revalidate && !opts.noStore ? { next: { revalidate: opts.revalidate } } : { cache: 'no-store' as const }) });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Public API ${path} → ${res.status}`);
   return (await res.json()) as T;
