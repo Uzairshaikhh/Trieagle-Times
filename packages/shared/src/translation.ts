@@ -259,6 +259,8 @@ export const UI_STRINGS_EN = {
   share: 'Share',
   noStories: 'No stories in this language yet.',
   translatedNotice: 'This article was translated from the original with the help of a machine translation system and checked by our editors.',
+  autoTranslatedNotice: 'This article was translated automatically by a machine translation system and has not been reviewed by our editors. It may contain errors.',
+  pendingNotice: 'This story is still being translated. The original is shown for now.',
   readOriginal: 'Read the original',
   outdatedNotice: 'The original article has been updated since this translation was published.',
   epaperNote: 'The e-paper is available in English and Hindi.',

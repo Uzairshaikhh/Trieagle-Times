@@ -21,6 +21,10 @@ const SITE = 'http://localhost:3000';
 const ADMIN = 'http://localhost:3001';
 const OUT = process.env.SHOTS_DIR ?? path.join(os.tmpdir(), 'tt-e2e-shots');
 fs.mkdirSync(OUT, { recursive: true });
+// Dates relative to today (India time), so the test never depends on the day it runs.
+const istDay = (offset) => new Date(Date.now() + 5.5 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+const ISSUE_DATE = istDay(3); // never "today", so the archive says "Latest edition"
+const DAY_BEFORE = istDay(2);
 let pass = 0, fail = 0;
 const check = (n, c, x = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${x ? '  — ' + x : ''}`); };
 const section = (s) => console.log(`\n── ${s}`);
@@ -79,7 +83,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
     for (const action of ['submit', 'start_review', 'approve', 'publish']) await call(`/articles/${a.id}/transitions`, { method: 'POST', token: sa, body: { action } });
   }
   const tpl = (await call('/templates', { token: na })).json.find((t) => t.familyKey === 'TT-CLE-001');
-  const issue = (await call('/newspapers', { method: 'POST', token: na, body: { publicationId: en.id, editionId: ed.id, issueDate: '2026-12-05', templateId: tpl.id } })).json;
+  const issue = (await call('/newspapers', { method: 'POST', token: na, body: { publicationId: en.id, editionId: ed.id, issueDate: ISSUE_DATE, templateId: tpl.id } })).json;
   await call(`/newspapers/${issue.id}/autofill`, { method: 'POST', token: na });
   r = await call(`/newspapers/${issue.id}/transitions`, { method: 'POST', token: na, body: { action: 'submit' } });
   check('admin submits the issue', r.json?.status === 'PENDING_APPROVAL', JSON.stringify(r.json).slice(0, 300));
@@ -97,7 +101,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   check('the issue is listed in the public e-paper', list.total === 1 && list.items[0].id === AID && list.items[0].pageCount === 4 && list.items[0].edition.name === 'Thane');
   check('it is "today\'s paper" for its edition', list.latest.some((x) => x.id === AID));
   check('the edition appears in the edition filter', list.editions.some((e) => e.slug === 'thane'));
-  check('filter by date finds it', (await call('/public/epaper/en?date=2026-12-05')).json.total === 1 && (await call('/public/epaper/en?date=2026-12-04')).json.total === 0);
+  check('filter by date finds it', (await call(`/public/epaper/en?date=${ISSUE_DATE}`)).json.total === 1 && (await call(`/public/epaper/en?date=${DAY_BEFORE}`)).json.total === 0);
   check('filter by edition finds it', (await call('/public/epaper/en?edition=thane')).json.total === 1 && (await call('/public/epaper/en?edition=pune')).json.total === 0);
   check('the Hindi e-paper is separate', (await call('/public/epaper/hi')).json.total === 0);
   const iss = (await call(`/public/epaper-issue/${AID}`)).json;
@@ -112,7 +116,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   check('page image is the rendered page (not blank)', st.channels[0].stdev > 25 && st.channels[0].min < 40, `stdev ${st.channels[0].stdev.toFixed(1)}, min ${st.channels[0].min}`);
   const pdf = await call(iss.pdf.replace('/api/v1', ''));
   const facts = await inspectPdf(pdf.buf);
-  check('free reader PDF downloads (4 pages, fonts embedded)', pdf.status === 200 && facts.pages === 4 && facts.allFontsEmbedded && /attachment; filename="trieagle-times-thane-2026-12-05.pdf"/.test(pdf.headers.get('content-disposition') ?? ''));
+  check('free reader PDF downloads (4 pages, fonts embedded)', pdf.status === 200 && facts.pages === 4 && facts.allFontsEmbedded && new RegExp(`attachment; filename="trieagle-times-thane-${ISSUE_DATE}\\.pdf"`).test(pdf.headers.get('content-disposition') ?? ''));
   const arch = (await call('/epaper-archives', { token: sa })).json.items.find((a) => a.id === AID);
   check('views and downloads are counted', arch.downloadCount === 1 && arch.viewCount >= 1, `${arch.viewCount}/${arch.downloadCount}`);
   check('operations admin can see the archive list', (await call('/epaper-archives', { token: na })).status === 200);

@@ -72,8 +72,8 @@ function CardView({ c, big }: { c: TCard; big?: boolean }) {
           <img src={big ? c.image.url : (c.image.thumb ?? c.image.url)} alt={c.image.alt} loading={big ? 'eager' : 'lazy'} className={cx('mb-2 w-full object-cover', big ? 'aspect-[16/9]' : 'aspect-[16/10]')} />
         )}
         <p className="text-[12px] font-bold uppercase tracking-wide text-brand-red-fg">{c.section.name}</p>
-        <h2 className={cx('mt-1 font-serif font-bold leading-snug group-hover:underline', big ? 'text-[28px]' : 'text-[18px]')}>{c.headline}</h2>
-        {big && c.summary && <p className="mt-2 text-[16px] text-ink-2">{c.summary}</p>}
+        <h2 lang={c.pending ? c.language : undefined} dir={c.pending ? 'ltr' : undefined} className={cx('mt-1 font-serif font-bold leading-snug group-hover:underline', big ? 'text-[28px]' : 'text-[18px]')}>{c.headline}</h2>
+        {big && c.summary && <p lang={c.pending ? c.language : undefined} dir={c.pending ? 'ltr' : undefined} className="mt-2 text-[16px] text-ink-2">{c.summary}</p>}
       </Link>
     </article>
   );
@@ -94,7 +94,7 @@ export async function THome({ lang }: { lang: SiteLang }) {
             <CardView c={home.lead} big />
             <section aria-label={s(ui, 'latest', 'Latest news')} className="tt-panel p-4">
               <h2 className="mb-3 border-b-2 border-brand-red pb-2 font-serif text-[20px] font-bold">{s(ui, 'latest', 'Latest news')}</h2>
-              <ul className="space-y-3">{home.latest.slice(0, 6).map((c) => <li key={c.id}><Link href={c.path} className="font-serif text-[16px] font-semibold hover:underline">{c.headline}</Link></li>)}</ul>
+              <ul className="space-y-3">{home.latest.slice(0, 6).map((c) => <li key={c.id}><Link href={c.path} lang={c.pending ? c.language : undefined} dir={c.pending ? 'ltr' : undefined} className="font-serif text-[16px] font-semibold hover:underline">{c.headline}</Link></li>)}</ul>
             </section>
           </div>
           {home.sections.map((sec) => (
@@ -122,7 +122,7 @@ export async function TSection({ lang, slug, page }: { lang: SiteLang; slug: str
   );
 }
 
-interface TArticleData { id: string; headline: string; subheadline: string | null; summary: string | null; caption: string | null; credit: string | null; paragraphs: TPara[]; section: { slug: string; name: string }; image: TCard['image']; publishedAt: string | null; originalPath: string; originalLanguage: string; byline: string | null; outdated: boolean; path: string }
+interface TArticleData { id: string; headline: string; subheadline: string | null; summary: string | null; caption: string | null; credit: string | null; paragraphs: TPara[]; section: { slug: string; name: string }; image: TCard['image']; publishedAt: string | null; originalPath: string; originalLanguage: string; byline: string | null; outdated: boolean; path: string; reviewed?: boolean; pending?: boolean }
 export async function loadTArticle(code: string, slug: string) {
   return getPublic<TArticleData>(`/t/${code}/article/${encodeURIComponent(slug)}`, { noStore: true });
 }
@@ -133,11 +133,15 @@ export async function TArticle({ lang, slug }: { lang: SiteLang; slug: string })
     <TShell lang={lang} ui={ui} active={a.section.slug}>
       <article className="mx-auto max-w-[780px] py-8" data-testid="t-article">
         <p className="text-[13px] font-bold uppercase text-brand-red-fg"><Link href={`/${lang.code}/${a.section.slug}`}>{a.section.name}</Link></p>
-        <h1 className="mt-2 font-serif text-[34px] font-bold leading-tight">{a.headline}</h1>
+        <h1 lang={a.pending ? a.originalLanguage : undefined} dir={a.pending ? 'ltr' : undefined} className="mt-2 font-serif text-[34px] font-bold leading-tight">{a.headline}</h1>
         {a.subheadline && <p className="mt-2 font-serif text-[20px] text-ink-2">{a.subheadline}</p>}
         <p className="mt-3 border-y border-border py-2 text-[13px] text-ink-2">{a.byline ? <span dir="auto">{a.byline} · </span> : null}{s(ui, 'published', 'Published')}: {fmt(a.publishedAt, lang.code)}</p>
-        <p className="mt-4 border-s-[3px] border-brand-navy-fg bg-warm px-4 py-2 text-[13.5px]" data-testid="t-notice">
-          {s(ui, 'translatedNotice', 'This article was translated from the original with the help of a machine translation system and checked by our editors.')}{' '}
+        <p className={cx('mt-4 border-s-[3px] px-4 py-2 text-[13.5px]', a.pending || a.reviewed ? 'border-brand-navy-fg bg-warm' : 'border-warning bg-warning-tint')} data-testid="t-notice" data-kind={a.pending ? 'pending' : a.reviewed ? 'reviewed' : 'machine'}>
+          {a.pending
+            ? s(ui, 'pendingNotice', 'This story is still being translated. The original is shown for now.')
+            : a.reviewed
+              ? s(ui, 'translatedNotice', 'This article was translated from the original with the help of a machine translation system and checked by our editors.')
+              : s(ui, 'autoTranslatedNotice', 'This article was translated automatically by a machine translation system and has not been reviewed by our editors. It may contain errors.')}{' '}
           <Link href={a.originalPath} hrefLang={a.originalLanguage} className="font-semibold text-brand-navy-fg underline">{s(ui, 'readOriginal', 'Read the original')}</Link>
         </p>
         {a.outdated && <p className="mt-2 border-s-[3px] border-brand-red bg-danger-tint px-4 py-2 text-[13.5px]" data-testid="t-outdated">{s(ui, 'outdatedNotice', 'The original article has been updated since this translation was published.')}</p>}
@@ -148,7 +152,7 @@ export async function TArticle({ lang, slug }: { lang: SiteLang; slug: string })
             {(a.caption || a.credit) && <figcaption className="mt-2 text-[13px] text-ink-2">{a.caption} {a.credit && <span dir="auto">({a.credit})</span>}</figcaption>}
           </figure>
         )}
-        <div className="tt-article mt-6 space-y-4 font-serif text-[18px] leading-relaxed">
+        <div lang={a.pending ? a.originalLanguage : undefined} dir={a.pending ? 'ltr' : undefined} className="tt-article mt-6 space-y-4 font-serif text-[18px] leading-relaxed">
           {a.paragraphs.map((p, i) => (p.kind === 'h' ? <h2 key={i} className="text-[22px] font-bold">{p.text}</h2> : p.kind === 'quote' ? <blockquote key={i} className="border-s-4 border-brand-red ps-4 italic">{p.text}</blockquote> : p.kind === 'li' ? <p key={i} className="ps-4">• {p.text}</p> : <p key={i}>{p.text}</p>))}
         </div>
       </article>
@@ -157,7 +161,7 @@ export async function TArticle({ lang, slug }: { lang: SiteLang; slug: string })
 }
 
 export async function TVideo({ lang, slug }: { lang: SiteLang; slug: string }) {
-  type V = { id: string; title: string; description: string | null; sources: never[]; embedUrl: string | null; thumbnail: string | null; width: number | null; height: number | null; originalPath: string; publishedAt: string | null; subtitles?: { id: string; language: string; label: string; src: string }[] };
+  type V = { id: string; title: string; description: string | null; sources: never[]; embedUrl: string | null; thumbnail: string | null; width: number | null; height: number | null; originalPath: string; publishedAt: string | null; reviewed?: boolean; pending?: boolean; subtitles?: { id: string; language: string; label: string; src: string }[] };
   const [ui, v] = await Promise.all([uiStrings(lang.code), getPublic<V>(`/t/${lang.code}/video/${encodeURIComponent(slug)}`, { noStore: true })]);
   if (!v) return null;
   return (
@@ -166,7 +170,7 @@ export async function TVideo({ lang, slug }: { lang: SiteLang; slug: string }) {
         <VideoPlayer id={v.id} title={v.title} sources={v.sources} embedUrl={v.embedUrl} poster={v.thumbnail} width={v.width} height={v.height} lang="en" subtitles={v.subtitles} defaultSubtitle={lang.code} />
         <h1 className="mt-5 font-serif text-[30px] font-bold leading-tight">{v.title}</h1>
         {v.description && <p className="mt-3 whitespace-pre-line text-[16.5px]">{v.description}</p>}
-        <p className="mt-4 text-[13.5px] text-ink-2">{s(ui, 'translatedNotice', 'This article was translated from the original with the help of a machine translation system and checked by our editors.')} <Link href={v.originalPath} className="font-semibold underline">{s(ui, 'readOriginal', 'Read the original')}</Link></p>
+        <p className="mt-4 text-[13.5px] text-ink-2">{v.pending ? s(ui, 'pendingNotice', 'This story is still being translated. The original is shown for now.') : v.reviewed ? s(ui, 'translatedNotice', 'This article was translated from the original with the help of a machine translation system and checked by our editors.') : s(ui, 'autoTranslatedNotice', 'This article was translated automatically by a machine translation system and has not been reviewed by our editors. It may contain errors.')} <Link href={v.originalPath} className="font-semibold underline">{s(ui, 'readOriginal', 'Read the original')}</Link></p>
       </div>
     </TShell>
   );

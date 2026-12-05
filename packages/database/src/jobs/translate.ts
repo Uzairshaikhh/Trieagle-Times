@@ -96,6 +96,13 @@ export interface TranslationSettings {
     OLLAMA: { enabled: boolean; model: string };
   };
   review: { secondPersonForSensitive: boolean };
+  /**
+   * Automatic mode (publisher's choice, 2026-12-05): every switched-on language is kept translated
+   * (interface, section names, stories, videos) and machine translations go live at once, labelled
+   * on the website as not reviewed. Off = the review-first workflow (draft → review → approve → publish).
+   * Legal pages are never machine-published.
+   */
+  auto: { enabled: boolean };
 }
 export const DEFAULT_TRANSLATION_SETTINGS: TranslationSettings = {
   engines: {
@@ -104,6 +111,7 @@ export const DEFAULT_TRANSLATION_SETTINGS: TranslationSettings = {
     OLLAMA: { enabled: false, model: 'qwen2.5:7b' },
   },
   review: { secondPersonForSensitive: true },
+  auto: { enabled: true },
 };
 export async function translationSettings(prisma: PrismaClient): Promise<TranslationSettings> {
   const s = (await prisma.systemSetting.findUnique({ where: { key: 'translation.settings' } }))?.value as Partial<TranslationSettings> | undefined;
@@ -115,6 +123,7 @@ export async function translationSettings(prisma: PrismaClient): Promise<Transla
       OLLAMA: { ...d.engines.OLLAMA, ...(s?.engines?.OLLAMA ?? {}) },
     },
     review: { ...d.review, ...(s?.review ?? {}) },
+    auto: { ...d.auto, ...(s?.auto ?? {}) },
   };
 }
 
@@ -200,9 +209,20 @@ export async function processTranslation(prisma: PrismaClient, id: string): Prom
     const cfg = await engineConfig(prisma, pair.engine as TranslationEngine);
     const r = await translateFields(cfg, src.fields, sl, tl, await glossary(prisma));
     const version = t.version + 1;
+    // Automatic mode: publish straight away (shown as "machine-translated, not reviewed") unless the
+    // language is switched off, the original is not live, or it is a legal page.
+    const target = await prisma.siteLanguage.findUnique({ where: { code: t.targetLang }, select: { websiteEnabled: true } });
+    const autoPublish = (await translationSettings(prisma)).auto.enabled && Boolean(target?.websiteEnabled) && src.live && t.subjectType !== 'PAGE';
+    const now = new Date();
     await prisma.$transaction([
       prisma.translationVersion.create({ data: { translationId: id, version, fields: r.fields as object, origin: 'MACHINE', engine: pair.engine, model: r.model, sourceHash: src.hash } }),
-      prisma.contentTranslation.update({ where: { id }, data: { status: 'NEEDS_REVIEW', version, fields: r.fields as object, warnings: r.warnings, sourceHash: src.hash, sourceLang: src.sourceLang, engine: pair.engine, model: r.model, error: null, slug: src.slug, sectionSlug: src.sectionSlug } }),
+      prisma.contentTranslation.update({
+        where: { id },
+        data: {
+          status: autoPublish ? 'PUBLISHED' : 'NEEDS_REVIEW', version, fields: r.fields as object, warnings: r.warnings, sourceHash: src.hash, sourceLang: src.sourceLang, engine: pair.engine, model: r.model, error: null, slug: src.slug, sectionSlug: src.sectionSlug,
+          ...(autoPublish ? { publishedFields: r.fields as object, publishedVersion: version, publishedSourceHash: src.hash, publishedAt: now, publishedById: null, approvedById: null, approvedAt: null } : {}),
+        },
+      }),
     ]);
     return 'done';
   } catch (e) {
@@ -232,10 +252,68 @@ export async function processSubtitleTrack(prisma: PrismaClient, trackId: string
   }
 }
 
+let lastSweep = 0;
+/**
+ * Automatic mode: queues what is missing or out of date for every switched-on language that has a
+ * working pair from the original's language (interface, section names, recent stories and videos,
+ * newest first). Runs when the queue is empty, at most once a minute; at most 30 items per pass.
+ */
+export async function autoTranslateSweep(prisma: PrismaClient, opts: { force?: boolean } = {}): Promise<number> {
+  if (!opts.force && Date.now() - lastSweep < 60_000) return 0;
+  lastSweep = Date.now();
+  const s = await translationSettings(prisma);
+  if (!s.auto.enabled) return 0;
+  const langs = await prisma.siteLanguage.findMany({ where: { websiteEnabled: true, code: { notIn: ['en', 'hi'] } }, select: { code: true } });
+  if (!langs.length) return 0;
+  const pairs = await prisma.translationPair.findMany({ where: { enabled: true, verified: true, target: { in: langs.map((l) => l.code) } } });
+  const has = (src: string, tgt: string) => pairs.some((p) => p.source === src && p.target === tgt);
+  const since = new Date(Date.now() - 90 * 86_400_000);
+  const [cats, arts, vids] = await Promise.all([
+    prisma.category.findMany({ where: { isActive: true }, select: { id: true, updatedAt: true } }),
+    prisma.article.findMany({ where: { status: 'PUBLISHED', publishedAt: { gte: since } }, select: { id: true, language: true, updatedAt: true }, orderBy: { publishedAt: 'desc' }, take: 300 }),
+    prisma.video.findMany({ where: { status: 'PUBLISHED' }, select: { id: true, language: true, updatedAt: true }, orderBy: { publishedAt: 'desc' }, take: 100 }),
+  ]);
+  type Want = { type: SubjectType; id: string; src: string; updatedAt: Date | null };
+  const wants: Want[] = [
+    { type: 'UI' as SubjectType, id: 'ui', src: 'en', updatedAt: null },
+    ...cats.map((c) => ({ type: 'CATEGORY' as SubjectType, id: c.id, src: 'en', updatedAt: c.updatedAt })),
+    ...arts.map((a) => ({ type: 'ARTICLE' as SubjectType, id: a.id, src: a.language as string, updatedAt: a.updatedAt })),
+    ...vids.map((v) => ({ type: 'VIDEO' as SubjectType, id: v.id, src: v.language as string, updatedAt: v.updatedAt })),
+  ];
+  const existing = await prisma.contentTranslation.findMany({ where: { targetLang: { in: langs.map((l) => l.code) }, subjectId: { in: wants.map((w) => w.id) } }, select: { id: true, subjectType: true, subjectId: true, targetLang: true, status: true, updatedAt: true, sourceHash: true } });
+  const key = (t: string, id: string, l: string) => `${t}|${id}|${l}`;
+  const byKey = new Map(existing.map((e) => [key(e.subjectType, e.subjectId, e.targetLang), e]));
+  let queued = 0;
+  for (const w of wants) {
+    for (const l of langs) {
+      if (queued >= 30) return queued;
+      if (!has(w.src, l.code)) continue;
+      const cur = byKey.get(key(w.type, w.id, l.code));
+      if (cur && ['QUEUED', 'TRANSLATING', 'FAILED'].includes(cur.status)) continue;
+      if (cur && w.type !== 'UI' && !(w.updatedAt && w.updatedAt > cur.updatedAt)) continue; // up to date (UI: compared by content below)
+      if (cur) {
+        const doc = await translationSource(prisma, w.type, w.id);
+        if (!doc || doc.hash === cur.sourceHash) continue;
+        await prisma.contentTranslation.update({ where: { id: cur.id }, data: { status: 'QUEUED', attempts: 0, error: null } });
+      } else {
+        const doc = await translationSource(prisma, w.type, w.id);
+        if (!doc) continue;
+        await prisma.contentTranslation.create({ data: { subjectType: w.type, subjectId: w.id, sourceLang: doc.sourceLang, targetLang: l.code, status: 'QUEUED', slug: doc.slug, sectionSlug: doc.sectionSlug } });
+      }
+      queued++;
+    }
+  }
+  return queued;
+}
+
 /** One unit of translation work per call (worker loop). Returns true when something was done. */
 export async function translationTick(prisma: PrismaClient): Promise<boolean> {
   await prisma.contentTranslation.updateMany({ where: { status: 'TRANSLATING', startedAt: { lt: new Date(Date.now() - 60 * 60_000) } }, data: { status: 'QUEUED' } });
-  const next = await prisma.contentTranslation.findFirst({ where: { status: 'QUEUED' }, orderBy: { updatedAt: 'asc' }, select: { id: true } });
+  // Menus and section names first, then in queue order (the sweep queues the newest stories first,
+  // in small batches, so a new story waits at most one batch behind the backlog).
+  const next =
+    (await prisma.contentTranslation.findFirst({ where: { status: 'QUEUED', subjectType: { in: ['UI', 'CATEGORY'] } }, orderBy: { createdAt: 'asc' }, select: { id: true } })) ??
+    (await prisma.contentTranslation.findFirst({ where: { status: 'QUEUED' }, orderBy: { updatedAt: 'asc' }, select: { id: true } }));
   if (next) {
     const claimed = await prisma.contentTranslation.updateMany({ where: { id: next.id, status: 'QUEUED' }, data: { status: 'TRANSLATING', startedAt: new Date(), attempts: { increment: 1 } } });
     if (claimed.count === 1) await processTranslation(prisma, next.id);
@@ -246,5 +324,5 @@ export async function translationTick(prisma: PrismaClient): Promise<boolean> {
     await processSubtitleTrack(prisma, sub.id);
     return true;
   }
-  return false;
+  return (await autoTranslateSweep(prisma)) > 0;
 }

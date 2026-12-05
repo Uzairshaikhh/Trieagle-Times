@@ -25,9 +25,13 @@ class EnginesDto {
 class ReviewDto {
   @IsOptional() @IsBoolean() secondPersonForSensitive?: boolean;
 }
+class AutoDto {
+  @IsOptional() @IsBoolean() enabled?: boolean;
+}
 class SettingsDto {
   @IsOptional() @ValidateNested() @Type(() => EnginesDto) engines?: EnginesDto;
   @IsOptional() @ValidateNested() @Type(() => ReviewDto) review?: ReviewDto;
+  @IsOptional() @ValidateNested() @Type(() => AutoDto) auto?: AutoDto;
 }
 class LicenceDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(2, 120) name!: string;
@@ -124,6 +128,11 @@ export class TranslationController {
   @Post('translation/languages') @RequirePermissions('languages.manage')
   addLanguage(@Body() dto: AddLanguageDto, @CurrentUser() u: AuthenticatedUser) {
     return this.svc.addLanguage(dto, u);
+  }
+  /** Automatic mode: one click — tests the engine into this language and switches it on for the website. */
+  @Post('translation/languages/:code/switch-on') @HttpCode(200) @RequirePermissions('languages.manage')
+  switchOn(@Param('code') code: string, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.switchOn(code, u);
   }
   @Patch('translation/languages/:code') @RequirePermissions('languages.manage')
   updateLanguage(@Param('code') code: string, @Body() dto: UpdateLanguageDto, @CurrentUser() u: AuthenticatedUser) {

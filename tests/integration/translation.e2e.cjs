@@ -109,7 +109,8 @@ const libre = http.createServer((req, res) => {
   check('editors cannot change translation settings', (await call('/translation/settings', { method: 'PUT', token: editor, body: { engines: { INDICTRANS2: { enabled: true } } } })).status === 403);
   check('paid/external translation endpoints are refused', (await call('/translation/settings', { method: 'PUT', token: sa, body: { engines: { INDICTRANS2: { endpoint: 'https://translation.googleapis.com' } } } })).json?.code === 'NOT_LOCAL');
   check('non-commercial model licences are refused (Qwen2.5 3B)', (await call('/translation/settings', { method: 'PUT', token: sa, body: { engines: { OLLAMA: { model: 'qwen2.5:3b' } } } })).json?.code === 'MODEL_LICENCE');
-  await call('/translation/settings', { method: 'PUT', token: sa, body: { engines: { INDICTRANS2: { enabled: true, endpoint: 'http://127.0.0.1:11560' }, LIBRETRANSLATE: { enabled: true, endpoint: 'http://127.0.0.1:11561' } } } });
+  // The review-first workflow is tested first (automatic mode off); automatic mode at the end.
+  await call('/translation/settings', { method: 'PUT', token: sa, body: { auto: { enabled: false }, engines: { INDICTRANS2: { enabled: true, endpoint: 'http://127.0.0.1:11560' }, LIBRETRANSLATE: { enabled: true, endpoint: 'http://127.0.0.1:11561' } } } });
   const eng = (await call('/translation/engines', { token: sa })).json;
   check('engine status: IndicTrans2 connected (MIT), LibreTranslate licence NOT recorded', eng.INDICTRANS2.reachable && /MIT/.test(eng.INDICTRANS2.licence) && /NOT RECORDED/.test(eng.LIBRETRANSLATE.licence));
   check('Marathi cannot go on the website before a verified pair', (await call('/translation/languages/mr', { method: 'PATCH', token: sa, body: { websiteEnabled: true } })).json?.code === 'NO_VERIFIED_PAIR');
@@ -163,7 +164,8 @@ const libre = http.createServer((req, res) => {
   check('site languages: English, Hindi, Marathi', (await call('/public/site-languages')).json.map((l) => l.code).join() === 'en,hi,mr');
   const pubA = (await call(`/public/t/mr/article/${encodeURIComponent(rail.slug)}`)).json;
   check('public: the published Marathi story, with a link to the original', pubA.headline.startsWith('रेल्वे') && pubA.originalPath === `/en/national/${rail.slug}` && pubA.outdated === false);
-  check('unpublished translations are not public', (await call(`/public/t/mr/article/${encodeURIComponent(court.slug)}`)).status === 404);
+  const courtRes = await call(`/public/t/mr/article/${encodeURIComponent(court.slug)}`);
+  check('an unpublished translation is never shown (original shown as pending, or 404 if the original is not public)', courtRes.status === 404 || (courtRes.json?.pending === true && !courtRes.json.headline.startsWith('[mar_Deva]')), `${courtRes.status} ${JSON.stringify(courtRes.json).slice(0, 160)}`);
   const page = await fetch(`${W}/mr/national/${encodeURIComponent(rail.slug)}`).then((r) => r.text());
   check('website story page in Marathi (lang="mr", machine-assistance notice, original link)', page.includes('data-testid="t-article"') && page.includes('lang="mr"') && page.includes('data-testid="t-notice"') && page.includes(`/en/national/${rail.slug}`));
   const home = await fetch(`${W}/mr`).then((r) => r.text());
@@ -223,8 +225,39 @@ const libre = http.createServer((req, res) => {
   await call(`/translations/${tUi.id}/publish`, { method: 'POST', token: eic });
   const ui = (await call('/public/t/mr/ui')).json;
   check('interface words translated after review', ui.translated === true && ui.strings.home.startsWith('[mar_Deva]'));
-  check('unpublish removes the translation from the website', (await call(`/translations/${tRail.id}/unpublish`, { method: 'POST', token: eic })).status === 200 && (await call(`/public/t/mr/article/${encodeURIComponent(rail.slug)}`)).status === 404);
+  check('unpublish removes the translation from the website (the original is shown again)', (await call(`/translations/${tRail.id}/unpublish`, { method: 'POST', token: eic })).status === 200 && (await call(`/public/t/mr/article/${encodeURIComponent(rail.slug)}`)).json?.pending === true);
   check('editors cannot add translation pairs', (await call('/translation/pairs', { method: 'POST', token: editor, body: { source: 'en', target: 'ta', engine: 'INDICTRANS2' } })).status === 403);
+
+  section('Automatic mode (publisher’s choice): switch on → everything translated and published, labelled unreviewed');
+  check('editors cannot switch languages on', (await call('/translation/languages/gu/switch-on', { method: 'POST', token: editor })).status === 403);
+  check('switch-on needs automatic mode', (await call('/translation/languages/gu/switch-on', { method: 'POST', token: sa })).json?.code === 'AUTO_OFF');
+  await call('/translation/settings', { method: 'PUT', token: sa, body: { auto: { enabled: true } } });
+  const sw = await call('/translation/languages/gu/switch-on', { method: 'POST', token: sa });
+  check('one click switches Gujarati on (engine tested automatically)', sw.status === 200 && sw.json.language.websiteEnabled === true && sw.json.pairs[0].ok === true, JSON.stringify(sw.json).slice(0, 200));
+  check('Gujarati appears in the website language list', (await call('/public/site-languages')).json.some((l) => l.code === 'gu'));
+  const hdr2 = await fetch(`${W}/en`).then((r) => r.text());
+  check('the drop-down now links Gujarati (no longer “coming soon”)', hdr2.includes('href="/gu"') && !hdr2.includes('data-soon="gu"'));
+  const before = (await call('/public/t/gu/home')).json;
+  check('pages are never empty: stories not translated yet show in the original', before.lead && before.lead.pending === true);
+  const fresh = await story('Metro line opens to the airport on Friday', 'national', LONG, 'The new metro line to the airport opens on Friday, officials said, and trains will run every eight minutes.');
+  check('the new story is published', fresh.status === 'PUBLISHED', fresh.status);
+  const auto = await until(async () => {
+    const x = (await call(`/public/t/gu/article/${encodeURIComponent(fresh.slug)}`)).json;
+    return x && x.pending === false ? x : null;
+  }, 240000);
+  const guQueue = auto ? '' : JSON.stringify((await call('/translations?target=gu', { token: sa })).json.items.map((x) => `${x.subjectType}:${x.slug}:${x.status}:${x.error ?? ''}`)).slice(0, 1500);
+  check('a new story is translated and published automatically', auto && auto.headline.startsWith('[guj_Gujr]') && auto.reviewed === false, guQueue);
+  const autoPage = await fetch(`${W}/gu/national/${encodeURIComponent(fresh.slug)}`).then((r) => r.text());
+  check('the website labels it as machine-translated and not reviewed', autoPage.includes('data-kind="machine"'));
+  const guUi = await until(async () => {
+    const x = (await call('/public/t/gu/ui')).json;
+    return x?.translated ? x : null;
+  }, 240000);
+  check('menus are translated automatically', guUi && guUi.strings.home.startsWith('[guj_Gujr]'));
+  const guTr = (await call('/translations?target=gu&type=ARTICLE', { token: sa })).json.items;
+  check('automatic translations are recorded as published, without a reviewer', guTr.some((x) => x.status === 'PUBLISHED' && !x.approvedById));
+  check('legal pages are never machine-published', !(await call('/translations?target=gu&type=PAGE', { token: sa })).json.items.some((x) => x.status === 'PUBLISHED'));
+  check('the e-paper stays English and Hindi', (await fetch(`${W}/gu/epaper`, { redirect: 'manual' })).status >= 300);
 
   indic.close();
   libre.close();

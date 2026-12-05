@@ -10,7 +10,7 @@ import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 
 interface Lang { code: string; name: string; nativeName: string; script: string; direction: string; indicCode: string | null; group: string; websiteEnabled: boolean }
 interface Pair { id: string; source: string; target: string; engine: string; enabled: boolean; verified: boolean; verifiedAt: string | null; lastTestAt: string | null; lastTestOk: boolean | null; sampleSource: string | null; sampleOutput: string | null; testError: string | null; notes: string | null }
-interface Settings { engines: { INDICTRANS2: { enabled: boolean; endpoint: string }; LIBRETRANSLATE: { enabled: boolean; endpoint: string; licence: { name: string; note: string; recordedBy: string; recordedAt: string } | null }; OLLAMA: { enabled: boolean; model: string } }; review: { secondPersonForSensitive: boolean } }
+interface Settings { auto?: { enabled: boolean }; engines: { INDICTRANS2: { enabled: boolean; endpoint: string }; LIBRETRANSLATE: { enabled: boolean; endpoint: string; licence: { name: string; note: string; recordedBy: string; recordedAt: string } | null }; OLLAMA: { enabled: boolean; model: string } }; review: { secondPersonForSensitive: boolean } }
 interface Engines { INDICTRANS2: { enabled: boolean; reachable: boolean; licence: string }; LIBRETRANSLATE: { enabled: boolean; reachable: boolean; languages: string[]; licence: string }; OLLAMA: { enabled: boolean; reachable: boolean; model: string; installed: string[]; licence: string } }
 const ENGINE_LABEL: Record<string, string> = { INDICTRANS2: 'IndicTrans2 (AI4Bharat)', LIBRETRANSLATE: 'LibreTranslate', OLLAMA: 'Local LLM (Ollama)' };
 
@@ -158,7 +158,37 @@ export default function LanguagesPage() {
       {pairs && !pairs.length && <p className="-mt-8 mb-10 text-[13px] text-ink-2">No pairs yet.</p>}
 
       <h2 className="mb-2 border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Website languages</h2>
-      <p className="mb-3 text-[13px] text-ink-2">English and Hindi are the newsroom’s own languages. Other languages show translated stories only, and only after they are switched on here.</p>
+      {settings && (
+        <div className="mb-4 space-y-3 border border-border bg-paper p-4 text-[13.5px]" data-testid="auto-mode">
+          <label className="flex items-start gap-2">
+            <input type="checkbox" checked={Boolean(settings.auto?.enabled)} disabled={!manage} onChange={(e) => void run(() => api('/translation/settings', { method: 'PUT', body: JSON.stringify({ auto: { enabled: e.target.checked } }) }), e.target.checked ? 'Automatic mode on.' : 'Automatic mode off: new translations wait for review.')} className="mt-0.5" />
+            <span>
+              <strong>Automatic translation</strong> — keep every switched-on language translated (menus, section names, stories, videos) and publish machine translations immediately. Readers see a note that the story was machine-translated and <em>not reviewed</em>. Turn off to review each translation before it goes live. Legal pages are never machine-published; the e-paper stays English and Hindi.
+            </span>
+          </label>
+          {manage && settings.auto?.enabled && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                size="sm"
+                data-testid="switch-on-all"
+                onClick={() =>
+                  void run(async () => {
+                    const todo = (langs ?? []).filter((l) => !['en', 'hi'].includes(l.code) && !l.websiteEnabled && l.indicCode);
+                    const failed: string[] = [];
+                    for (const l of todo) await api(`/translation/languages/${l.code}/switch-on`, { method: 'POST' }).catch((e: unknown) => failed.push(`${l.name}: ${errorMessage(e)}`));
+                    if (failed.length) throw new Error(`Not switched on — ${failed.join(' · ')}`);
+                    return todo.length;
+                  }, (n) => `Switched on ${n as number} Indian language(s). They now appear in the website’s language menu; stories are translated automatically, newest first.`)
+                }
+              >
+                Switch on all Indian languages
+              </Button>
+              <span className="text-ink-2">About one story a minute per language on this server. Untranslated stories show in their original language until ready.</span>
+            </div>
+          )}
+        </div>
+      )}
+      <p className="mb-3 text-[13px] text-ink-2">English and Hindi are the newsroom’s own languages. A switched-on language shows its translated stories, and the original of any story still being translated.</p>
       <table className="w-full border-collapse bg-paper" data-testid="site-languages">
         <thead><tr><th className={th}>Language</th><th className={th}>Script</th><th className={th}>IndicTrans2</th><th className={th}>Verified pairs into it</th><th className={th}>On the website</th></tr></thead>
         <tbody>
@@ -172,7 +202,9 @@ export default function LanguagesPage() {
                 <td className={td}>{l.indicCode ? 'Supported' : '—'}</td>
                 <td className={td}>{native ? 'Own language' : into}</td>
                 <td className={td}>
-                  {native ? <Badge tone="success">Always on</Badge> : (
+                  {native ? <Badge tone="success">Always on</Badge> : manage && settings?.auto?.enabled && !l.websiteEnabled && l.indicCode ? (
+                    <Button size="sm" variant="secondary" onClick={() => void run(() => api(`/translation/languages/${l.code}/switch-on`, { method: 'POST' }), `${l.name} switched on. Translation starts automatically.`)}>Switch on</Button>
+                  ) : (
                     <label className="flex items-center gap-2"><input type="checkbox" checked={l.websiteEnabled} disabled={!manage || (!l.websiteEnabled && !into)} onChange={(e) => void run(() => api(`/translation/languages/${l.code}`, { method: 'PATCH', body: JSON.stringify({ websiteEnabled: e.target.checked }) }), e.target.checked ? `${l.name} is now on the website.` : `${l.name} taken off the website.`)} aria-label={`Show ${l.name} on the website`} /> {l.websiteEnabled ? 'On' : into ? 'Off' : 'Needs a verified pair'}</label>
                   )}
                 </td>

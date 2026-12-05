@@ -45,32 +45,42 @@ export class TranslationPublicService {
     const m = new Map(tr.filter((t) => t.publishedFields).map((t) => [t.subjectId, (t.publishedFields as { name?: string }).name]));
     return new Map(cats.map((c) => [c.slug, { slug: c.slug, name: m.get(c.id) ?? c.translations.find((x) => x.language === 'en')?.name ?? c.slug, translated: m.has(c.id) }]));
   }
-  /** Published article translations whose original is still published, newest first. */
+  /**
+   * Stories for a translated language, newest first: each published story with its published
+   * translation into this language, or — while it is still being translated — the original
+   * (marked pending), so a switched-on language never shows empty pages.
+   */
   private async articleRows(code: string, where: { sectionSlug?: string; q?: string }, take: number, skip = 0) {
-    const rows = await this.prisma.contentTranslation.findMany({ where: { subjectType: 'ARTICLE', targetLang: code, publishedAt: { not: null }, ...(where.sectionSlug ? { sectionSlug: where.sectionSlug } : {}) }, orderBy: { publishedAt: 'desc' }, take: where.q ? 500 : take + 40, skip: where.q ? 0 : skip });
-    const live = rows.filter((r) => r.publishedFields);
-    const arts = await this.prisma.article.findMany({ where: { id: { in: live.map((r) => r.subjectId) }, status: 'PUBLISHED' }, include: { featuredMedia: true, category: true } });
-    const byId = new Map(arts.map((a) => [a.id, a]));
-    let out = live.filter((r) => byId.has(r.subjectId)).map((r) => ({ r, a: byId.get(r.subjectId)! }));
+    const arts = await this.prisma.article.findMany({
+      where: { status: 'PUBLISHED', ...(where.sectionSlug ? { category: { slug: where.sectionSlug } } : {}) },
+      include: { featuredMedia: true, category: true },
+      orderBy: { publishedAt: 'desc' },
+      take: where.q ? 400 : take,
+      skip: where.q ? 0 : skip,
+    });
+    const tr = await this.prisma.contentTranslation.findMany({ where: { subjectType: 'ARTICLE', targetLang: code, subjectId: { in: arts.map((a) => a.id) }, publishedAt: { not: null } } });
+    const byId = new Map(tr.filter((r) => r.publishedFields).map((r) => [r.subjectId, r]));
+    let out = arts.map((a) => ({ a, r: byId.get(a.id) ?? null }));
     if (where.q) {
       const q = where.q.toLowerCase();
-      out = out.filter(({ r }) => JSON.stringify(r.publishedFields).toLowerCase().includes(q));
+      out = out.filter(({ a, r }) => (r ? JSON.stringify(r.publishedFields) : `${a.headline} ${a.summary ?? ''}`).toLowerCase().includes(q));
     }
     return out.slice(0, take);
   }
-  private card(code: string, sections: Map<string, { slug: string; name: string }>, x: { r: { publishedFields: unknown; publishedAt: Date | null }; a: { id: string; slug: string; language: 'en' | 'hi'; featuredMedia: Parameters<PublicContentService['image']>[0]; category: { slug: string }; isBreaking: boolean; updatedAt: Date } }) {
-    const f = x.r.publishedFields as TFields;
+  private card(code: string, sections: Map<string, { slug: string; name: string }>, x: { r: { publishedFields: unknown; publishedAt: Date | null } | null; a: { id: string; slug: string; language: 'en' | 'hi'; headline: string; summary: string | null; publishedAt: Date | null; featuredMedia: Parameters<PublicContentService['image']>[0]; category: { slug: string }; isBreaking: boolean; updatedAt: Date } }) {
+    const f = (x.r?.publishedFields ?? null) as TFields | null;
     return {
       id: x.a.id,
       slug: x.a.slug,
       path: `/${code}/${x.a.category.slug}/${encodeURIComponent(x.a.slug)}`,
-      language: code,
-      headline: String(f['headline'] ?? ''),
-      summary: typeof f['summary'] === 'string' ? f['summary'] : null,
+      language: f ? code : x.a.language,
+      pending: !f,
+      headline: f ? String(f['headline'] ?? '') : x.a.headline,
+      summary: f ? (typeof f['summary'] === 'string' ? f['summary'] : null) : x.a.summary,
       section: sections.get(x.a.category.slug) ?? { slug: x.a.category.slug, name: x.a.category.slug },
       byline: null,
       image: this.content.image(x.a.featuredMedia, x.a.language),
-      publishedAt: x.r.publishedAt?.toISOString() ?? null,
+      publishedAt: (x.r?.publishedAt ?? x.a.publishedAt)?.toISOString() ?? null,
       updatedAt: x.a.updatedAt.toISOString(),
       isBreaking: x.a.isBreaking,
       sponsored: null,
@@ -128,21 +138,52 @@ export class TranslationPublicService {
         byline: original?.byline?.name ?? null,
         outdated: Boolean(src && r.publishedSourceHash && r.publishedSourceHash !== src.hash),
         machineAssisted: true,
+        reviewed: Boolean(r.approvedById),
+        pending: false,
         model: r.model,
         path: `/${code}/${a.category.slug}/${encodeURIComponent(a.slug)}`,
       };
     }
-    throw new NotFoundException();
+    // Not translated yet: show the original (marked pending) instead of a missing page.
+    const a = await this.prisma.article.findFirst({ where: { slug, status: 'PUBLISHED' }, include: { featuredMedia: true, category: true }, orderBy: { publishedAt: 'desc' } });
+    if (!a) throw new NotFoundException();
+    const src = await translationSource(this.prisma, 'ARTICLE' as SubjectType, a.id);
+    const f = (src?.fields ?? {}) as TFields;
+    const sections = await this.sectionNames(code);
+    const original = await this.content.article(a.language, a.slug).catch(() => null);
+    return {
+      language: { code: a.language, dir: 'ltr', name: a.language },
+      id: a.id,
+      headline: a.headline,
+      subheadline: a.subheadline,
+      summary: a.summary,
+      seoTitle: a.seoTitle,
+      seoDescription: a.seoDescription,
+      caption: a.featuredCaption,
+      paragraphs: ((f['body'] as Para[] | undefined) ?? []).filter((p) => p.kind !== 'embed').map((p) => ({ kind: p.kind, text: p.text ?? '' })),
+      section: sections.get(a.category.slug) ?? { slug: a.category.slug, name: a.category.slug },
+      image: this.content.image(a.featuredMedia, a.language),
+      credit: a.featuredCredit,
+      publishedAt: a.publishedAt?.toISOString() ?? null,
+      originalPath: `/${a.language}/${a.category.slug}/${encodeURIComponent(a.slug)}`,
+      originalLanguage: a.language,
+      byline: original?.byline?.name ?? null,
+      outdated: false,
+      machineAssisted: false,
+      reviewed: false,
+      pending: true,
+      model: null,
+      path: `/${code}/${a.category.slug}/${encodeURIComponent(a.slug)}`,
+    };
   }
   async video(code: string, slug: string) {
     const l = await this.lang(code);
     const r = (await this.prisma.contentTranslation.findMany({ where: { subjectType: 'VIDEO', targetLang: code, slug, publishedAt: { not: null } }, orderBy: { publishedAt: 'desc' } })).find((x) => x.publishedFields);
-    if (!r) throw new NotFoundException();
-    const v = await this.prisma.video.findUnique({ where: { id: r.subjectId } });
-    if (!v) throw new NotFoundException();
+    const v = r ? await this.prisma.video.findUnique({ where: { id: r.subjectId } }) : await this.prisma.video.findFirst({ where: { slug, status: 'PUBLISHED' }, orderBy: { publishedAt: 'desc' } });
+    if (!v || v.status !== 'PUBLISHED') throw new NotFoundException();
     const base = await this.content.videoOne(v.language, v.slug);
-    const f = r.publishedFields as TFields;
-    return { ...base, title: String(f['title'] ?? base.title), description: typeof f['description'] === 'string' ? f['description'] : base.description, language: { code, dir: l.direction, name: l.nativeName }, originalPath: base.path, path: `/${code}/videos/${encodeURIComponent(v.slug)}`, machineAssisted: true, defaultSubtitle: code };
+    const f = (r?.publishedFields ?? {}) as TFields;
+    return { ...base, title: String(f['title'] ?? base.title), description: typeof f['description'] === 'string' ? f['description'] : base.description, language: { code, dir: l.direction, name: l.nativeName }, originalPath: base.path, path: `/${code}/videos/${encodeURIComponent(v.slug)}`, machineAssisted: Boolean(r), reviewed: Boolean(r?.approvedById), pending: !r, defaultSubtitle: code };
   }
   async page(code: string, key: string) {
     const l = await this.lang(code);

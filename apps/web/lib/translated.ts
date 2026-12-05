@@ -38,6 +38,9 @@ export interface TCard {
   section: { slug: string; name: string };
   image: { url: string; thumb: string | null; alt: string; width: number | null; height: number | null } | null;
   publishedAt: string | null;
+  /** Not translated yet: shown in its original language. */
+  pending?: boolean;
+  language?: string;
 }
 export interface TPara {
   kind: 'p' | 'h' | 'quote' | 'li';

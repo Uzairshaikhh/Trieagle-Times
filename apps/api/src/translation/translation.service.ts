@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   Prisma,
   SUBJECT_TYPES,
+  autoTranslateSweep,
   engineConfig,
   languageDef,
   translateFields,
@@ -43,7 +44,7 @@ export class TranslationService {
   settings() {
     return translationSettings(this.prisma);
   }
-  async setSettings(dto: { engines?: Partial<{ INDICTRANS2: Partial<TranslationSettings['engines']['INDICTRANS2']>; LIBRETRANSLATE: Partial<{ enabled: boolean; endpoint: string }>; OLLAMA: Partial<TranslationSettings['engines']['OLLAMA']> }>; review?: Partial<TranslationSettings['review']> }, u: AuthenticatedUser) {
+  async setSettings(dto: { engines?: Partial<{ INDICTRANS2: Partial<TranslationSettings['engines']['INDICTRANS2']>; LIBRETRANSLATE: Partial<{ enabled: boolean; endpoint: string }>; OLLAMA: Partial<TranslationSettings['engines']['OLLAMA']> }>; review?: Partial<TranslationSettings['review']>; auto?: Partial<TranslationSettings['auto']> }, u: AuthenticatedUser) {
     const cur = await this.settings();
     const def = <T extends object>(o: T | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
     const next: TranslationSettings = {
@@ -53,12 +54,14 @@ export class TranslationService {
         OLLAMA: { ...cur.engines.OLLAMA, ...def(dto.engines?.OLLAMA) },
       },
       review: { ...cur.review, ...def(dto.review) },
+      auto: { ...cur.auto, ...def(dto.auto) },
     };
     for (const e of [next.engines.INDICTRANS2.endpoint, next.engines.LIBRETRANSLATE.endpoint])
       if (!isLocalEndpoint(e)) throw new BadRequestException({ message: 'Only a translation server on this computer or the office network can be used (free, self-hosted — no paid or external services).', code: 'NOT_LOCAL' });
     if (/^qwen2\.5:(0\.5|1\.5|3)b/i.test(next.engines.OLLAMA.model)) throw new BadRequestException({ message: 'Qwen2.5 0.5B/1.5B/3B carry the qwen-research licence (not for commercial use). Use qwen2.5:7b (Apache-2.0) or another model whose licence allows commercial use.', code: 'MODEL_LICENCE' });
     await this.prisma.systemSetting.upsert({ where: { key: 'translation.settings' }, create: { key: 'translation.settings', value: next as never, updatedById: u.id }, update: { value: next as never, updatedById: u.id } });
-    await this.audit.log({ action: 'translation.settings', actorId: u.id, entityType: 'SystemSetting', entityId: 'translation.settings', metadata: { engines: Object.fromEntries(ENGINES.map((e) => [e, next.engines[e].enabled])) } });
+    await this.audit.log({ action: 'translation.settings', actorId: u.id, entityType: 'SystemSetting', entityId: 'translation.settings', metadata: { engines: Object.fromEntries(ENGINES.map((e) => [e, next.engines[e].enabled])), autoPublish: next.auto.enabled } });
+    publicCache.bump();
     return next;
   }
   /** Records the licence of the LibreTranslate/Argos models in use — required before any of its pairs can be used. */
@@ -107,6 +110,42 @@ export class TranslationService {
     publicCache.bump();
     await this.audit.log({ action: 'language.update', actorId: u.id, entityType: 'SiteLanguage', entityId: code, metadata: dto });
     return r;
+  }
+
+  /**
+   * Automatic mode, one click: makes sure English → this language
+   * exists on the best engine, tests it with a sample, and switches the language on. The automatic
+   * sweep then translates the interface, section names and stories and publishes them, labelled
+   * as machine-translated and not reviewed.
+   */
+  async switchOn(code: string, u: AuthenticatedUser) {
+    const l = await this.prisma.siteLanguage.findUnique({ where: { code } });
+    if (!l) throw new NotFoundException();
+    if (NATIVE.includes(code)) return { language: l, pairs: [] };
+    const s = await this.settings();
+    if (!s.auto.enabled) throw new ConflictException({ message: 'Automatic mode is off. Test and verify a pair, then switch the language on (or turn automatic mode on).', code: 'AUTO_OFF' });
+    const tgt = await languageDef(this.prisma, code);
+    const results: { source: string; ok: boolean; sample?: string; error?: string }[] = [];
+    // English source only: Hindi → other languages needs a second model (add it separately if needed).
+    for (const source of ['en']) {
+      const src = await languageDef(this.prisma, source);
+      const engine = (ENGINES.find((e) => s.engines[e].enabled && engineSupports(e, src!, tgt!, [])) ?? null) as TranslationEngine | null;
+      if (!engine) continue;
+      let pair = await this.prisma.translationPair.findUnique({ where: { source_target: { source, target: code } } });
+      if (!pair) pair = await this.prisma.translationPair.create({ data: { source, target: code, engine } });
+      const tested = await this.testPair(pair.id, undefined, u);
+      if (tested.lastTestOk) {
+        await this.prisma.translationPair.update({ where: { id: pair.id }, data: { verified: true, enabled: true, verifiedById: u.id, verifiedAt: new Date(), notes: 'Switched on in automatic mode (machine translations published unreviewed, labelled on the website).' } });
+        results.push({ source, ok: true, sample: tested.sampleOutput ?? undefined });
+      } else results.push({ source, ok: false, error: tested.testError ?? 'Test failed' });
+    }
+    if (!results.some((r) => r.ok && r.source === 'en'))
+      throw new ConflictException({ message: `${l.name} could not be switched on: ${results.find((r) => r.source === 'en')?.error ?? 'no translation engine that supports it is switched on (Languages & translation → IndicTrans2).'}`, code: 'ENGINE_UNAVAILABLE', results });
+    const lang = await this.prisma.siteLanguage.update({ where: { code }, data: { websiteEnabled: true } });
+    publicCache.bump();
+    await autoTranslateSweep(this.prisma, { force: true }); // menus, section names and newest stories queued now
+    await this.audit.log({ action: 'language.switch_on', actorId: u.id, entityType: 'SiteLanguage', entityId: code, metadata: { results: results.map((r) => ({ source: r.source, ok: r.ok })) } });
+    return { language: lang, pairs: results };
   }
 
   // ── Pairs ──
