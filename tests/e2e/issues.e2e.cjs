@@ -166,17 +166,15 @@ const D3 = dayFromNow(37);
   await page.screenshot({ path: path.join(OUT, 'issue-front-filled.png') });
 
   await page.goto(`${ADMIN}/issues/${issue.id}`);
-  await page.getByRole('button', { name: 'Submit to Super Admin for approval' }).click();
-  await page.getByText('Newspaper successfully submitted to Super Admin for review and approval.').waitFor({ timeout: 120000 });
-  check('submission confirmed with a reference', /TT\/SUB\/\d{4}-\d{2}\/\d{5}/.test(await page.getByRole('status').filter({ hasText: 'successfully submitted' }).innerText()));
-  check('stage shows pending Super Admin approval', (await page.getByRole('region', { name: 'Workflow' }).locator('li.bg-navy-solid').innerText()) === 'Pending Super Admin approval');
-  await page.getByRole('button', { name: 'Approve and publish' }).click();
+  // The Super Admin built this issue: no submission to themselves, publish directly (all checks still run).
+  check('Super Admin is not asked to submit their own issue to themselves', (await page.getByRole('button', { name: 'Submit to Super Admin for approval' }).count()) === 0);
+  await page.getByRole('button', { name: 'Publish now (Super Admin)' }).click();
   await page.getByRole('button', { name: 'Yes, approve and publish' }).click();
   await page.getByText(/Approved and published\. The final PDF is ready/).waitFor({ timeout: 180000 });
   check('Super Admin approved and published from the issue page', (await page.getByRole('region', { name: 'Workflow' }).locator('li.bg-navy-solid').innerText()) === 'Approved & published');
   check('pages are read-only after publication', await page.getByText(/no longer editable/).isVisible());
   check('final PDF offered to the Super Admin', await page.getByRole('button', { name: /Download final PDF/ }).isVisible());
-  check('two snapshots listed (as submitted, as published)', (await page.getByRole('link', { name: /^Snapshot \d+$/ }).count()) === 2);
+  check('the published version is kept as a snapshot', (await page.getByRole('link', { name: /^Snapshot \d+$/ }).count()) === 1);
   await page.getByRole('link', { name: 'Snapshot 1' }).click();
   await page.getByText('Issue snapshot (read-only)').waitFor();
   await page.locator('[data-block="lead-head"]').waitFor();

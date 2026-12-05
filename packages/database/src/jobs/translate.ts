@@ -306,8 +306,38 @@ export async function autoTranslateSweep(prisma: PrismaClient, opts: { force?: b
   return queued;
 }
 
+/**
+ * Whole-page website translation: translates up to 40 queued texts of one language in one engine
+ * call (English → that language; texts are short, so batching keeps the single CPU core efficient).
+ */
+export async function stringTranslationTick(prisma: PrismaClient): Promise<boolean> {
+  const first = await prisma.stringTranslation.findFirst({ where: { status: 'QUEUED' }, orderBy: { createdAt: 'asc' }, select: { lang: true } });
+  if (!first) return false;
+  const rows = await prisma.stringTranslation.findMany({ where: { status: 'QUEUED', lang: first.lang }, orderBy: { createdAt: 'asc' }, take: 40 });
+  const pair = await prisma.translationPair.findUnique({ where: { source_target: { source: 'en', target: first.lang } } });
+  const fail = (msg: string) => prisma.stringTranslation.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { status: 'FAILED', error: msg.slice(0, 300) } });
+  if (!pair?.enabled || !pair.verified) {
+    await fail(`English → ${first.lang} is not switched on`);
+    return true;
+  }
+  try {
+    const [sl, tl] = [await languageDef(prisma, 'en'), await languageDef(prisma, first.lang)];
+    if (!sl || !tl) throw new Error('Unknown language');
+    const r = await translateFields(await engineConfig(prisma, pair.engine as TranslationEngine), { items: rows.map((x) => x.source) }, sl, tl, await glossary(prisma));
+    const out = (r.fields['items'] as string[]) ?? [];
+    await prisma.$transaction(rows.map((row, i) => prisma.stringTranslation.update({ where: { id: row.id }, data: out[i]?.trim() ? { status: 'DONE', text: out[i], error: null } : { status: 'FAILED', error: 'empty output', attempts: { increment: 1 } } })));
+  } catch (e) {
+    const msg = (e as Error).message;
+    // Engine briefly unavailable: try again later (up to 3 times), then give up on these texts.
+    await prisma.stringTranslation.updateMany({ where: { id: { in: rows.map((r) => r.id) }, attempts: { lt: 3 } }, data: { attempts: { increment: 1 }, error: msg.slice(0, 300), updatedAt: new Date() } });
+    await prisma.stringTranslation.updateMany({ where: { id: { in: rows.map((r) => r.id) }, attempts: { gte: 3 } }, data: { status: 'FAILED' } });
+  }
+  return true;
+}
+
 /** One unit of translation work per call (worker loop). Returns true when something was done. */
 export async function translationTick(prisma: PrismaClient): Promise<boolean> {
+  if (await stringTranslationTick(prisma)) return true; // readers are waiting for these
   await prisma.contentTranslation.updateMany({ where: { status: 'TRANSLATING', startedAt: { lt: new Date(Date.now() - 60 * 60_000) } }, data: { status: 'QUEUED' } });
   // Menus and section names first, then in queue order (the sweep queues the newest stories first,
   // in small batches, so a new story waits at most one batch behind the backlog).
@@ -324,5 +354,5 @@ export async function translationTick(prisma: PrismaClient): Promise<boolean> {
     await processSubtitleTrack(prisma, sub.id);
     return true;
   }
-  return (await autoTranslateSweep(prisma)) > 0;
+  return false; // whole-page translation (stringTranslationTick) replaced the story-by-story sweep
 }

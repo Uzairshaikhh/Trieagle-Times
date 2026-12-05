@@ -2544,3 +2544,22 @@ model SubtitleTrack {
   @@unique([videoId, language])
   @@map("subtitle_tracks")
 }
+
+/// Whole-page website translation: a visible text of the English site, translated once per language.
+model StringTranslation {
+  id        String   @id @default(uuid()) @db.Uuid
+  lang      String
+  hash      String
+  source    String
+  text      String?
+  /// QUEUED · DONE · FAILED
+  status    String   @default("QUEUED")
+  attempts  Int      @default(0)
+  error     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([lang, hash])
+  @@index([status, createdAt], map: "string_translations_status_created_idx")
+  @@map("string_translations")
+}

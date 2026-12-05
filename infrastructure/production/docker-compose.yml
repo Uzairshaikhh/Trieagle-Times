@@ -134,6 +134,7 @@ services:
     environment:
       INDICTRANS_SIZE: dist
       INDICTRANS_THREADS: "1"
+      INDICTRANS_BATCH: "4"
       # Free Hugging Face read token (the model is free but needs a one-time "agree" on its page).
       HF_TOKEN: ${HF_TOKEN:-}
     volumes: [translationcache:/root/.cache]

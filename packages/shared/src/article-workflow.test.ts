@@ -61,4 +61,17 @@ describe('article workflow', () => {
     expect(canEditArticle({ status: 'PUBLISHED', authorId: 'x' }, editor)).toBe(true);
     expect(canEditArticle({ status: 'ARCHIVED', authorId: 'x' }, editor)).toBe(false);
   });
+  it('the Super Admin publishes directly, own stories included; others keep the review path', () => {
+    const sa = actor('SUPER_ADMIN', 'sa');
+    for (const status of ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED_FOR_REVISION', 'APPROVED'] as const) {
+      expect(checkTransition('publish', { status, authorId: 'sa' }, sa, strict)).toEqual({ ok: true, to: 'PUBLISHED' });
+    }
+    expect(checkTransition('publish', { status: 'PUBLISHED', authorId: 'sa' }, sa, strict).ok).toBe(false);
+    // An admin's story: publishable once submitted, not while still a draft.
+    expect(checkTransition('publish', { status: 'SUBMITTED', authorId: 'adm' }, sa, strict).ok).toBe(true);
+    expect(checkTransition('publish', { status: 'DRAFT', authorId: 'adm' }, sa, strict).ok).toBe(false);
+    const admin = actor('ADMINISTRATOR', 'adm');
+    expect(checkTransition('publish', { status: 'DRAFT', authorId: 'adm' }, admin, strict).ok).toBe(false);
+    expect(checkTransition('approve', { status: 'UNDER_REVIEW', authorId: 'adm' }, admin, strict)).toMatchObject({ ok: false, code: 'SELF_APPROVAL' });
+  });
 });

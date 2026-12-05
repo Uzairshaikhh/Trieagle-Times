@@ -106,14 +106,14 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {wf.actions.includes('submit') && (
+        {wf.actions.includes('submit') && !wf.actions.includes('approve_publish') && (
           <Button disabled={busy} onClick={() => void run('submit')}>
             Submit to Super Admin for approval
           </Button>
         )}
         {wf.actions.includes('approve_publish') && (
           <Button disabled={busy} onClick={() => setDialog({ action: 'approve_publish' })}>
-            Approve and publish
+            {wf.status === 'PENDING_APPROVAL' ? 'Approve and publish' : 'Publish now (Super Admin)'}
           </Button>
         )}
         {wf.actions.includes('request_corrections') && (

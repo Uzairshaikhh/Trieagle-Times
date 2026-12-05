@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { LANGUAGES } from '@trieagle/shared';
+import { LANGUAGES, SITE_LANGUAGE_CATALOGUE } from '@trieagle/shared';
+import { PageTranslator } from '@/components/PageTranslator';
 import { themeInitScript } from '@trieagle/ui';
 import '../globals.css';
 import '@/lib/fonts';
@@ -34,10 +35,16 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+/** Translated website languages (served as the English page and translated in the browser). */
+const TRANSLATED: Record<string, 'ltr' | 'rtl'> = Object.fromEntries(SITE_LANGUAGE_CATALOGUE.filter((l) => l.code !== 'en' && l.code !== 'hi').map((l) => [l.code, l.dir]));
+/** Before first paint: the right language (fonts) and a brief hide until remembered translations are applied. */
+const translateInitScript = `(function(){try{var c=${JSON.stringify(TRANSLATED)};var m=location.pathname.split('/')[1];if(c[m]){var d=document.documentElement;d.lang=m;d.classList.add('tt-translating')}}catch(e){}})();`;
+
 /** Applies the reader's light/dark choice before first paint (no flash of the wrong theme). */
 const ThemeHead = () => (
   <head>
     <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+    <script dangerouslySetInnerHTML={{ __html: translateInitScript }} />
   </head>
 );
 
@@ -62,6 +69,7 @@ export default async function RootLayout({ children, params }: { children: React
           {lang === 'hi' ? 'मुख्य सामग्री पर जाएँ' : 'Skip to main content'}
         </a>
         {children}
+        {lang === 'en' && <PageTranslator codes={TRANSLATED} />}
       </body>
     </html>
   );

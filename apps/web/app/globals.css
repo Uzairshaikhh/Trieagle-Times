@@ -108,3 +108,7 @@ article.group img.tt-zoom { will-change: transform; }
 :lang(mni) { --font-serif: 'Noto Sans Meetei Mayek', serif; --font-sans: 'Noto Sans Meetei Mayek', sans-serif; font-family: var(--font-sans); }
 /* Nastaliq needs extra room above and below each line so letters are never clipped. */
 :lang(ur) :is(h1, h2, h3), :lang(ks) :is(h1, h2, h3) { line-height: 2; }
+
+/* Translated website languages: hidden for a moment (max 1.5 s) while remembered translations are applied. */
+html.tt-translating body { opacity: 0; }
+body { transition: opacity 120ms ease-out; }

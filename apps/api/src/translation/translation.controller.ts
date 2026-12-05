@@ -6,6 +6,7 @@ import type { SubjectType, TFields } from '@trieagle/database';
 import type { Cue, TranslationEngine } from '@trieagle/shared';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { CurrentUser, Public, RequirePermissions } from '../common/decorators/auth.decorators.js';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { TranslationPublicService } from './translation-public.service.js';
 import { TranslationService } from './translation.service.js';
 
@@ -262,6 +263,10 @@ export class TranslationController {
   }
 }
 
+class StringsDto {
+  @ApiProperty({ type: [String] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @IsString({ each: true }) @MaxLength(2000, { each: true }) texts!: string[];
+}
+
 @ApiTags('public')
 @Controller('public')
 export class TranslationPublicController {
@@ -270,6 +275,15 @@ export class TranslationPublicController {
   @Public() @Get('site-languages')
   siteLanguages() {
     return this.pub.siteLanguages();
+  }
+  /**
+   * Whole-page translation: the website sends the visible texts of the English page; returns the
+   * translations that exist (null = being translated) and queues the rest for the engine.
+   */
+  @Public() @SkipThrottle({ default: false }) @Throttle({ default: { limit: 240, ttl: 60_000 } })
+  @Post('t/:lang/strings') @HttpCode(200) @Header('Cache-Control', 'no-store')
+  strings(@Param('lang') l: string, @Body() dto: StringsDto) {
+    return this.pub.strings(l, dto.texts);
   }
   @Public() @Get('t/:lang/ui')
   ui(@Param('lang') l: string) {

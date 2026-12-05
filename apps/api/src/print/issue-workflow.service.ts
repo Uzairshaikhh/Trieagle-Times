@@ -23,7 +23,16 @@ export class IssueWorkflowService {
   ) {}
 
   async transition(id: string, action: string, comment: string | undefined, pages: number[], u: AuthenticatedUser) {
-    const { t } = await this.issues.checkMove(id, action, comment, u);
+    const { n, t } = await this.issues.checkMove(id, action, comment, u);
+    // Super Admin publishing directly (not submitted first): the submission checks apply too.
+    if (action === 'approve_publish' && n.status !== 'PENDING_APPROVAL') {
+      await this.issues.assertChecks(id, 'complete');
+      const sub = await this.print.preflight(id, u, 'complete');
+      if (!sub.passed) {
+        const items = ((sub.results as { items?: { level: string; message: string; page?: number }[] }).items ?? []).filter((i) => i.level === 'error');
+        throw new ConflictException({ message: `Preflight found ${sub.errorCount} problem${sub.errorCount === 1 ? '' : 's'} to fix before publishing.`, code: 'PREFLIGHT_FAILED', details: items, preflightReportId: sub.id });
+      }
+    }
     let preflight: { id: string; passed: boolean; errorCount: number; warningCount: number } | null = null;
     let finalExportId: string | null = null;
     let archiveId: string | null = null;

@@ -188,6 +188,10 @@ export class IssuesService {
     const n = await this.issue(id);
     const check = checkIssueTransition(action, n.status as IssueStatusKey, u.permissions, comment);
     if (!check.ok) throw check.code === 'FORBIDDEN' ? new ForbiddenException({ message: check.message, code: check.code }) : new BadRequestException({ message: check.message, code: check.code });
+    // Direct publication (without submitting) is only for issues the Super Admin prepared; an
+    // admin's issue must be submitted by that admin first.
+    if (action === 'approve_publish' && n.status !== 'PENDING_APPROVAL' && n.createdById !== u.id)
+      throw new BadRequestException({ message: 'This issue was prepared by an admin and has not been submitted yet. It can be approved once its admin submits it.', code: 'INVALID_TRANSITION' });
     return { n, t: check.transition };
   }
 
@@ -322,7 +326,7 @@ export class IssuesService {
       publishedAt: n.publishedAt,
       assignedEditor: n.assignedEditor,
       assignedDesigner: n.assignedDesigner,
-      actions: issueActionsFor(n.status as IssueStatusKey, u.permissions),
+      actions: issueActionsFor(n.status as IssueStatusKey, u.permissions).filter((x) => x !== 'approve_publish' || n.status === 'PENDING_APPROVAL' || n.createdById === u.id),
       editable: canEditIssue(n.status, u.permissions),
       versions: n.versions.map((v) => ({ ...v, by: people.get(v.createdById) ?? null })),
       reviews: n.reviews.map((r) => ({ ...r, by: people.get(r.reviewerId) ?? null })),

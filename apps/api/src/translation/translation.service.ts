@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   Prisma,
   SUBJECT_TYPES,
-  autoTranslateSweep,
   engineConfig,
   languageDef,
   translateFields,
@@ -143,7 +142,6 @@ export class TranslationService {
       throw new ConflictException({ message: `${l.name} could not be switched on: ${results.find((r) => r.source === 'en')?.error ?? 'no translation engine that supports it is switched on (Languages & translation → IndicTrans2).'}`, code: 'ENGINE_UNAVAILABLE', results });
     const lang = await this.prisma.siteLanguage.update({ where: { code }, data: { websiteEnabled: true } });
     publicCache.bump();
-    await autoTranslateSweep(this.prisma, { force: true }); // menus, section names and newest stories queued now
     await this.audit.log({ action: 'language.switch_on', actorId: u.id, entityType: 'SiteLanguage', entityId: code, metadata: { results: results.map((r) => ({ source: r.source, ok: r.ok })) } });
     return { language: lang, pairs: results };
   }

@@ -22,7 +22,12 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!approver) return;
     let alive = true;
-    const load = () => void api<{ pending: number }>('/newspapers-approvals/count').then((r) => alive && setPending(r.pending)).catch(() => undefined);
+    // Badge: newspapers awaiting approval + stories submitted, under review or approved but unpublished.
+    const load = () =>
+      void Promise.all([
+        api<{ pending: number }>('/newspapers-approvals/count').catch(() => ({ pending: 0 })),
+        api<{ statusCounts: Record<string, number> }>('/articles?pageSize=1').catch(() => ({ statusCounts: {} as Record<string, number> })),
+      ]).then(([n, a]) => alive && setPending(n.pending + (a.statusCounts['SUBMITTED'] ?? 0) + (a.statusCounts['UNDER_REVIEW'] ?? 0) + (a.statusCounts['APPROVED'] ?? 0)));
     load();
     const t = setInterval(load, 60_000);
     return () => {

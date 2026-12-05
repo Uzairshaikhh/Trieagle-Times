@@ -36,7 +36,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   { label: 'Pages & Policies', href: '/pages', permission: 'pages.read', phase: 5, group: 'Governance' },
   { label: 'Editions', href: '/editions', permission: 'editions.read', phase: 4, group: 'Newspaper' },
   { label: 'Schedules', href: '/schedules', permission: 'schedules.read', phase: 8, group: 'Newspaper' },
-  { label: 'Newspaper approvals', href: '/super-admin/approvals', permission: 'issues.approve', phase: 1, group: 'Newspaper' },
+  { label: 'Approvals (articles, videos, newspapers)', href: '/super-admin/approvals', permission: 'issues.approve', phase: 1, group: 'Overview' },
   { label: 'Issues & Designer', href: '/issues', permission: 'issues.read', phase: 6, group: 'Newspaper' },
   { label: 'Templates & designs', href: '/templates', permission: 'templates.read', phase: 7, group: 'Newspaper' },
   { label: 'Design library (uploads)', href: '/design-library', permission: 'templates.read', phase: 7, group: 'Newspaper' },

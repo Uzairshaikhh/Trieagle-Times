@@ -68,9 +68,20 @@ export interface WorkflowPolicy {
 
 export type TransitionCheck = { ok: true; to: ArticleStatusKey } | { ok: false; reason: string; code: string };
 
+/** Stages from which the Super Admin may publish or schedule directly (no review steps, no second person). */
+export const SUPER_ADMIN_DIRECT_FROM: readonly ArticleStatusKey[] = ['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED_FOR_REVISION', 'APPROVED'];
+/** The Super Admin is the platform's final authority (the only role holding roles.manage). */
+export const isSuperAdmin = (actor: WorkflowActor) => actor.permissions.has('roles.manage');
+
 export function checkTransition(action: ArticleAction, article: WorkflowArticle, actor: WorkflowActor, policy: WorkflowPolicy, comment?: string): TransitionCheck {
   const rule = TRANSITIONS[action];
   if (!rule) return { ok: false, code: 'UNKNOWN_ACTION', reason: 'Unknown action' };
+  // Super Admin: publish or schedule straight away, own stories included. An admin's story must have
+  // been submitted first (drafts still being written are not published over the writer's head).
+  if ((action === 'publish' || action === 'schedule') && isSuperAdmin(actor) && actor.permissions.has('articles.publish') && SUPER_ADMIN_DIRECT_FROM.includes(article.status)) {
+    const unsubmitted = article.status === 'DRAFT' || article.status === 'RETURNED_FOR_REVISION';
+    if (!unsubmitted || article.authorId === actor.id) return { ok: true, to: rule.to };
+  }
   if (!rule.from.includes(article.status))
     return { ok: false, code: 'INVALID_TRANSITION', reason: `Cannot ${rule.label.toLowerCase()} an article that is ${article.status.replace(/_/g, ' ').toLowerCase()}` };
   const isAuthor = article.authorId === actor.id;

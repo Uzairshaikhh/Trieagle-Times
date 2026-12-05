@@ -198,6 +198,24 @@ const NA_PERMS = [...FULL.flatMap((m) => ACTIONS[m].map((a) => `${m}.${a}`)), 'h
   const audit = JSON.stringify((await call('/audit?pageSize=100', { token: sa })).json);
   check('audit trail: submit, corrections, rejection, approval, final PDF, download', ['issue.submit', 'issue.request_corrections', 'issue.reject', 'issue.approve_publish', 'issue.export.final', 'issue.export.download'].every((a) => audit.includes(a)));
 
+
+  // ── Articles: Super Admin publishes directly; admins' stories go through Approvals ──
+  const story = async (token, headline) => {
+    let x = (await call('/articles', { method: 'POST', token, body: { language: 'en', headline, categoryId: cats[0].id } })).json;
+    x = (await call(`/articles/${x.id}`, { method: 'PATCH', token, body: { expectedVersion: x.version, summary: 'A summary long enough to publish this story.', body: doc(P, P), featuredMediaId: photo.id } })).json;
+    return x;
+  };
+  const own = await story(sa, 'Super Admin story published directly');
+  const direct = await call(`/articles/${own.id}/transitions`, { method: 'POST', token: sa, body: { action: 'publish' } });
+  check('Super Admin publishes their own story straight from draft (no review)', direct.json?.status === 'PUBLISHED', JSON.stringify(direct.json).slice(0, 160));
+  const adm = await story(na, 'Admin story waiting for the Super Admin');
+  check('an admin’s unfinished draft cannot be published over their head', (await call(`/articles/${adm.id}/transitions`, { method: 'POST', token: sa, body: { action: 'publish' } })).status >= 400);
+  await call(`/articles/${adm.id}/transitions`, { method: 'POST', token: na, body: { action: 'submit' } });
+  check('the submitted story appears in the Super Admin’s Approvals list', (await call('/articles?status=SUBMITTED&pageSize=50', { token: sa })).json.items.some((x) => x.id === adm.id));
+  const one = await call(`/articles/${adm.id}/transitions`, { method: 'POST', token: sa, body: { action: 'publish' } });
+  check('the Super Admin publishes it in one click (no review steps)', one.json?.status === 'PUBLISHED');
+  check('Approvals page loads', (await fetch('http://localhost:3001/super-admin/approvals')).status === 200);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {

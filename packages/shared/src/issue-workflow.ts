@@ -40,7 +40,9 @@ export const ISSUE_TRANSITIONS = {
   submit: { from: ['DRAFT', 'IN_DESIGN', 'REVISION_REQUESTED'], to: 'PENDING_APPROVAL', permissions: ['issues.submit'], label: 'Submit to Super Admin for approval', snapshot: true, gate: 'submit' },
   request_corrections: { from: ['PENDING_APPROVAL'], to: 'REVISION_REQUESTED', permissions: ['issues.approve'], label: 'Request corrections', commentRequired: true },
   reject: { from: ['PENDING_APPROVAL'], to: 'REJECTED', permissions: ['issues.approve'], label: 'Reject', commentRequired: true },
-  approve_publish: { from: ['PENDING_APPROVAL'], to: 'PUBLISHED', permissions: ['issues.approve', 'issues.publish', 'issues.export_print'], label: 'Approve and publish', snapshot: true, gate: 'publish' },
+  // The Super Admin may also publish an issue they prepared themselves, without submitting it to
+  // themselves first; the submission checks then run before the publication checks.
+  approve_publish: { from: ['PENDING_APPROVAL', 'DRAFT', 'IN_DESIGN', 'REVISION_REQUESTED'], to: 'PUBLISHED', permissions: ['issues.approve', 'issues.publish', 'issues.export_print'], label: 'Approve and publish', snapshot: true, gate: 'publish' },
   allow_resubmission: { from: ['REJECTED'], to: 'IN_DESIGN', permissions: ['issues.approve'], label: 'Allow a corrected resubmission', commentRequired: true, newVersion: true },
   archive: { from: ['PUBLISHED'], to: 'ARCHIVED', permissions: ['issues.archive'], label: 'Archive' },
 } as const satisfies Record<string, IssueTransition>;

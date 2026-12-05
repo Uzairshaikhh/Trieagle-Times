@@ -52,6 +52,9 @@ app = FastAPI(title="TRIEAGLE TIMES IndicTrans2 server")
 processor = IndicProcessor(inference=True)
 _loaded = {}
 _lock = threading.Lock()
+# One translation at a time: on a small CPU server, parallel requests only compete for the same core
+# and multiply memory use (each beam search holds its own buffers). Others wait their turn.
+_infer = threading.Lock()
 
 
 def direction(src: str, tgt: str) -> str:
@@ -92,6 +95,11 @@ def translate(body: TranslateIn):
         raise HTTPException(400, "Source and target are the same")
     key = direction(body.src_lang, body.tgt_lang)
     tok, model = load(key)
+    with _infer:
+        return _translate(body, key, tok, model)
+
+
+def _translate(body: "TranslateIn", key: str, tok, model):
     started = time.time()
     out: List[str] = []
     # Empty strings are kept in place so the output always has one item per input.

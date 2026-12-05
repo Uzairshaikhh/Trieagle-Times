@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { translationSource, type Para, type SubjectType, type TFields } from '@trieagle/database';
 import { EPAPER_LANGUAGES, UI_STRINGS_EN, toWebVtt, type Cue } from '@trieagle/shared';
@@ -34,6 +35,53 @@ export class TranslationPublicService {
     if (!l || !l.websiteEnabled || NATIVE.includes(code)) throw new NotFoundException();
     return l;
   }
+  /** Normalised form used for matching: one space between words, trimmed. */
+  static normalise(t: string) {
+    return t.normalize('NFC').replace(/\s+/g, ' ').trim();
+  }
+  private pairCache = new Map<string, { at: number; ok: boolean }>();
+  private async pairOk(code: string) {
+    const c = this.pairCache.get(code);
+    if (c && Date.now() - c.at < 60_000) return c.ok;
+    const l = await this.prisma.siteLanguage.findUnique({ where: { code } });
+    const p = await this.prisma.translationPair.findUnique({ where: { source_target: { source: 'en', target: code } } });
+    const ok = Boolean(l?.websiteEnabled && !NATIVE.includes(code) && p?.enabled && p.verified);
+    this.pairCache.set(code, { at: Date.now(), ok });
+    return ok;
+  }
+  /**
+   * Translations of page texts into a switched-on language. Texts not translated yet are queued
+   * (the media worker translates them with the self-hosted engine) and returned as null.
+   * Only texts containing Latin letters are accepted (that is what the English page shows); the
+   * queue is capped so the public endpoint cannot be used to flood the engine.
+   */
+  async strings(code: string, texts: string[]) {
+    if (!(await this.pairOk(code))) throw new NotFoundException();
+    const items = texts.map((t) => TranslationPublicService.normalise(String(t ?? '')));
+    const keyOf = (t: string) => createHash('sha1').update(t).digest('hex');
+    const wanted = [...new Set(items.filter((t) => t.length >= 2 && /[A-Za-z]{2}/.test(t)))];
+    const rows = wanted.length ? await this.prisma.stringTranslation.findMany({ where: { lang: code, hash: { in: wanted.map(keyOf) } }, select: { hash: true, text: true, status: true } }) : [];
+    const byHash = new Map(rows.map((r) => [r.hash, r]));
+    const missing = wanted.filter((t) => !byHash.has(keyOf(t)));
+    let pending = rows.filter((r) => r.status === 'QUEUED').length;
+    if (missing.length) {
+      const queued = await this.prisma.stringTranslation.count({ where: { status: 'QUEUED' } });
+      const room = Math.max(0, 20_000 - queued);
+      const add = missing.slice(0, Math.min(room, 200));
+      if (add.length) await this.prisma.stringTranslation.createMany({ data: add.map((t) => ({ lang: code, hash: keyOf(t), source: t })), skipDuplicates: true });
+      pending += add.length;
+    }
+    return {
+      items: items.map((t) => {
+        const r = byHash.get(keyOf(t));
+        if (r?.status !== 'DONE' || !r.text) return null;
+        // The engine sometimes ends a menu word with a full stop ("घर." for "Home"): drop it when the original has none.
+        return /[.!?।]$/.test(t) ? r.text : r.text.replace(/\s*[.।۔]+$/, '');
+      }),
+      pending,
+    };
+  }
+
   async ui(code: string) {
     const l = await this.lang(code);
     const t = await this.prisma.contentTranslation.findUnique({ where: { subjectType_subjectId_targetLang: { subjectType: 'UI', subjectId: 'ui', targetLang: code } } });

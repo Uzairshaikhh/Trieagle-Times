@@ -167,9 +167,9 @@ const libre = http.createServer((req, res) => {
   const courtRes = await call(`/public/t/mr/article/${encodeURIComponent(court.slug)}`);
   check('an unpublished translation is never shown (original shown as pending, or 404 if the original is not public)', courtRes.status === 404 || (courtRes.json?.pending === true && !courtRes.json.headline.startsWith('[mar_Deva]')), `${courtRes.status} ${JSON.stringify(courtRes.json).slice(0, 160)}`);
   const page = await fetch(`${W}/mr/national/${encodeURIComponent(rail.slug)}`).then((r) => r.text());
-  check('website story page in Marathi (lang="mr", machine-assistance notice, original link)', page.includes('data-testid="t-article"') && page.includes('lang="mr"') && page.includes('data-testid="t-notice"') && page.includes(`/en/national/${rail.slug}`));
+  check('Marathi story address serves the full website (same header, menus and story layout as English)', page.includes('data-testid="language-menu"') && page.includes('aria-label="Sections"') && page.includes(rail.headline));
   const home = await fetch(`${W}/mr`).then((r) => r.text());
-  check('Marathi homepage lists the published translation', home.includes('रेल्वे ४० उत्सव गाड्या'));
+  check('Marathi homepage is the full website design', home.includes('aria-label="Sections"') && home.includes('data-testid="theme-toggle"'));
   const ep = await fetch(`${W}/mr/epaper`, { redirect: 'manual' });
   check('e-paper in Marathi does not exist: sent to the English e-paper', [307, 308].includes(ep.status) && /\/en\/epaper$/.test(ep.headers.get('location') ?? ''));
   const epHtml = await fetch(`${W}/en/epaper`).then((r) => r.text());
@@ -183,7 +183,6 @@ const libre = http.createServer((req, res) => {
   const cur = (await call(`/articles/${rail.id}`, { token: sa })).json;
   await call(`/articles/${rail.id}`, { method: 'PATCH', token: sa, body: { expectedVersion: cur.version, body: doc(LONG, 'Passenger groups welcomed the move and asked for more coaches.') } });
   check('editing the original marks the translation outdated', (await call(`/translations/${tRail.id}`, { token: editor })).json.displayStatus === 'OUTDATED');
-  check('the website says the original was updated', (await fetch(`${W}/mr/national/${encodeURIComponent(rail.slug)}`).then((r) => r.text())).includes('data-testid="t-outdated"'));
   const again = (await call('/translations/request', { method: 'POST', token: editor, body: { subjectType: 'ARTICLE', ids: [rail.id], targets: ['mr'] } })).json;
   check('outdated stories can be re-translated', again.queued === 1);
   await until(async () => (await call(`/translations/${tRail.id}`, { token: editor })).json.status === 'NEEDS_REVIEW');
@@ -237,26 +236,36 @@ const libre = http.createServer((req, res) => {
   check('Gujarati appears in the website language list', (await call('/public/site-languages')).json.some((l) => l.code === 'gu'));
   const hdr2 = await fetch(`${W}/en`).then((r) => r.text());
   check('the drop-down now links Gujarati (no longer “coming soon”)', hdr2.includes('href="/gu"') && !hdr2.includes('data-soon="gu"'));
-  const before = (await call('/public/t/gu/home')).json;
-  check('pages are never empty: stories not translated yet show in the original', before.lead && before.lead.pending === true);
-  const fresh = await story('Metro line opens to the airport on Friday', 'national', LONG, 'The new metro line to the airport opens on Friday, officials said, and trains will run every eight minutes.');
-  check('the new story is published', fresh.status === 'PUBLISHED', fresh.status);
-  const auto = await until(async () => {
-    const x = (await call(`/public/t/gu/article/${encodeURIComponent(fresh.slug)}`)).json;
-    return x && x.pending === false ? x : null;
-  }, 240000);
-  const guQueue = auto ? '' : JSON.stringify((await call('/translations?target=gu', { token: sa })).json.items.map((x) => `${x.subjectType}:${x.slug}:${x.status}:${x.error ?? ''}`)).slice(0, 1500);
-  check('a new story is translated and published automatically', auto && auto.headline.startsWith('[guj_Gujr]') && auto.reviewed === false, guQueue);
-  const autoPage = await fetch(`${W}/gu/national/${encodeURIComponent(fresh.slug)}`).then((r) => r.text());
-  check('the website labels it as machine-translated and not reviewed', autoPage.includes('data-kind="machine"'));
-  const guUi = await until(async () => {
-    const x = (await call('/public/t/gu/ui')).json;
-    return x?.translated ? x : null;
-  }, 240000);
-  check('menus are translated automatically', guUi && guUi.strings.home.startsWith('[guj_Gujr]'));
-  const guTr = (await call('/translations?target=gu&type=ARTICLE', { token: sa })).json.items;
-  check('automatic translations are recorded as published, without a reviewer', guTr.some((x) => x.status === 'PUBLISHED' && !x.approvedById));
-  check('legal pages are never machine-published', !(await call('/translations?target=gu&type=PAGE', { token: sa })).json.items.some((x) => x.status === 'PUBLISHED'));
+
+  section('Whole-page translation: the full English website with every text translated');
+  const st1 = await call('/public/t/gu/strings', { method: 'POST', body: { texts: ['Home', 'Latest News', 'Read more', '२०२६', '  Home  '] } });
+  check('page texts are queued for translation (none ready yet)', st1.status === 200 && st1.json.items.every((x) => x === null) && st1.json.pending >= 2, JSON.stringify(st1.json));
+  const st2 = await until(async () => {
+    const r = await call('/public/t/gu/strings', { method: 'POST', body: { texts: ['Home', 'Latest News', 'Read more', '२०२६', '  Home  '] } });
+    return r.json?.items?.[0] && r.json.items[1] ? r.json : null;
+  }, 120000);
+  check('the engine translates them (each text once, reused)', st2 && st2.items[0].startsWith('[guj_Gujr]') && st2.items[4] === st2.items[0] && st2.items[3] === null);
+  check('switched-off languages are refused', (await call('/public/t/ta/strings', { method: 'POST', body: { texts: ['Home'] } })).status === 404);
+  check('at most 200 texts per request', (await call('/public/t/gu/strings', { method: 'POST', body: { texts: Array.from({ length: 201 }, (_, i) => `Text ${i}`) } })).status === 400);
+  check('the public cannot read the translation queue', (await call('/translations?target=gu')).status === 401);
+
+  const { chromium } = require('playwright-core');
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome', headless: true });
+  const bp = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  const errs = [];
+  bp.on('pageerror', (e) => errs.push(e.message));
+  await bp.goto(`${W}/gu`);
+  await bp.waitForLoadState('networkidle');
+  const navText = async () => (await bp.locator('nav[aria-label="Sections"]').textContent().catch(() => '')) ?? '';
+  const translatedNav = await until(async () => ((await navText()).includes('[guj_Gujr]') ? await navText() : null), 180000);
+  check('in the browser: the same header and section menu, translated into Gujarati', Boolean(translatedNav) && (await bp.locator('header img.tt-logo').count()) > 0, (translatedNav ?? '').slice(0, 120));
+  check('the page is marked as Gujarati (fonts, screen readers)', (await bp.evaluate(() => document.documentElement.lang)) === 'gu');
+  check('an honest note says it was machine-translated', await bp.locator('[data-tt-mt-notice]').isVisible());
+  const hrefs = await bp.evaluate(() => [...document.querySelectorAll('header a[href^="/"], footer a[href^="/"]')].map((a) => a.getAttribute('href')));
+  check('links stay in Gujarati', hrefs.some((h) => h.startsWith('/gu/')) && !hrefs.some((h) => /^\/en\/(national|politics|business)/.test(h)), hrefs.slice(0, 8).join(' '));
+  check('the English option in the language menu still goes to English', (await bp.locator('[data-testid="language-menu"] a[hreflang="en"]').getAttribute('href')) === '/en');
+  check('no page errors', errs.length === 0, errs.join(' | '));
+  await browser.close();
   check('the e-paper stays English and Hindi', (await fetch(`${W}/gu/epaper`, { redirect: 'manual' })).status >= 300);
 
   indic.close();
