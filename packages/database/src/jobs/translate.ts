@@ -7,6 +7,7 @@
  * Engines are servers the publisher runs (IndicTrans2 / Ollama / LibreTranslate) — no paid APIs.
  */
 import { createHash } from 'node:crypto';
+import { articleBodySchema, bodyToPlainText, countWords, sanitizeArticleBody, slugify } from '@trieagle/validation';
 import type { PrismaClient } from '@prisma/client';
 import { UI_STRINGS_EN, checkTranslation, splitSentences, translateSentences, type Cue, type EngineConfig, type GlossaryEntry, type SiteLanguageDef, type TranslationEngine } from '@trieagle/shared';
 
@@ -103,6 +104,8 @@ export interface TranslationSettings {
    * Legal pages are never machine-published.
    */
   auto: { enabled: boolean };
+  /** Every published English story gets an automatic Hindi version on the Hindi site (publisher's choice). */
+  autoHindi: { enabled: boolean };
 }
 export const DEFAULT_TRANSLATION_SETTINGS: TranslationSettings = {
   engines: {
@@ -112,6 +115,7 @@ export const DEFAULT_TRANSLATION_SETTINGS: TranslationSettings = {
   },
   review: { secondPersonForSensitive: true },
   auto: { enabled: true },
+  autoHindi: { enabled: true },
 };
 export async function translationSettings(prisma: PrismaClient): Promise<TranslationSettings> {
   const s = (await prisma.systemSetting.findUnique({ where: { key: 'translation.settings' } }))?.value as Partial<TranslationSettings> | undefined;
@@ -124,6 +128,7 @@ export async function translationSettings(prisma: PrismaClient): Promise<Transla
     },
     review: { ...d.review, ...(s?.review ?? {}) },
     auto: { ...d.auto, ...(s?.auto ?? {}) },
+    autoHindi: { ...d.autoHindi, ...(s?.autoHindi ?? {}) },
   };
 }
 
@@ -178,8 +183,12 @@ export async function translateFields(cfg: EngineConfig, fields: TFields, src: S
   const result: TFields = JSON.parse(JSON.stringify(fields));
   const warnings: string[] = [];
   let k = 0;
+  // IndicTrans2 sometimes glues quotation marks to the neighbouring words ("ने'दूसरा'फिल्म"):
+  // put the spaces back for Indian-script output (English text is left as it is).
+  const spaceQuotes = (t: string) =>
+    tgt.script === 'Latn' ? t : t.replace(/(\S)(['"‘“])(\S[^'"‘’“”]*?)(['"’”])(?=\S)/gu, (_m, a: string, o: string, mid: string, c: string) => `${a} ${o}${mid}${c} `).replace(/(\S)(['"‘“])(?=\S[^'"‘’“”]*?['"’”])/gu, '$1 $2');
   for (const u of units) {
-    const t = out.slice(k, k + u.sentences.length).join(' ');
+    const t = spaceQuotes(out.slice(k, k + u.sentences.length).join(' '));
     k += u.sentences.length;
     if (u.idx === null) result[u.key] = t;
     else {
@@ -335,9 +344,182 @@ export async function stringTranslationTick(prisma: PrismaClient): Promise<boole
   return true;
 }
 
+// ── Automatic Hindi versions of English stories ──────────────────────────────────────────
+/** Builds a story body from translated paragraphs (lists regrouped; embeds kept as they were). */
+function parasToDoc(paras: Para[]) {
+  const content: unknown[] = [];
+  let list: unknown[] | null = null;
+  const text = (t: string) => (t ? [{ type: 'text', text: t }] : []);
+  for (const p of paras) {
+    if (p.kind === 'li') {
+      if (!list) content.push({ type: 'bulletList', content: (list = []) });
+      list.push({ type: 'listItem', content: [{ type: 'paragraph', content: text(p.text ?? '') }] });
+      continue;
+    }
+    list = null;
+    if (p.kind === 'embed') content.push(p.node);
+    else if (p.kind === 'h') content.push({ type: 'heading', attrs: { level: 2 }, content: text(p.text ?? '') });
+    else if (p.kind === 'quote') content.push({ type: 'blockquote', content: [{ type: 'paragraph', content: text(p.text ?? '') }] });
+    else content.push({ type: 'paragraph', content: text(p.text ?? '') });
+  }
+  return { type: 'doc', content };
+}
+async function uniqueHindiSlug(prisma: PrismaClient, base: string) {
+  const root = slugify(base) || 'story';
+  for (let i = 1; i < 500; i++) {
+    const slug = i === 1 ? root : `${root}-${i}`;
+    if (!(await prisma.article.findUnique({ where: { language_slug: { language: 'hi', slug } }, select: { id: true } }))) return slug;
+  }
+  return `${root}-${Date.now()}`;
+}
+const autoHindiFailures = new Map<string, number>();
+let autoHindiIdleUntil = 0;
+
+/**
+ * One unit of automatic-Hindi work:
+ *  1. a published English story without a Hindi version gets one (translated, published, linked);
+ *  2. an automatic Hindi version whose English story changed is re-translated — unless an editor
+ *     has edited the Hindi version since (then it is left alone);
+ *  3. when the English story is unpublished or archived, its automatic Hindi version follows.
+ * The featured photo's Hindi alt text is filled from the English one when missing.
+ */
+export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
+  if (Date.now() < autoHindiIdleUntil) return false;
+  const s = await translationSettings(prisma);
+  if (!s.autoHindi.enabled || !s.engines.INDICTRANS2.enabled) {
+    autoHindiIdleUntil = Date.now() + 30_000;
+    return false;
+  }
+  // 3. Follow the English story's status.
+  const stale = await prisma.$queryRaw<{ id: string; status: string; estatus: string }[]>`
+    SELECT h.id, h.status::text AS status, e.status::text AS estatus FROM articles h JOIN articles e ON e.id = h.auto_translated_from_id
+    WHERE h.auto_written_version = h.version AND h.status = 'PUBLISHED' AND e.status <> 'PUBLISHED' LIMIT 1`;
+  if (stale[0]) {
+    const to = stale[0].estatus === 'ARCHIVED' ? 'ARCHIVED' : 'APPROVED';
+    await prisma.article.update({ where: { id: stale[0].id }, data: { status: to as never, ...(to === 'ARCHIVED' ? { archivedAt: new Date() } : {}), version: { increment: 1 }, autoWrittenVersion: { increment: 1 } } });
+    return true;
+  }
+  const back = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT h.id FROM articles h JOIN articles e ON e.id = h.auto_translated_from_id
+    WHERE h.auto_written_version = h.version AND h.status <> 'PUBLISHED' AND e.status = 'PUBLISHED' LIMIT 1`;
+  if (back[0]) {
+    await prisma.article.update({ where: { id: back[0].id }, data: { status: 'PUBLISHED', archivedAt: null, publishedAt: new Date(), version: { increment: 1 }, autoWrittenVersion: { increment: 1 } } });
+    return true;
+  }
+  // 2. Updated English stories (automatic, untouched Hindi versions only).
+  const changed = await prisma.$queryRaw<{ id: string; eid: string }[]>`
+    SELECT h.id, e.id AS eid FROM articles h JOIN articles e ON e.id = h.auto_translated_from_id
+    WHERE h.auto_written_version = h.version AND e.status = 'PUBLISHED' AND e.updated_at > h.updated_at LIMIT 5`;
+  let target: { enId: string; hiId: string | null } | null = null;
+  for (const c of changed) {
+    const src = await translationSource(prisma, 'ARTICLE', c.eid);
+    const h = await prisma.article.findUnique({ where: { id: c.id }, select: { autoSourceHash: true } });
+    if (src && h && src.hash !== h.autoSourceHash) {
+      target = { enId: c.eid, hiId: c.id };
+      break;
+    }
+    // Same content (e.g. only a workflow change): mark as seen.
+    await prisma.$executeRaw`UPDATE articles SET updated_at = now() WHERE id = ${c.id}::uuid`;
+  }
+  // 1. English stories without a Hindi version, newest first.
+  if (!target) {
+    const fresh = await prisma.article.findMany({
+      where: { language: 'en', status: 'PUBLISHED', OR: [{ storyGroupId: null }, { storyGroup: { articles: { none: { language: 'hi' } } } }] },
+      orderBy: { publishedAt: 'desc' },
+      select: { id: true },
+      take: 20,
+    });
+    const next = fresh.find((a) => (autoHindiFailures.get(a.id) ?? 0) < Date.now());
+    if (!next) {
+      autoHindiIdleUntil = Date.now() + 15_000;
+      return false;
+    }
+    target = { enId: next.id, hiId: null };
+  }
+  const en = await prisma.article.findUnique({ where: { id: target.enId }, include: { editions: { include: { edition: true } }, featuredMedia: true } });
+  if (!en) return false;
+  try {
+    const src = await translationSource(prisma, 'ARTICLE', en.id);
+    if (!src) return false;
+    const [sl, tl] = [await languageDef(prisma, 'en'), await languageDef(prisma, 'hi')];
+    if (!sl || !tl) throw new Error('Unknown language');
+    const cfg = await engineConfig(prisma, 'INDICTRANS2');
+    const r = await translateFields(cfg, src.fields, sl, tl, await glossary(prisma));
+    const f = r.fields;
+    const str = (k: string) => (typeof f[k] === 'string' && (f[k] as string).trim() ? (f[k] as string) : null);
+    const parsed = articleBodySchema.safeParse(parasToDoc((f['body'] as Para[] | undefined) ?? []));
+    if (!parsed.success) throw new Error(`Translated body invalid: ${parsed.error.issues[0]?.message}`);
+    const body = sanitizeArticleBody(parsed.data);
+    const bodyText = bodyToPlainText(body);
+    const headline = str('headline') ?? en.headline;
+    // Photo: Hindi description from the English one when missing (needed for publication).
+    if (en.featuredMedia && !en.featuredMedia.altTextHi && en.featuredMedia.altTextEn) {
+      const alt = await translateFields(cfg, { alt: en.featuredMedia.altTextEn }, sl, tl, []);
+      const altHi = typeof alt.fields['alt'] === 'string' ? (alt.fields['alt'] as string) : null;
+      if (altHi) await prisma.media.update({ where: { id: en.featuredMedia.id }, data: { altTextHi: altHi } });
+    }
+    const common = {
+      headline,
+      subheadline: str('subheadline'),
+      summary: str('summary'),
+      seoTitle: str('seoTitle'),
+      seoDescription: str('seoDescription'),
+      featuredCaption: str('caption'),
+      body: body as object,
+      bodyText,
+      wordCount: countWords(bodyText),
+      categoryId: en.categoryId,
+      subcategoryId: en.subcategoryId,
+      featuredMediaId: en.featuredMediaId,
+      featuredCredit: en.featuredCredit,
+      reporterId: en.reporterId,
+      isBreaking: en.isBreaking,
+      isFeatured: en.isFeatured,
+      isSponsored: en.isSponsored,
+      sponsorLabel: en.sponsorLabel,
+      autoSourceHash: src.hash,
+    };
+    const now = new Date();
+    if (target.hiId) {
+      const h = await prisma.article.findUnique({ where: { id: target.hiId }, select: { version: true } });
+      await prisma.article.update({ where: { id: target.hiId }, data: { ...common, version: (h?.version ?? 0) + 1, autoWrittenVersion: (h?.version ?? 0) + 1 } });
+    } else {
+      const groupId = en.storyGroupId ?? (await prisma.storyGroup.create({ data: {} })).id;
+      if (!en.storyGroupId) await prisma.article.update({ where: { id: en.id }, data: { storyGroupId: groupId, updatedAt: en.updatedAt } });
+      // Hindi editions with the same address as the English story's editions.
+      const hiEditions = await prisma.edition.findMany({ where: { slug: { in: en.editions.map((x) => x.edition.slug) }, publication: { language: 'hi' } }, select: { id: true } });
+      await prisma.article.create({
+        data: {
+          ...common,
+          language: 'hi',
+          slug: await uniqueHindiSlug(prisma, headline),
+          status: 'PUBLISHED',
+          publishedAt: now,
+          firstPublishedAt: now,
+          authorId: en.authorId,
+          editorId: en.editorId,
+          storyGroupId: groupId,
+          editorialNotes: `Automatic Hindi version, machine-translated from the English story (IndicTrans2 · ${r.model}). Editing it here makes it a normal, reviewed article that is no longer updated automatically.`,
+          autoTranslatedFromId: en.id,
+          autoWrittenVersion: 1,
+          version: 1,
+          editions: { create: hiEditions.map((e) => ({ editionId: e.id })) },
+        },
+      });
+    }
+    autoHindiFailures.delete(en.id);
+  } catch (e) {
+    // Engine busy or story not translatable right now: try this story again in 10 minutes.
+    autoHindiFailures.set(en.id, Date.now() + 10 * 60_000);
+    console.error(JSON.stringify({ svc: 'auto-hindi', article: en.id, error: (e as Error).message }));
+  }
+  return true;
+}
+
 /** One unit of translation work per call (worker loop). Returns true when something was done. */
 export async function translationTick(prisma: PrismaClient): Promise<boolean> {
   if (await stringTranslationTick(prisma)) return true; // readers are waiting for these
+  if (await autoHindiTick(prisma)) return true;
   await prisma.contentTranslation.updateMany({ where: { status: 'TRANSLATING', startedAt: { lt: new Date(Date.now() - 60 * 60_000) } }, data: { status: 'QUEUED' } });
   // Menus and section names first, then in queue order (the sweep queues the newest stories first,
   // in small batches, so a new story waits at most one batch behind the backlog).

@@ -110,7 +110,7 @@ const libre = http.createServer((req, res) => {
   check('paid/external translation endpoints are refused', (await call('/translation/settings', { method: 'PUT', token: sa, body: { engines: { INDICTRANS2: { endpoint: 'https://translation.googleapis.com' } } } })).json?.code === 'NOT_LOCAL');
   check('non-commercial model licences are refused (Qwen2.5 3B)', (await call('/translation/settings', { method: 'PUT', token: sa, body: { engines: { OLLAMA: { model: 'qwen2.5:3b' } } } })).json?.code === 'MODEL_LICENCE');
   // The review-first workflow is tested first (automatic mode off); automatic mode at the end.
-  await call('/translation/settings', { method: 'PUT', token: sa, body: { auto: { enabled: false }, engines: { INDICTRANS2: { enabled: true, endpoint: 'http://127.0.0.1:11560' }, LIBRETRANSLATE: { enabled: true, endpoint: 'http://127.0.0.1:11561' } } } });
+  await call('/translation/settings', { method: 'PUT', token: sa, body: { auto: { enabled: false }, autoHindi: { enabled: false }, engines: { INDICTRANS2: { enabled: true, endpoint: 'http://127.0.0.1:11560' }, LIBRETRANSLATE: { enabled: true, endpoint: 'http://127.0.0.1:11561' } } } });
   const eng = (await call('/translation/engines', { token: sa })).json;
   check('engine status: IndicTrans2 connected (MIT), LibreTranslate licence NOT recorded', eng.INDICTRANS2.reachable && /MIT/.test(eng.INDICTRANS2.licence) && /NOT RECORDED/.test(eng.LIBRETRANSLATE.licence));
   check('Marathi cannot go on the website before a verified pair', (await call('/translation/languages/mr', { method: 'PATCH', token: sa, body: { websiteEnabled: true } })).json?.code === 'NO_VERIFIED_PAIR');
@@ -267,6 +267,34 @@ const libre = http.createServer((req, res) => {
   check('no page errors', errs.length === 0, errs.join(' | '));
   await browser.close();
   check('the e-paper stays English and Hindi', (await fetch(`${W}/gu/epaper`, { redirect: 'manual' })).status >= 300);
+
+  section('Automatic Hindi version of every English story (publisher’s choice)');
+  await call('/translation/settings', { method: 'PUT', token: sa, body: { autoHindi: { enabled: true } } });
+  const enS = await story('Coastal road opens a new lane for buses', 'national', LONG, 'Officials said the bus lane will cut travel time by twenty minutes.');
+  const findHi = async () => (await call('/articles?language=hi&pageSize=100', { token: sa })).json.items.find((x) => x.headline.startsWith('[hin_Deva]') && x.headline.includes('Coastal road'));
+  const hiS = await until(findHi, 120000);
+  check('publishing an English story creates its Hindi version automatically', Boolean(hiS) && hiS.status === 'PUBLISHED', JSON.stringify(hiS ?? null).slice(0, 160));
+  const hiFull = hiS ? (await call(`/articles/${hiS.id}`, { token: sa })).json : null;
+  check('same section and photo, linked to the English story', hiFull && hiFull.categoryId === enS.categoryId && (await call(`/public/article/en/${encodeURIComponent(enS.slug)}`)).json?.counterpart?.language === 'hi');
+  const hiPage = hiS ? await fetch(`${W}/hi/national/${encodeURIComponent(hiS.slug)}`).then((r) => r.text()) : '';
+  check('the Hindi page says it was machine-translated', hiPage.includes('data-testid="machine-translated"'));
+  // The English story changes → the Hindi version follows.
+  const enNow = (await call(`/articles/${enS.id}`, { token: sa })).json;
+  await call(`/articles/${enS.id}`, { method: 'PATCH', token: sa, body: { expectedVersion: enNow.version, headline: 'Coastal road opens two new lanes for buses' } });
+  const hiUpd = await until(async () => {
+    const x = await findHi();
+    return x && x.headline.includes('two new lanes') ? x : null;
+  }, 120000);
+  check('editing the English story updates the Hindi version', Boolean(hiUpd));
+  // An editor edits the Hindi version → it is never overwritten again.
+  const hiNow = (await call(`/articles/${hiS.id}`, { token: sa })).json;
+  await call(`/articles/${hiS.id}`, { method: 'PATCH', token: sa, body: { expectedVersion: hiNow.version, headline: 'तटीय सड़क पर बसों के लिए दो नई लेन' } });
+  const en2 = (await call(`/articles/${enS.id}`, { token: sa })).json;
+  await call(`/articles/${enS.id}`, { method: 'PATCH', token: sa, body: { expectedVersion: en2.version, headline: 'Coastal road opens three new lanes for buses' } });
+  await wait(30000); // longer than the worker's check interval
+  check('a Hindi version edited by a person is not overwritten', (await call(`/articles/${hiS.id}`, { token: sa })).json.headline === 'तटीय सड़क पर बसों के लिए दो नई लेन');
+  const hiPage2 = await fetch(`${W}/hi/national/${encodeURIComponent(hiS.slug)}`).then((r) => r.text());
+  check('…and no longer shows the machine-translation note', !hiPage2.includes('data-testid="machine-translated"'));
 
   indic.close();
   libre.close();

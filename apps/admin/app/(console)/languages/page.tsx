@@ -10,7 +10,7 @@ import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 
 interface Lang { code: string; name: string; nativeName: string; script: string; direction: string; indicCode: string | null; group: string; websiteEnabled: boolean }
 interface Pair { id: string; source: string; target: string; engine: string; enabled: boolean; verified: boolean; verifiedAt: string | null; lastTestAt: string | null; lastTestOk: boolean | null; sampleSource: string | null; sampleOutput: string | null; testError: string | null; notes: string | null }
-interface Settings { auto?: { enabled: boolean }; engines: { INDICTRANS2: { enabled: boolean; endpoint: string }; LIBRETRANSLATE: { enabled: boolean; endpoint: string; licence: { name: string; note: string; recordedBy: string; recordedAt: string } | null }; OLLAMA: { enabled: boolean; model: string } }; review: { secondPersonForSensitive: boolean } }
+interface Settings { auto?: { enabled: boolean }; autoHindi?: { enabled: boolean }; engines: { INDICTRANS2: { enabled: boolean; endpoint: string }; LIBRETRANSLATE: { enabled: boolean; endpoint: string; licence: { name: string; note: string; recordedBy: string; recordedAt: string } | null }; OLLAMA: { enabled: boolean; model: string } }; review: { secondPersonForSensitive: boolean } }
 interface Engines { INDICTRANS2: { enabled: boolean; reachable: boolean; licence: string }; LIBRETRANSLATE: { enabled: boolean; reachable: boolean; languages: string[]; licence: string }; OLLAMA: { enabled: boolean; reachable: boolean; model: string; installed: string[]; licence: string } }
 const ENGINE_LABEL: Record<string, string> = { INDICTRANS2: 'IndicTrans2 (AI4Bharat)', LIBRETRANSLATE: 'LibreTranslate', OLLAMA: 'Local LLM (Ollama)' };
 
@@ -160,6 +160,12 @@ export default function LanguagesPage() {
       <h2 className="mb-2 border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Website languages</h2>
       {settings && (
         <div className="mb-4 space-y-3 border border-border bg-paper p-4 text-[13.5px]" data-testid="auto-mode">
+          <label className="flex items-start gap-2" data-testid="auto-hindi">
+            <input type="checkbox" checked={settings.autoHindi?.enabled !== false} disabled={!manage} onChange={(e) => void run(() => api('/translation/settings', { method: 'PUT', body: JSON.stringify({ autoHindi: { enabled: e.target.checked } }) }), e.target.checked ? 'Automatic Hindi versions on.' : 'Automatic Hindi versions off.')} className="mt-0.5" />
+            <span>
+              <strong>Automatic Hindi version of every English story</strong> — when an English story is published, its Hindi version is translated and published on the Hindi site within about a minute, linked to the English story (“Read in Hindi”). It updates itself when the English story changes, unless an editor has edited the Hindi version. Readers see that it was machine-translated until an editor edits it.
+            </span>
+          </label>
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={Boolean(settings.auto?.enabled)} disabled={!manage} onChange={(e) => void run(() => api('/translation/settings', { method: 'PUT', body: JSON.stringify({ auto: { enabled: e.target.checked } }) }), e.target.checked ? 'Automatic mode on.' : 'Automatic mode off: new translations wait for review.')} className="mt-0.5" />
             <span>

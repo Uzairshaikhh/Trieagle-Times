@@ -33,6 +33,7 @@ class SettingsDto {
   @IsOptional() @ValidateNested() @Type(() => EnginesDto) engines?: EnginesDto;
   @IsOptional() @ValidateNested() @Type(() => ReviewDto) review?: ReviewDto;
   @IsOptional() @ValidateNested() @Type(() => AutoDto) auto?: AutoDto;
+  @IsOptional() @ValidateNested() @Type(() => AutoDto) autoHindi?: AutoDto;
 }
 class LicenceDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(2, 120) name!: string;

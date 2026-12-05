@@ -43,7 +43,7 @@ export class TranslationService {
   settings() {
     return translationSettings(this.prisma);
   }
-  async setSettings(dto: { engines?: Partial<{ INDICTRANS2: Partial<TranslationSettings['engines']['INDICTRANS2']>; LIBRETRANSLATE: Partial<{ enabled: boolean; endpoint: string }>; OLLAMA: Partial<TranslationSettings['engines']['OLLAMA']> }>; review?: Partial<TranslationSettings['review']>; auto?: Partial<TranslationSettings['auto']> }, u: AuthenticatedUser) {
+  async setSettings(dto: { engines?: Partial<{ INDICTRANS2: Partial<TranslationSettings['engines']['INDICTRANS2']>; LIBRETRANSLATE: Partial<{ enabled: boolean; endpoint: string }>; OLLAMA: Partial<TranslationSettings['engines']['OLLAMA']> }>; review?: Partial<TranslationSettings['review']>; auto?: Partial<TranslationSettings['auto']>; autoHindi?: Partial<TranslationSettings['autoHindi']> }, u: AuthenticatedUser) {
     const cur = await this.settings();
     const def = <T extends object>(o: T | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
     const next: TranslationSettings = {
@@ -54,6 +54,7 @@ export class TranslationService {
       },
       review: { ...cur.review, ...def(dto.review) },
       auto: { ...cur.auto, ...def(dto.auto) },
+      autoHindi: { ...cur.autoHindi, ...def(dto.autoHindi) },
     };
     for (const e of [next.engines.INDICTRANS2.endpoint, next.engines.LIBRETRANSLATE.endpoint])
       if (!isLocalEndpoint(e)) throw new BadRequestException({ message: 'Only a translation server on this computer or the office network can be used (free, self-hosted — no paid or external services).', code: 'NOT_LOCAL' });

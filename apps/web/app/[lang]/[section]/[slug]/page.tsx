@@ -46,6 +46,7 @@ interface Article {
   editions: string[];
   relatedVideos: VideoCard[];
   counterpart: { language: string; headline: string; path: string } | null;
+  machineTranslated?: boolean;
 }
 type P = Promise<{ lang: string; section: string; slug: string }>;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
@@ -131,6 +132,12 @@ export default async function ArticlePage({ params }: { params: P }) {
             {a.editions.length > 0 && <span>{lang === 'hi' ? 'संस्करण' : 'Edition'}: {a.editions.join(', ')}</span>}
             {a.counterpart && <Link href={a.counterpart.path} hrefLang={a.counterpart.language} className="ml-auto font-semibold text-brand-navy-fg hover:underline">{ui.readIn} →</Link>}
           </div>
+          {a.machineTranslated && (
+            <p className="mt-4 border-s-[3px] border-warning bg-warning-tint px-4 py-2 text-[13.5px]" data-testid="machine-translated">
+              {lang === 'hi' ? 'यह ख़बर अंग्रेज़ी से मशीन द्वारा स्वचालित रूप से अनुवादित की गई है और संपादकों द्वारा जाँची नहीं गई है। ' : 'This story was translated automatically by machine and has not been reviewed by our editors. '}
+              {a.counterpart && <Link href={a.counterpart.path} hrefLang={a.counterpart.language} className="font-semibold underline">{lang === 'hi' ? 'मूल अंग्रेज़ी ख़बर पढ़ें' : 'Read the original'}</Link>}
+            </p>
+          )}
           {a.image && (
             <figure className="mt-6">
               <Picture img={a.image} ratio={a.image.width && a.image.height ? `${a.image.width}/${a.image.height}` : '3/2'} priority sizes="(min-width:1024px) 780px, 100vw" />

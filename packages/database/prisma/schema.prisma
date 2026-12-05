@@ -942,6 +942,11 @@ model Article {
   firstPublishedAt DateTime? @map("first_published_at") @db.Timestamptz(3)
   archivedAt       DateTime? @map("archived_at") @db.Timestamptz(3)
   version          Int       @default(1)
+  /// Automatic Hindi version: the English story it was machine-translated from (null = written by a person).
+  autoTranslatedFromId String? @map("auto_translated_from_id") @db.Uuid
+  autoSourceHash       String? @map("auto_source_hash")
+  /// Version written by the machine; when an editor edits the article, version moves on and auto-updates stop.
+  autoWrittenVersion   Int?    @map("auto_written_version")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -970,6 +975,7 @@ model Article {
   @@index([reporterId])
   @@index([authorId, status])
   @@index([scheduledFor])
+  @@index([autoTranslatedFromId])
   @@map("articles")
 }
 

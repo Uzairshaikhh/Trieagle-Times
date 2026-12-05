@@ -24,7 +24,8 @@
     "@prisma/client": "~6.19.0",
     "@node-rs/argon2": "^2.0.2",
     "@trieagle/shared": "0.1.0",
-    "@trieagle/template-schema": "0.1.0"
+    "@trieagle/template-schema": "0.1.0",
+    "@trieagle/validation": "0.1.0"
   },
   "devDependencies": {
     "prisma": "~6.19.0",

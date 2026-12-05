@@ -534,6 +534,8 @@ export class PublicContentService {
       corrections: a.corrections.map((c) => ({ kind: c.kind, note: c.note, at: c.createdAt.toISOString() })),
       related: [...related.map((r) => this.card(r)), ...more],
       counterpart: counterpart ? { language: counterpart.language, headline: counterpart.headline, path: `/${counterpart.language}/${counterpart.category.slug}/${encodeURIComponent(counterpart.slug)}` } : null,
+      /** Automatic Hindi version not yet edited by a person: the page says it is machine-translated. */
+      machineTranslated: Boolean(a.autoTranslatedFromId && a.autoWrittenVersion === a.version),
     };
   }
 
