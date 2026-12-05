@@ -52,6 +52,11 @@ export class PublicSiteController {
   editions(@Param('lang') l: string) {
     return this.prisma.edition.findMany({ where: { isActive: true, publication: { language: lang(l), frequency: 'DAILY' } }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], select: { id: true, slug: true, name: true, type: true } });
   }
+  /** News by date (India time). ?date=YYYY-MM-DD, default today. */
+  @Public() @Get('by-date/:lang')
+  byDate(@Param('lang') l: string, @Query('date') date?: string) {
+    return this.content.byDate(lang(l), date);
+  }
   @Public() @Get('latest/:lang')
   latest(@Param('lang') l: string, @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number) {
     return this.content.latestList(lang(l), pageNo(page));

@@ -14,6 +14,11 @@ export function timeAgo(iso: string | null, lang: LanguageCode, now = Date.now()
   if (m < 24 * 60) return rtf.format(-Math.floor(m / 60), 'hour');
   return shortDate(iso, lang);
 }
+/** Date and time of a story on cards: "5 Dec 2026, 10:42 am" (India time). */
+export function cardDate(iso: string | null, lang: LanguageCode) {
+  if (!iso) return '';
+  return new Intl.DateTimeFormat(loc(lang), { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ }).format(new Date(iso));
+}
 export const shortDate = (iso: string, lang: LanguageCode) => new Intl.DateTimeFormat(loc(lang), { day: 'numeric', month: 'short', timeZone: TZ }).format(new Date(iso));
 export const longDateTime = (iso: string, lang: LanguageCode) =>
   new Intl.DateTimeFormat(loc(lang), { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: TZ, timeZoneName: 'short' }).format(new Date(iso));

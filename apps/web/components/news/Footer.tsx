@@ -35,6 +35,7 @@ export async function Footer({ lang }: { lang: LanguageCode }) {
             <li><Link href={`/${lang}/videos`} className="hover:text-brand-red-fg">{d.ui.videos}</Link></li>
             <li><Link href={`/${lang}/photos`} className="hover:text-brand-red-fg">{d.ui.photos}</Link></li>
             <li><Link href={`/${lang}/latest`} className="hover:text-brand-red-fg">{d.ui.latest}</Link></li>
+            <li><Link href={`/${lang}/date`} className="hover:text-brand-red-fg">{lang === 'hi' ? 'तारीख़ के अनुसार ख़बरें' : 'News by date'}</Link></li>
           </ul>
         </nav>
         <nav aria-label="Trieagle Times">

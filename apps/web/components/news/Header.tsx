@@ -73,7 +73,7 @@ export function Header({ lang, editions, edition, active, languages = [] }: { la
       {/* Utility strip */}
       <div className="border-b border-t-[3px] border-border border-t-brand-red bg-warm">
         <div className="mx-auto flex h-9 max-w-[1280px] items-center justify-between gap-3 px-4 text-[12.5px] text-ink-2 lg:px-6">
-          <span className="truncate">{formatDateLine(lang)}</span>
+          <Link href={`/${lang}/date`} className="truncate hover:text-ink hover:underline" title={lang === 'hi' ? 'तारीख़ के अनुसार ख़बरें' : 'News by date'}>{formatDateLine(lang)}</Link>
           <div className="flex shrink-0 items-center gap-4">
             <EditionPicker lang={lang} editions={editions} current={edition} label={ui.yourEdition} allLabel={ui.allIndia} />
             <Link href={`/${other}`} hrefLang={other} lang={other} className="font-semibold text-ink hover:text-brand-red-fg">{d.switchTo}</Link>
@@ -101,6 +101,7 @@ export function Header({ lang, editions, edition, active, languages = [] }: { la
               <li><Link href={`/${lang}/city`} className="block py-2.5">{labels.city}</Link></li>
               <li><Link href={`/${lang}/opinion`} className="block py-2.5">{labels.opinion}</Link></li>
               <li><Link href={`/${lang}/latest`} className="block py-2.5">{ui.latest}</Link></li>
+              <li><Link href={`/${lang}/date`} className="block py-2.5">{lang === 'hi' ? 'तारीख़ अनुसार' : 'By date'}</Link></li>
               <li><Link href={`/${lang}/videos`} className="block py-2.5">{ui.videos}</Link></li>
               <li><Link href={`/${lang}/photos`} className="block py-2.5">{ui.photos}</Link></li>
               <li><Link href={`/${lang}/shorts`} className="block py-2.5">Shorts</Link></li>
@@ -178,6 +179,7 @@ export function Header({ lang, editions, edition, active, languages = [] }: { la
               <Link href={`/${lang}/podcasts`} className={ddLink}>{lang === 'hi' ? 'पॉडकास्ट' : 'Podcasts'}</Link>
               <Link href={`/${lang}/opinion`} className={ddLink}>{labels.opinion}</Link>
               <Link href={`/${lang}/latest`} className={ddLink}>{ui.latest}</Link>
+              <Link href={`/${lang}/date`} className={ddLink}>{lang === 'hi' ? 'तारीख़ के अनुसार ख़बरें' : 'News by date'}</Link>
               <hr className="my-1.5 border-border" />
               <Link href={`/${lang}/team`} className={ddLink}>{ui.team}</Link>
               <Link href={`/${lang}/careers`} className={ddLink}>{d.footer.careers}</Link>

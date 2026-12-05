@@ -1,5 +1,5 @@
 import { FOOTER_PAGE_ORDER, fillContact, fillContactText, type SiteContact } from '@trieagle/shared';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { vimeoEmbedUrl, youTubeEmbedUrl, youTubeThumbnail } from '@trieagle/shared';
 import { Prisma, type Language, type Media } from '@trieagle/database';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -357,6 +357,26 @@ export class PublicContentService {
   private async page(where: Prisma.ArticleWhereInput, page: number, pageSize = 20) {
     const [items, total] = await Promise.all([this.cards(where, pageSize, (page - 1) * pageSize), this.prisma.article.count({ where })]);
     return { items, total, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) };
+  }
+
+  /**
+   * News by date: every story published on one day (India time), newest first, with the nearest
+   * earlier and later days that have stories (for previous / next).
+   */
+  async byDate(language: Language, date?: string) {
+    const ist = (d: Date) => new Date(d.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const now = new Date();
+    const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ist(now);
+    const start = new Date(`${day}T00:00:00+05:30`);
+    if (isNaN(start.getTime())) throw new BadRequestException({ message: 'Invalid date', code: 'INVALID_DATE' });
+    const end = new Date(Math.min(start.getTime() + 86_400_000, now.getTime() + 1));
+    const base = { language, status: 'PUBLISHED' as const };
+    const [items, prev, next] = await Promise.all([
+      start > now ? Promise.resolve([]) : this.cards({ ...base, publishedAt: { gte: start, lt: end } }, 300, 0),
+      this.prisma.article.findFirst({ where: { ...base, publishedAt: { lt: start } }, orderBy: { publishedAt: 'desc' }, select: { publishedAt: true } }),
+      this.prisma.article.findFirst({ where: { ...base, publishedAt: { gte: new Date(start.getTime() + 86_400_000), lte: now } }, orderBy: { publishedAt: 'asc' }, select: { publishedAt: true } }),
+    ]);
+    return { date: day, today: ist(now), items, previous: prev?.publishedAt ? ist(prev.publishedAt) : null, next: next?.publishedAt ? ist(next.publishedAt) : null };
   }
 
   async latestList(language: Language, page: number) {

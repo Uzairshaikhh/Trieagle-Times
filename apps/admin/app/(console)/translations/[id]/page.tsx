@@ -1,5 +1,6 @@
 'use client';
 
+import { useLeaveGuard } from '@/lib/use-leave-guard';
 import Link from 'next/link';
 import { use, useEffect, useState } from 'react';
 import { Badge, Button } from '@trieagle/ui';
@@ -37,6 +38,8 @@ export default function TranslationReview({ params }: { params: Promise<{ id: st
     const h = setInterval(() => void reload(), 4000);
     return () => clearInterval(h);
   }, [t?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Before any early return (hooks must always run in the same order).
+  useLeaveGuard(Boolean(t && draft && JSON.stringify(draft) !== JSON.stringify(t.fields)), 'You have unsaved changes in this translation. Leave without saving?');
   if (!t) return <p className="text-[13px] text-ink-2">Loading…</p>;
   const tl = langs?.find((l) => l.code === t.targetLang);
   const sl = langs?.find((l) => l.code === t.sourceLang);

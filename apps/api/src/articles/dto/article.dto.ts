@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsBoolean, IsDate, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsBoolean, IsDate, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, MaxLength, Min , Matches } from 'class-validator';
 import { ARTICLE_ACTIONS, ARTICLE_STATUSES, type ArticleAction, type ArticleStatusKey } from '@trieagle/shared';
 import { PageQueryDto } from '../../common/dto/pagination.dto.js';
 
@@ -68,4 +68,8 @@ export class ArticleQueryDto extends PageQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) q?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(({ value }) => value === 'true' || value === true) @IsBoolean() mine?: boolean;
   @ApiPropertyOptional({ enum: ['updated', 'published', 'created'] }) @IsOptional() @IsIn(['updated', 'published', 'created']) sort?: 'updated' | 'published' | 'created';
+  /** Date filter (India time, inclusive): YYYY-MM-DD. */
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) from?: string;
+  @ApiPropertyOptional() @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
+  @ApiPropertyOptional({ enum: ['published', 'created', 'updated'] }) @IsOptional() @IsIn(['published', 'created', 'updated']) dateField?: 'published' | 'created' | 'updated';
 }

@@ -163,6 +163,15 @@ export class ArticlesService {
       ...(q.q
         ? { OR: [{ headline: { contains: q.q, mode: 'insensitive' } }, { slug: { contains: q.q.toLowerCase() } }, { summary: { contains: q.q, mode: 'insensitive' } }] }
         : {}),
+      // Date filter, whole days in India time (from and to inclusive).
+      ...(q.from || q.to
+        ? {
+            [q.dateField === 'created' ? 'createdAt' : q.dateField === 'updated' ? 'updatedAt' : 'publishedAt']: {
+              ...(q.from ? { gte: new Date(`${q.from}T00:00:00+05:30`) } : {}),
+              ...(q.to ? { lt: new Date(new Date(`${q.to}T00:00:00+05:30`).getTime() + 86_400_000) } : {}),
+            },
+          }
+        : {}),
     };
     const orderBy: Prisma.ArticleOrderByWithRelationInput =
       q.sort === 'published' ? { publishedAt: { sort: 'desc', nulls: 'last' } } : q.sort === 'created' ? { createdAt: 'desc' } : { updatedAt: 'desc' };

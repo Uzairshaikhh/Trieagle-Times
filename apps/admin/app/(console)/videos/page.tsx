@@ -1,5 +1,6 @@
 'use client';
 
+import { useLeaveGuard } from '@/lib/use-leave-guard';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Badge, Button, Field, cx } from '@trieagle/ui';
@@ -77,12 +78,7 @@ export default function VideosPage() {
 
   // Warn before closing the tab while an upload is running.
   const active = uploads.some((u) => ['preparing', 'uploading', 'finishing'].includes(u.state));
-  useEffect(() => {
-    if (!active) return;
-    const h = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', h);
-    return () => window.removeEventListener('beforeunload', h);
-  }, [active]);
+  useLeaveGuard(Boolean(active), 'A video is still uploading. Leaving this page stops the upload. Leave anyway?');
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();

@@ -44,6 +44,9 @@ export function ArticleList({ mine = false }: { mine?: boolean }) {
   const [language, setLanguage] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [q, setQ] = useState('');
+  const [dateField, setDateField] = useState<'published' | 'created' | 'updated'>('published');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const params = new URLSearchParams({ page: String(page), pageSize: '25' });
   if (status !== 'ALL') params.set('status', status);
@@ -51,6 +54,11 @@ export function ArticleList({ mine = false }: { mine?: boolean }) {
   if (categoryId) params.set('categoryId', categoryId);
   if (q) params.set('q', q);
   if (mine) params.set('mine', 'true');
+  if (from || to) {
+    params.set('dateField', dateField);
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+  }
   const { data, error, loading } = useApi<ListResponse>(`/articles?${params}`);
   const { data: cats } = useApi<Cat[]>(can('categories.read') ? '/categories' : null);
   const total = data ? Object.values(data.statusCounts).reduce((a, b) => a + b, 0) : 0;
@@ -99,6 +107,16 @@ export function ArticleList({ mine = false }: { mine?: boolean }) {
           onChange={(e) => reset(() => setQ(e.target.value))}
           className="h-9 w-72 rounded-sm border border-border bg-paper px-3 text-sm focus:border-navy focus:outline-none"
         />
+        <fieldset className="flex flex-wrap items-center gap-2 text-sm" aria-label="Date">
+          <select aria-label="Which date" value={dateField} onChange={(e) => reset(() => setDateField(e.target.value as 'published' | 'created' | 'updated'))} className="h-9 rounded-sm border border-border bg-paper px-2 text-sm">
+            <option value="published">Published</option>
+            <option value="created">Created</option>
+            <option value="updated">Last edited</option>
+          </select>
+          <label className="flex items-center gap-1">from <input type="date" aria-label="From date" value={from} max={to || undefined} onChange={(e) => reset(() => setFrom(e.target.value))} className="h-9 rounded-sm border border-border bg-paper px-2 text-sm" /></label>
+          <label className="flex items-center gap-1">to <input type="date" aria-label="To date" value={to} min={from || undefined} onChange={(e) => reset(() => setTo(e.target.value))} className="h-9 rounded-sm border border-border bg-paper px-2 text-sm" /></label>
+          {(from || to) && <button type="button" onClick={() => reset(() => { setFrom(''); setTo(''); })} className="text-[13px] text-navy underline">clear dates</button>}
+        </fieldset>
         <select aria-label="Language" value={language} onChange={(e) => reset(() => setLanguage(e.target.value))} className="h-9 rounded-sm border border-border bg-paper px-2 text-sm">
           <option value="">All languages</option>
           <option value="en">English</option>

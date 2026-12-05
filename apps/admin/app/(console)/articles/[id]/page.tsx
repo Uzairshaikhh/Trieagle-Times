@@ -1,5 +1,7 @@
 'use client';
 
+import { PhotoAltEditor } from '@/components/PhotoAltEditor';
+import { useLeaveGuard } from '@/lib/use-leave-guard';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AssistPanel, CaptionIdeas } from '@/components/AssistPanel';
@@ -177,13 +179,7 @@ export default function ArticleEditorPage() {
 
   // Structural comparison: JSONB reorders keys, so string equality would report phantom changes.
   const dirty = useMemo(() => Boolean(article && draft && !sameJson(toDraft(article), draft)), [article, draft]);
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  useLeaveGuard(dirty, 'You have unsaved changes in this story. Leave without saving?\n\nChoose Cancel, then Save, to keep them.');
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
 
@@ -546,9 +542,10 @@ export default function ArticleEditorPage() {
                 <Field label="Caption" name="featuredCaption" value={draft.featuredCaption ?? ''} onChange={(e) => set('featuredCaption', e.target.value || null)} readOnly={!editable} />
                 <CaptionIdeas mediaId={draft.featuredMediaId} language={lang} disabled={!editable} onUse={(c) => set('featuredCaption', c)} />
                 <Field label="Credit" name="featuredCredit" value={draft.featuredCredit ?? ''} onChange={(e) => set('featuredCredit', e.target.value || null)} readOnly={!editable} />
+                {draft.featuredMediaId && <PhotoAltEditor mediaId={draft.featuredMediaId} editable={editable} />}
                 {draft.featuredMediaId && (
-                  <Link href={`/media?focus=${draft.featuredMediaId}`} className="text-[12px] text-navy hover:underline">
-                    Edit alt text in the media library →
+                  <Link href={`/media?focus=${draft.featuredMediaId}`} target="_blank" rel="noopener" className="text-[12px] text-navy hover:underline">
+                    Open this photo in the media library (new tab) ↗
                   </Link>
                 )}
               </>

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { LanguageCode } from '@trieagle/shared';
 import { cx } from '@trieagle/ui';
 import type { Card, Img } from '@/lib/site';
-import { timeAgo } from '@/lib/format';
+import { cardDate } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
 /** Fixed-ratio image box: never stretches, crops with object-cover, lazy unless `priority`. */
@@ -52,7 +52,7 @@ export function Meta({ card, lang, className }: { card: Card; lang: LanguageCode
   return (
     <p className={cx('text-[12px] text-ink-2', className)}>
       {card.byline && <span>{card.byline} · </span>}
-      <time dateTime={card.publishedAt ?? undefined}>{timeAgo(card.publishedAt, lang)}</time>
+      <time dateTime={card.publishedAt ?? undefined}>{cardDate(card.publishedAt, lang)}</time>
     </p>
   );
 }
@@ -125,7 +125,7 @@ export function TextStory({ card, lang, index, showTime = true }: { card: Card; 
         </Link>
         {showTime && (
           <p className="mt-0.5 text-[12px] text-ink-2">
-            <time dateTime={card.publishedAt ?? undefined}>{timeAgo(card.publishedAt, lang)}</time>
+            <time dateTime={card.publishedAt ?? undefined}>{cardDate(card.publishedAt, lang)}</time>
           </p>
         )}
       </div>
@@ -172,6 +172,7 @@ export function OverlayStory({ card, lang, size = 'lg', priority }: { card: Card
             {card.headline}
           </Heading>
           {size === 'xl' && card.summary && <span className="mt-2 hidden max-w-2xl text-[15px] leading-snug text-white/85 md:block">{card.summary}</span>}
+          {card.publishedAt && <time dateTime={card.publishedAt} className="mt-2 block text-[12px] text-white/80">{cardDate(card.publishedAt, lang)}</time>}
         </span>
       </Link>
     </article>
