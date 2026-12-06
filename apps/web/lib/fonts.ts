@@ -8,7 +8,7 @@ import '@fontsource-variable/source-serif-4/wght-italic.css';
 import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/noto-serif-devanagari/wght.css';
 import '@fontsource/mukta/400.css';
-import '@fontsource/mukta/500.css';
+// Mukta 500 is not loaded: medium text uses 400, which looks almost the same and saves ~125 KB per Hindi page.
 import '@fontsource/mukta/600.css';
 import '@fontsource/mukta/700.css';
 import '@fontsource/mukta/800.css';
