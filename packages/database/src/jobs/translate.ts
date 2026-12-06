@@ -418,8 +418,8 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
       target = { enId: c.eid, hiId: c.id };
       break;
     }
-    // Same content (e.g. only a workflow change): mark as seen.
-    await prisma.$executeRaw`UPDATE articles SET updated_at = now() WHERE id = ${c.id}::uuid`;
+    // Same content (e.g. only a workflow or date change): follow the English date, mark as seen.
+    await prisma.$executeRaw`UPDATE articles h SET updated_at = now(), published_at = e.published_at FROM articles e WHERE h.id = ${c.id}::uuid AND e.id = ${c.eid}::uuid`;
   }
   // 1. English stories without a Hindi version, newest first.
   if (!target) {
@@ -482,7 +482,7 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
     const now = new Date();
     if (target.hiId) {
       const h = await prisma.article.findUnique({ where: { id: target.hiId }, select: { version: true } });
-      await prisma.article.update({ where: { id: target.hiId }, data: { ...common, version: (h?.version ?? 0) + 1, autoWrittenVersion: (h?.version ?? 0) + 1 } });
+      await prisma.article.update({ where: { id: target.hiId }, data: { ...common, publishedAt: en.publishedAt ?? now, version: (h?.version ?? 0) + 1, autoWrittenVersion: (h?.version ?? 0) + 1 } });
     } else {
       const groupId = en.storyGroupId ?? (await prisma.storyGroup.create({ data: {} })).id;
       if (!en.storyGroupId) await prisma.article.update({ where: { id: en.id }, data: { storyGroupId: groupId, updatedAt: en.updatedAt } });
@@ -494,8 +494,9 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
           language: 'hi',
           slug: await uniqueHindiSlug(prisma, headline),
           status: 'PUBLISHED',
-          publishedAt: now,
-          firstPublishedAt: now,
+          // Same date as the English story (it may be an older story added now).
+          publishedAt: en.publishedAt ?? now,
+          firstPublishedAt: en.firstPublishedAt ?? en.publishedAt ?? now,
           authorId: en.authorId,
           editorId: en.editorId,
           storyGroupId: groupId,

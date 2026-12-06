@@ -48,6 +48,11 @@ export class TransitionDto {
   @ApiProperty({ enum: ARTICLE_ACTIONS }) @IsIn(ARTICLE_ACTIONS as unknown as string[]) action!: ArticleAction;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) comment?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() scheduledFor?: Date;
+  /** Publish: the date and time shown to readers (past dates allowed, e.g. older news added now). */
+  @ApiPropertyOptional() @IsOptional() @Type(() => Date) @IsDate() publishedAt?: Date;
+}
+export class PublishedAtDto {
+  @ApiProperty() @Type(() => Date) @IsDate() publishedAt!: Date;
 }
 
 export class CorrectionDto {

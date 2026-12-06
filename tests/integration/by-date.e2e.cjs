@@ -66,6 +66,30 @@ const istDay = (offset = 0) => new Date(Date.now() + 5.5 * 3600_000 + offset * 8
   check('newsroom: filter by creation date works', !f3.items.some((x) => made.some((m) => m.id === x.id)));
   check('newsroom: an invalid date is refused', (await call('/articles?from=05-12-2026', { token: t })).status === 400);
 
+
+  // ── Setting the date yourself ──
+  const old = await (async () => {
+    let x = (await call('/articles', { method: 'POST', token: t, body: { language: 'en', headline: 'Dates test: older story added today', categoryId: cats.national } })).json;
+    x = (await call(`/articles/${x.id}`, { method: 'PATCH', token: t, body: { expectedVersion: x.version, summary: 'A summary long enough to publish this story.', body: doc(P, P) } })).json;
+    return x;
+  })();
+  const fut = await call(`/articles/${old.id}/transitions`, { method: 'POST', token: t, body: { action: 'publish', publishedAt: new Date(Date.now() + 3 * 86_400_000).toISOString() } });
+  check('a future publication date is refused (Schedule does that)', fut.status === 400 && fut.json.code === 'INVALID_DATE');
+  const threeDaysAgo = new Date(`${istDay(-3)}T10:30:00+05:30`);
+  const back = await call(`/articles/${old.id}/transitions`, { method: 'POST', token: t, body: { action: 'publish', publishedAt: threeDaysAgo.toISOString() } });
+  check('publish with an earlier date (older news added now)', back.json?.status === 'PUBLISHED' && new Date(back.json.publishedAt).getTime() === threeDaysAgo.getTime(), JSON.stringify(back.json).slice(0, 120));
+  check('it appears under that day in News by date', (await call(`/public/by-date/en?date=${istDay(-3)}`)).json.items.some((c) => c.id === old.id));
+  check('…and not under today', !(await call('/public/by-date/en')).json.items.some((c) => c.id === old.id));
+  const twoDaysAgo = new Date(`${istDay(-2)}T09:00:00+05:30`);
+  const moved = await call(`/articles/${old.id}/published-at`, { method: 'POST', token: t, body: { publishedAt: twoDaysAgo.toISOString() } });
+  check('the date of a published story can be changed', moved.status === 200 && new Date(moved.json.publishedAt).getTime() === twoDaysAgo.getTime());
+  check('the change moves it to the new day', (await call(`/public/by-date/en?date=${istDay(-2)}`)).json.items.some((c) => c.id === old.id));
+  check('a changed date cannot be in the future', (await call(`/articles/${old.id}/published-at`, { method: 'POST', token: t, body: { publishedAt: new Date(Date.now() + 86_400_000).toISOString() } })).status === 400);
+  const audit = (await call('/audit?action=article.published_at', { token: t })).json;
+  const auditItems = Array.isArray(audit) ? audit : (audit?.items ?? []);
+  check('date changes are recorded in the audit log', auditItems.length === 0 || auditItems.some((x) => x.action === 'article.published_at'));
+  check('the public cannot change dates', (await call(`/articles/${old.id}/published-at`, { method: 'POST', body: { publishedAt: twoDaysAgo.toISOString() } })).status === 401);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => {

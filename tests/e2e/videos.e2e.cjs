@@ -140,8 +140,12 @@ const ff = (args) => execFileSync(FFMPEG, ['-v', 'error', '-y', ...args], { stdi
   check('video actually plays on the public page', played.t > 0.5 && played.w > 0, JSON.stringify(played));
   check('video streams with range requests (206)', ranges.includes(206), ranges.join(','));
   check('quality menu offered', await web.getByRole('button', { name: 'Video quality' }).isVisible());
-  await web.waitForTimeout(800);
-  check('a real play is counted', (await call(`/videos/${wideItem.id}`, { token })).json.viewCount >= 1);
+  let counted = 0;
+  for (let k = 0; k < 20 && counted < 1; k++) {
+    await web.waitForTimeout(500);
+    counted = (await call(`/videos/${wideItem.id}`, { token })).json.viewCount;
+  }
+  check('a real play is counted', counted >= 1, String(counted));
   await web.screenshot({ path: path.join(OUT, 'web-video-page.png'), fullPage: true });
 
   // ── Website: article with the embedded video
@@ -153,23 +157,29 @@ const ff = (args) => execFileSync(FFMPEG, ['-v', 'error', '-y', ...args], { stdi
 
   // ── Website: TRIEAGLE SHORTS
   await web.goto(`${WEB}/en/shorts`);
-  await web.getByTestId('shorts-feed').waitFor();
-  const shortsCount = await web.getByTestId('shorts-feed').locator('section').count();
-  check('Shorts feed lists the vertical shorts', shortsCount === 2, String(shortsCount));
+  // Computer: details · player · up next (no full-width dark panel, nothing scrolls downwards).
+  const desk = web.getByTestId('shorts-desktop');
+  await desk.waitFor();
+  const upNext = await desk.getByRole('complementary').locator('li').count();
+  check('Shorts on a computer: one short playing with the rest listed under "Up next"', upNext === 1, String(upNext));
   await web.waitForTimeout(1500);
-  const first = await web.getByTestId('shorts-feed').locator('section').first().locator('video').evaluate((el) => ({ paused: el.paused, muted: el.muted, w: el.videoWidth, h: el.videoHeight }));
+  const first = await desk.locator('video').evaluate((el) => ({ paused: el.paused, muted: el.muted, w: el.videoWidth, h: el.videoHeight }));
   check('the first short autoplays muted in 9:16', !first.paused && first.muted && first.h > first.w, JSON.stringify(first));
-  const frame = await web.getByTestId('shorts-feed').locator('[data-frame]').first().boundingBox();
+  const frame = await desk.locator('[data-frame]').boundingBox();
   check('the frame is vertical (not a stretched landscape box)', frame.height > frame.width * 1.6, `${Math.round(frame.width)}x${Math.round(frame.height)}`);
-  await web.getByTestId('shorts-mute').first().click();
-  check('unmute button works', await web.getByTestId('shorts-feed').locator('section').first().locator('video').evaluate((el) => !el.muted));
+  const bg = await desk.evaluate((el) => getComputedStyle(el).backgroundColor);
+  check('no dark full-width panel around the video', bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent', bg);
+  await web.getByTestId('shorts-mute').click();
+  check('unmute button works', await desk.locator('video').evaluate((el) => !el.muted));
   const startUrl = web.url();
+  const y0 = await web.evaluate(() => scrollY);
+  const firstSrc = await desk.locator('video').getAttribute('src');
   await web.getByTestId('shorts-next').click();
   await web.waitForTimeout(1500);
-  check('next button moves to the next short (link updates)', web.url() !== startUrl && web.url().includes('start='));
-  await web.keyboard.press('ArrowUp');
+  check('next switches the short in place (link updates, page does not scroll down)', web.url() !== startUrl && web.url().includes('start=') && (await desk.locator('video').getAttribute('src')) !== firstSrc && (await web.evaluate(() => scrollY)) === y0);
+  await web.keyboard.press('ArrowLeft');
   await web.waitForTimeout(1200);
-  check('arrow keys navigate', web.url() === startUrl || web.url().includes('start='));
+  check('arrow keys navigate', (await desk.locator('video').getAttribute('src')) === firstSrc);
   await web.screenshot({ path: path.join(OUT, 'web-shorts.png') });
 
   // ── Mobile

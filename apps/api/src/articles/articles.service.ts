@@ -471,9 +471,12 @@ export class ArticlesService {
       case 'unschedule':
         Object.assign(data, { scheduledFor: null, scheduledById: null });
         break;
-      case 'publish':
-        Object.assign(data, { publishedAt: now, firstPublishedAt: a.firstPublishedAt ?? now, scheduledFor: null, scheduledById: null, editorId: a.editorId ?? user.id });
+      case 'publish': {
+        // A chosen date (e.g. older news being added now) is shown to readers; default is now.
+        const at = dto.publishedAt ? this.checkPublicationDate(dto.publishedAt) : now;
+        Object.assign(data, { publishedAt: at, firstPublishedAt: a.firstPublishedAt ?? at, scheduledFor: null, scheduledById: null, editorId: a.editorId ?? user.id });
         break;
+      }
       case 'archive':
         data.archivedAt = now;
         break;
@@ -596,6 +599,23 @@ export class ArticlesService {
     const events = await this.prisma.articleWorkflowEvent.findMany({ where: { articleId: id }, orderBy: { createdAt: 'desc' } });
     const names = new Map((await this.prisma.user.findMany({ where: { id: { in: events.map((e) => e.actorId) } }, select: { id: true, displayName: true } })).map((u) => [u.id, u.displayName]));
     return events.map((e) => ({ ...e, actor: names.get(e.actorId) ?? 'Unknown' }));
+  }
+
+  /** A publication date must be real: not in the future (use Schedule) and not before 1990. */
+  private checkPublicationDate(at: Date) {
+    if (isNaN(at.getTime()) || at.getTime() > Date.now() + 60_000) throw new BadRequestException({ message: 'The publication date cannot be in the future. To publish later, use Schedule.', code: 'INVALID_DATE' });
+    if (at.getFullYear() < 1990) throw new BadRequestException({ message: 'Choose a date after 1990', code: 'INVALID_DATE' });
+    return at;
+  }
+
+  /** Change the date shown to readers on a published story (corrections, older news). */
+  async setPublishedAt(id: string, publishedAt: Date, user: AuthenticatedUser) {
+    const a = await this.load(id);
+    if (a.status !== 'PUBLISHED') throw new ConflictException({ message: 'Only a published story’s date can be changed. Set the date when you publish.', code: 'NOT_PUBLISHED' });
+    const at = this.checkPublicationDate(publishedAt);
+    await this.prisma.article.update({ where: { id }, data: { publishedAt: at, firstPublishedAt: a.firstPublishedAt && a.firstPublishedAt < at ? a.firstPublishedAt : at } });
+    await this.audit.log({ action: 'article.published_at', actorId: user.id, entityType: 'Article', entityId: id, metadata: { from: a.publishedAt?.toISOString() ?? null, to: at.toISOString() } });
+    return this.get(id, user);
   }
 
   // ── Corrections ─────────────────────────────────────────────

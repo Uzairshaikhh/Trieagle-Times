@@ -31,6 +31,16 @@ export function ShortsFeed({ initial, lang, pages }: { initial: VideoCard[]; lan
   const [muted, setMuted] = useState(true);
   const [paused, setPaused] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Computers get a side-by-side layout (details · player · up next); phones keep the swipe feed.
+  // Starts false on server and client alike (no hydration mismatch), then follows the screen width.
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const on = () => setDesktop(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   const feed = useRef<HTMLDivElement>(null);
   const videos = useRef(new Map<number, HTMLVideoElement>());
   const hi = lang === 'hi';
@@ -47,12 +57,15 @@ export function ShortsFeed({ initial, lang, pages }: { initial: VideoCard[]; lan
     );
     root.querySelectorAll('[data-index]').forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [items.length]);
+  }, [items.length, desktop]);
 
   // Play the active short, pause the rest; keep the link shareable; load more near the end.
   useEffect(() => {
     videos.current.forEach((v, i) => {
-      if (i === active && !paused) void v.play().catch(() => setPaused(true));
+      v.muted = muted; // must be set before play(): browsers only autoplay muted video
+      // Only a real autoplay block counts as paused; an interrupted play (the clip was still
+      // loading) is retried when the video can play (onCanPlay below).
+      if (i === active && !paused) void v.play().catch((e: DOMException) => e?.name === 'NotAllowedError' && setPaused(true));
       else v.pause();
     });
     const v = items[active];
@@ -68,21 +81,22 @@ export function ShortsFeed({ initial, lang, pages }: { initial: VideoCard[]; lan
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { items: VideoCard[] } | null) => d && setItems((cur) => [...cur, ...d.items.filter((x) => !cur.some((c) => c.slug === x.slug))]));
     }
-  }, [active, paused, items, page, pages, lang]);
+  }, [active, paused, items, page, pages, lang, desktop]); // desktop: the player element is new after the layout switch
 
   useEffect(() => videos.current.forEach((v) => (v.muted = muted)), [muted]);
 
   const go = useCallback((i: number) => {
-    const el = feed.current?.querySelector(`[data-index="${Math.max(0, Math.min(items.length - 1, i))}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const n = Math.max(0, Math.min(items.length - 1, i));
+    if (desktop) setActive(n);
+    else feed.current?.querySelector(`[data-index="${n}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setPaused(false);
-  }, [items.length]);
+  }, [items.length, desktop]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select')) return;
-      if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); go(active + 1); }
-      else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); go(active - 1); }
+      if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'ArrowRight') { e.preventDefault(); go(active + 1); }
+      else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'ArrowLeft') { e.preventDefault(); go(active - 1); }
       else if (e.key === ' ' || e.key === 'k') { e.preventDefault(); setPaused((p) => !p); }
       else if (e.key === 'm') setMuted((m) => !m);
     };
@@ -105,12 +119,151 @@ export function ShortsFeed({ initial, lang, pages }: { initial: VideoCard[]; lan
   }
 
   function fullscreen(i: number) {
-    const el = feed.current?.querySelector<HTMLElement>(`[data-index="${i}"] [data-frame]`);
+    const el = document.querySelector<HTMLElement>(`[data-index="${i}"] [data-frame]`);
     if (document.fullscreenElement) void document.exitFullscreen();
     else void el?.requestFullscreen?.();
   }
 
   const btn = 'flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition hover:bg-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white';
+
+  if (desktop) {
+    const v = items[active];
+    if (!v) return null;
+    const landscape = (v.width ?? 9) > (v.height ?? 16);
+    const pill = 'inline-flex h-10 items-center gap-2 rounded-full border border-border bg-paper px-4 text-[13.5px] font-semibold text-ink transition hover:border-ink-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy';
+    const arrowBase = 'flex h-12 w-12 items-center justify-center rounded-full shadow-sm transition disabled:opacity-30';
+    const arrow = `${arrowBase} border border-border bg-paper text-ink hover:border-ink-2`;
+    const arrowNext = `${arrowBase} bg-brand-red text-white hover:bg-[#a30000]`;
+    const upNext = items.slice(active + 1, active + 9);
+    return (
+      <div className="relative mx-auto grid max-w-[1280px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-8 px-6 pb-10 pt-2" data-testid="shorts-desktop" aria-label={hi ? 'शॉर्ट वीडियो' : 'Short videos'}>
+        {/* Details */}
+        <section className="pt-6" lang={lang}>
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="kicker rounded-sm bg-brand-red px-2 py-0.5 text-white">{v.isBreaking ? (hi ? 'ब्रेकिंग' : 'Breaking') : 'TRIEAGLE SHORTS'}</span>
+            {v.category && <span className="kicker text-brand-red-fg">{v.category.name}</span>}
+          </p>
+          <h2 className="mt-3 font-serif text-[28px] font-bold leading-tight">{v.title}</h2>
+          <p className="mt-2 text-[13.5px] text-ink-2">
+            {[v.reporter?.name, v.location, v.views > 0 ? `${v.views.toLocaleString(hi ? 'hi-IN' : 'en-IN')} ${hi ? 'बार देखा गया' : 'views'}` : null].filter(Boolean).join(' · ')}
+          </p>
+          {v.description && <p className="mt-4 line-clamp-6 whitespace-pre-line text-[15px] leading-relaxed text-ink">{v.description}</p>}
+          <div className="mt-6 flex flex-wrap gap-2">
+            {v.sources.length > 0 && (
+              <>
+                <button type="button" className={pill} onClick={() => setMuted((m) => !m)} aria-pressed={!muted} data-testid="shorts-mute">
+                  <Icon d={muted ? 'M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6' : 'M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14'} />
+                  {muted ? (hi ? 'आवाज़ चालू करें' : 'Unmute') : hi ? 'आवाज़ बंद करें' : 'Mute'}
+                </button>
+                <button type="button" className={pill} onClick={() => setPaused((p) => !p)}>
+                  <Icon d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} filled />
+                  {paused ? (hi ? 'चलाएँ' : 'Play') : hi ? 'रोकें' : 'Pause'}
+                </button>
+                <button type="button" className={pill} onClick={() => fullscreen(active)}>
+                  <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                  {hi ? 'पूर्ण स्क्रीन' : 'Full screen'}
+                </button>
+              </>
+            )}
+            <button type="button" className={pill} onClick={() => void share(v)}>
+              <Icon d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v13" />
+              {hi ? 'शेयर' : 'Share'}
+            </button>
+            <Link href={v.path} className={pill}>
+              <Icon d="M14 3h7v7M21 3l-9 9M10 5H5a1 1 0 00-1 1v13a1 1 0 001 1h13a1 1 0 001-1v-5" />
+              {hi ? 'वीडियो पेज' : 'Video page'}
+            </Link>
+          </div>
+          <p className="mt-6 text-[12.5px] text-ink-2">{hi ? '← → या ↑ ↓ से अगला/पिछला · M से आवाज़' : '← → or ↑ ↓ for next / previous · M to unmute'}</p>
+        </section>
+
+        {/* Player with arrows beside it */}
+        <div className="flex items-center gap-4">
+          <div data-index={active} className="relative">
+            <div data-frame className="relative h-[min(calc(100dvh-230px),760px)] min-h-[480px] overflow-hidden rounded-2xl bg-shade shadow-[0_18px_50px_rgba(1,28,52,0.25)]" style={{ aspectRatio: '9/16' }}>
+              {landscape && v.thumbnail && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={v.thumbnail} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-125 object-cover opacity-50 blur-2xl" />
+              )}
+              {v.sources.length ? (
+                <video
+                  key={v.slug}
+                  ref={(el) => {
+                    videos.current.clear();
+                    if (el) videos.current.set(active, el);
+                  }}
+                  src={srcFor(v)}
+                  poster={v.thumbnail ?? undefined}
+                  muted={muted}
+                  loop
+                  playsInline
+                  autoPlay
+                  preload="auto"
+                  onPlay={() => countView(v.id)}
+                  onCanPlay={(e) => {
+                    const el = e.currentTarget;
+                    el.muted = muted;
+                    if (!paused && el.paused) void el.play().catch(() => undefined);
+                  }}
+                  onClick={() => setPaused((p) => !p)}
+                  className="relative h-full w-full cursor-pointer object-contain"
+                  aria-label={v.title}
+                />
+              ) : v.embedUrl ? (
+                <iframe key={v.slug} src={v.embedUrl} title={v.title} className="relative h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                v.thumbnail && <img src={v.thumbnail} alt="" className="relative h-full w-full object-contain" />
+              )}
+              {paused && v.sources.length > 0 && (
+                <button type="button" onClick={() => setPaused(false)} aria-label={hi ? 'चलाएँ' : 'Play'} className="absolute inset-0 m-auto flex h-20 w-20 items-center justify-center rounded-full bg-black/50 text-white">
+                  <Icon d="M8 5v14l11-7z" filled />
+                </button>
+              )}
+            </div>
+            <p className="mt-2 text-center text-[12.5px] tabular-nums text-ink-2">{active + 1} / {items.length}{page < pages ? '+' : ''}</p>
+          </div>
+          <div className="flex flex-col gap-3">
+            <button type="button" onClick={() => go(active - 1)} disabled={active === 0} aria-label={hi ? 'पिछला शॉर्ट' : 'Previous short'} className={arrow} data-testid="shorts-prev">
+              <Icon d="M6 15l6-6 6 6" />
+            </button>
+            <button type="button" onClick={() => go(active + 1)} disabled={active >= items.length - 1} aria-label={hi ? 'अगला शॉर्ट' : 'Next short'} className={arrowNext} data-testid="shorts-next">
+              <Icon d="M6 9l6 6 6-6" />
+            </button>
+          </div>
+        </div>
+
+        {/* Up next */}
+        <aside className="pt-6" aria-label={hi ? 'आगे देखें' : 'Up next'}>
+          <h3 className="kicker mb-3 border-b-2 border-ink pb-1.5 text-ink">{hi ? 'आगे देखें' : 'Up next'}</h3>
+          {upNext.length ? (
+            <ul className="space-y-3">
+              {upNext.map((x, k) => (
+                <li key={x.slug}>
+                  <button type="button" onClick={() => go(active + 1 + k)} className="group flex w-full gap-3 text-left">
+                    <span className="relative block h-[96px] w-[54px] shrink-0 overflow-hidden rounded-md bg-shade">
+                      {x.thumbnail && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={x.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+                      )}
+                    </span>
+                    <span className="min-w-0">
+                      {x.category && <span className="kicker block text-[10.5px] text-brand-red-fg">{x.category.name}</span>}
+                      <span className="mt-0.5 line-clamp-3 font-serif text-[15px] font-semibold leading-snug group-hover:underline">{x.title}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[13.5px] text-ink-2">{hi ? 'आपने सभी शॉर्ट देख लिए हैं।' : 'You have seen all the shorts.'}</p>
+          )}
+        </aside>
+        {note && <p role="status" className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-paper px-4 py-1.5 text-[13px] font-semibold text-ink shadow">{note}</p>}
+        <p className="sr-only" aria-live="polite">{v.title}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="relative">

@@ -135,6 +135,12 @@ const Counter = ({ value, max, ideal }: { value: string | null; max: number; ide
   return <span className={cx('text-[11px] tabular-nums', n > max ? 'text-danger' : ideal && n > ideal ? 'text-warning' : 'text-ink-2')}>{n}/{max}</span>;
 };
 
+/** ISO date → value for <input type="datetime-local"> in the browser's local time. */
+const toLocalInput = (iso: string) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
 export default function ArticleEditorPage() {
   const { id } = useParams<{ id: string }>();
   const { can } = useAuth();
@@ -148,6 +154,8 @@ export default function ArticleEditorPage() {
   const [pendingAction, setPendingAction] = useState<{ action: string; label: string; commentRequired: boolean } | null>(null);
   const [comment, setComment] = useState('');
   const [scheduleAt, setScheduleAt] = useState('');
+  const [publishAt, setPublishAt] = useState(''); // optional date for Publish (past = backdate, future = schedule)
+  const [newDate, setNewDate] = useState<string | null>(null); // Change date (published stories)
   const [tagQuery, setTagQuery] = useState('');
   const [tagCache, setTagCache] = useState<Record<string, Tag>>({});
   const [editorKey, setEditorKey] = useState(0);
@@ -219,10 +227,20 @@ export default function ArticleEditorPage() {
     if (!article || !pendingAction) return;
     if (dirty && !(await save())) return; // never transition with unsaved edits
     try {
+      // Publish with a chosen date: a past date backdates the story; a future date schedules it.
+      const chosen = pendingAction.action === 'publish' && publishAt ? new Date(publishAt) : null;
+      const future = chosen && chosen.getTime() > Date.now() + 60_000;
+      const action = future ? 'schedule' : pendingAction.action;
       const a = await api<Article>(`/articles/${article.id}/transitions`, {
         method: 'POST',
-        body: JSON.stringify({ action: pendingAction.action, comment: comment || undefined, scheduledFor: pendingAction.action === 'schedule' && scheduleAt ? new Date(scheduleAt).toISOString() : undefined }),
+        body: JSON.stringify({
+          action,
+          comment: comment || undefined,
+          scheduledFor: action === 'schedule' ? (future ? chosen!.toISOString() : scheduleAt ? new Date(scheduleAt).toISOString() : undefined) : undefined,
+          publishedAt: action === 'publish' && chosen ? chosen.toISOString() : undefined,
+        }),
       });
+      setPublishAt('');
       accept(a, true);
       setNotice({ tone: 'success', text: `${pendingAction.label}: done. The story is now ${a.status.replace(/_/g, ' ').toLowerCase()}.` });
       setPendingAction(null);
@@ -381,6 +399,12 @@ export default function ArticleEditorPage() {
         {pendingAction && (
           <div role="dialog" aria-label={pendingAction.label} className="mb-5 border border-navy/40 bg-paper p-4">
             <p className="text-[14px] font-semibold">{pendingAction.label}</p>
+            {pendingAction.action === 'publish' && (
+              <div className="mt-3 max-w-md">
+                <Field label="Publication date and time (optional)" name="publishAt" type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
+                <p className="mt-1 text-[12px] text-ink-2">Leave empty to publish with today’s date and time. Choose an earlier date for older news you are adding now; a future date schedules the story instead.</p>
+              </div>
+            )}
             {pendingAction.action === 'schedule' && (
               <Field label="Publish at (your local time)" name="scheduleAt" type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} className="mt-3 max-w-xs" required />
             )}
@@ -477,7 +501,35 @@ export default function ArticleEditorPage() {
               {article.publishedAt && (
                 <>
                   <dt className="text-ink-2">Published</dt>
-                  <dd>{fmtDateTime(article.publishedAt)}</dd>
+                  <dd>
+                    {fmtDateTime(article.publishedAt)}
+                    {article.status === 'PUBLISHED' && can('articles.publish') && newDate === null && (
+                      <button type="button" onClick={() => setNewDate(toLocalInput(article.publishedAt!))} className="ml-2 text-navy underline">Change date</button>
+                    )}
+                  </dd>
+                  {newDate !== null && (
+                    <dd className="col-span-2 mt-1 space-y-2" data-testid="change-date">
+                      <input type="datetime-local" aria-label="New publication date" value={newDate} max={toLocalInput(new Date().toISOString())} onChange={(e) => setNewDate(e.target.value)} className="h-9 w-full border border-border bg-paper px-2 text-[13px]" />
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          disabled={!newDate}
+                          onClick={() =>
+                            void api<Article>(`/articles/${article.id}/published-at`, { method: 'POST', body: JSON.stringify({ publishedAt: new Date(newDate).toISOString() }) })
+                              .then((a) => {
+                                accept(a, true);
+                                setNewDate(null);
+                                setNotice({ tone: 'success', text: 'Publication date changed. Readers now see the new date.' });
+                              })
+                              .catch((e) => setNotice({ tone: 'error', text: errorMessage(e) }))
+                          }
+                        >
+                          Save date
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setNewDate(null)}>Cancel</Button>
+                      </div>
+                    </dd>
+                  )}
                 </>
               )}
             </dl>

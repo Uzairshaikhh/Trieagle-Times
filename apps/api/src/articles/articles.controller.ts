@@ -4,7 +4,7 @@ import { CurrentUser, RequireAnyPermission, RequirePermissions } from '../common
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { ArticlesService } from './articles.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { ArticleQueryDto, CorrectionDto, CreateArticleDto, RestoreVersionDto, TransitionDto, UpdateArticleDto } from './dto/article.dto.js';
+import { ArticleQueryDto, CorrectionDto, PublishedAtDto, CreateArticleDto, RestoreVersionDto, TransitionDto, UpdateArticleDto } from './dto/article.dto.js';
 
 /**
  * Route permissions are the outer gate; ArticlesService applies ownership scoping
@@ -69,6 +69,10 @@ export class ArticlesController {
   @Get(':id/history') @RequireAnyPermission('articles.read', 'articles.read_own')
   history(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthenticatedUser) {
     return this.svc.history(id, u);
+  }
+  @Post(':id/published-at') @HttpCode(200) @RequirePermissions('articles.publish')
+  setPublishedAt(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PublishedAtDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.setPublishedAt(id, dto.publishedAt, u);
   }
   @Post(':id/corrections') @RequirePermissions('articles.correct')
   correct(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CorrectionDto, @CurrentUser() u: AuthenticatedUser) {
