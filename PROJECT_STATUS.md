@@ -597,7 +597,7 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
 **Live server health (2026-12-06)**
 - Nightly backups ran (5 and 6 December); all services up, no restarts or out-of-memory kills, no errors in 24 hours.
 - Certificate valid to March 2027.
-- The disk is at 65%, mostly Docker build cache (51 GB, 43 GB reclaimable). Clearing it needs the publisher's go-ahead.
+- Disk cleaned with the publisher's go-ahead (2026-12-06): only unused Docker build cache removed, 65% → 30% (68 GB free). Content counted before and after; nothing lost. A weekly cron (`/etc/cron.d/trieagle-docker-cleanup`, Sundays 03:30 IST) removes only unused build cache and keeps 8 GB. It never touches volumes, images in use or `/srv/trieagle-backups`.
 
 **Lessons**
 - MinIO images are gone: production uses disk storage.
