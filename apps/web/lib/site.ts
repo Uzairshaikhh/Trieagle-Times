@@ -28,6 +28,8 @@ export interface Img {
   alt: string;
   width: number | null;
   height: number | null;
+  /** Responsive candidates ("url 640w, …"); the browser picks the smallest that is sharp enough. */
+  srcset?: string | null;
   focal?: { x: number; y: number } | null;
 }
 export interface Card {

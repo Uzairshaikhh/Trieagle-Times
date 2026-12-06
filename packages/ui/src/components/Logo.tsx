@@ -13,9 +13,10 @@ export interface LogoProps {
 /**
  * The official Trieagle Times logo. Never stretched: only width is configurable and
  * height follows the artwork's aspect ratio. The source file is the transparent variant
- * derived losslessly from the master artwork (see brand/BRAND.md).
+ * derived losslessly from the master artwork (see brand/BRAND.md). The .webp is a lossless copy of
+ * the .png (every visible pixel identical, same 802×152 size) at half the download.
  */
-export function Logo({ width, src = '/brand/trieagle-times-logo.png', className, priority, alt = 'Trieagle Times' }: LogoProps) {
+export function Logo({ width, src = '/brand/trieagle-times-logo.webp', className, priority, alt = 'Trieagle Times' }: LogoProps) {
   const height = Math.round(width / BRAND.logoAspectRatio);
   return (
     <img

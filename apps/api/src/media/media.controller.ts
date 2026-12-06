@@ -138,7 +138,7 @@ export class FilesController {
     @Query('sig') sig: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (!/^(thumb|web|print|audio|(auto|original):[a-z]{2,12})$/.test(rendition) || !this.storage.verifyFileSignature(id, rendition, Number(exp), sig))
+    if (!/^(thumb|web|print|audio|w(640|1024|1400)|(auto|original):[a-z]{2,12})$/.test(rendition) || !this.storage.verifyFileSignature(id, rendition, Number(exp), sig))
       throw new ForbiddenException({ message: 'Link expired or invalid', code: 'BAD_SIGNATURE' });
     if (rendition === 'print') {
       res.setHeader('Content-Type', 'image/jpeg');
@@ -154,9 +154,11 @@ export class FilesController {
       return new StreamableFile(await this.media.rendition(id, 'audio'));
     }
     res.setHeader('Content-Type', 'image/webp');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    // Shown straight from the browser cache on repeat visits; refreshed in the background after an hour.
+    res.setHeader('Cache-Control', 'private, max-age=3600, stale-while-revalidate=604800');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
-    return new StreamableFile(await this.media.rendition(id, rendition));
+    const sized = /^w(\d+)$/.exec(rendition);
+    return new StreamableFile(sized ? await this.media.sizedRendition(id, Number(sized[1])) : await this.media.rendition(id, rendition));
   }
 }

@@ -12,10 +12,11 @@ export function Picture({ img, ratio = '16/9', priority, sizes, className, useTh
       {img && (
         <img
           src={useThumb && img.thumb ? img.thumb : img.url}
+          srcSet={!useThumb && img.srcset ? img.srcset : undefined}
           alt={img.alt}
           width={img.width ?? undefined}
           height={img.height ?? undefined}
-          sizes={sizes}
+          sizes={sizes ?? (img.srcset ? '(min-width:1024px) 60vw, 100vw' : undefined)}
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'auto'}
           decoding="async"
@@ -144,7 +145,7 @@ export function ListStory({ card, lang, priority }: { card: Card; lang: Language
           {card.summary && <p className="mt-1.5 line-clamp-2 text-[15px] leading-relaxed text-ink-2">{card.summary}</p>}
           <Meta card={card} lang={lang} className="mt-2" />
         </div>
-        {card.image && <Picture img={card.image} ratio="16/10" priority={priority} className="order-1 sm:order-2" />}
+        {card.image && <Picture img={card.image} ratio="16/10" priority={priority} className="order-1 sm:order-2" sizes="(min-width:640px) 240px, 100vw" />}
       </Link>
     </article>
   );

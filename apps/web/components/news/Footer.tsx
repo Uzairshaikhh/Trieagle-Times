@@ -18,7 +18,7 @@ export async function Footer({ lang }: { lang: LanguageCode }) {
           <p className={`mt-3 font-serif text-[13px] font-semibold text-white ${lang === 'en' ? 'tracking-[0.2em]' : ''}`}>{lang === 'hi' ? 'समाचार | अन्वेषण | विश्लेषण' : 'NEWS | INVESTIGATION | ANALYSIS'}</p>
           <div className="mt-5 flex gap-3 text-[13px] font-semibold">
             <Link href={`/${lang}/epaper`} className="bg-brand-red px-3 py-1.5 text-white hover:bg-[#a30000]">{d.ui.epaper}</Link>
-            <Link href={`/${lang === 'en' ? 'hi' : 'en'}`} className="border border-white/60 px-3 py-1.5 text-white hover:bg-white/10">{d.switchTo}</Link>
+            <Link href={`/${lang === 'en' ? 'hi' : 'en'}`} className={`border border-white/60 px-3 py-1.5 text-white hover:bg-white/10 ${lang === 'en' ? 'tt-sysfont' : ''}`}>{d.switchTo}</Link>
           </div>
           <SocialLinks lang={lang} className="mt-6" />
         </div>

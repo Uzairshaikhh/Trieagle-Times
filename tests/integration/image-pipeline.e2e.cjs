@@ -59,6 +59,8 @@ const { createHmac } = require('node:crypto');
 const signKey = createHmac('sha256', Buffer.from(env.FIELD_ENCRYPTION_KEY, 'base64')).update('tt-file-url-v1').digest();
 /** The server-signed print URL the newspaper renderer uses (same scheme as StorageService.signFilePath). */
 const printUrl = (id) => { const exp = Math.floor(Date.now() / 1000) + 600; return `/api/v1/files/${id}/print?exp=${exp}&sig=${createHmac('sha256', signKey).update(`${id}:print:${exp}`).digest('base64url')}`; };
+/** Signed URL for any rendition (same scheme as StorageService.signFilePath). */
+const signed = (id, r) => { const exp = Math.floor(Date.now() / 1000) + 600; return `/api/v1/files/${id}/${r}?exp=${exp}&sig=${createHmac('sha256', signKey).update(`${id}:${r}:${exp}`).digest('base64url')}`; };
 const meanOf = async (url) => (await sharp(Buffer.from(await (await fetch(`http://localhost:4000${url}`)).arrayBuffer())).greyscale().stats()).channels[0].mean;
 
 (async () => {
@@ -86,6 +88,17 @@ const meanOf = async (url) => (await sharp(Buffer.from(await (await fetch(`http:
   const printMean = await meanOf(printUrl(dark.media.id));
   check('   print gets the corrected photo at full resolution (JPEG)', pm.width === 3000 && pm.format === 'jpeg' && printMean > before + 25, `${pm.width} ${pm.format} mean ${printMean.toFixed(0)}`);
   check('7. processed version saved and active for the website', d.m.activeVersion === 'auto' && d.m.urls.web && (await fetch(`http://localhost:4000${d.m.urls.web}`)).status === 200);
+
+  // Responsive sizes for phones and small cards (made on first request, then served from storage).
+  for (const w of [640, 1024, 1400]) {
+    const t0 = Date.now(); const res = await fetch(`http://localhost:4000${signed(dark.media.id, `w${w}`)}`); const buf = Buffer.from(await res.arrayBuffer()); const first = Date.now() - t0;
+    const md = await sharp(buf).metadata();
+    const t1 = Date.now(); const again = Buffer.from(await (await fetch(`http://localhost:4000${signed(dark.media.id, `w${w}`)}`)).arrayBuffer()); const second = Date.now() - t1;
+    check(`   responsive ${w} px copy: WebP, ${w} px wide, smaller than the web photo, identical on the second request`, res.status === 200 && md.format === 'webp' && md.width === w && buf.length < sz.size && again.equals(buf), `${res.status} ${md.format} ${md.width} ${buf.length}B vs ${sz.size}B · ${first}ms then ${second}ms`);
+  }
+  check('   unknown sizes are refused', (await fetch(`http://localhost:4000${signed(dark.media.id, 'w500')}`)).status === 403);
+  { const u = signed(dark.media.id, 'w640').replace('/w640?', '/w1024?'); check('   a link signed for one size cannot fetch another', (await fetch(`http://localhost:4000${u}`)).status === 403); }
+  { const pub = (await (await fetch('http://localhost:4000/api/v1/health')).ok); check('   photo responses are cacheable in the browser', pub && /max-age=3600, stale-while-revalidate/.test((await fetch(`http://localhost:4000${signed(dark.media.id, 'w640')}`)).headers.get('cache-control') ?? '')); }
 
   // 8: low resolution
   const low = await upload(t, await scene(600, 400), 'small.jpg');
@@ -123,6 +136,7 @@ const meanOf = async (url) => (await sharp(Buffer.from(await (await fetch(`http:
   const printOrigMean = await meanOf(printUrl(dark.media.id));
   check('   restoring the original also restores it for print', Math.abs(printOrigMean - before) < 4, `${printOrigMean.toFixed(0)} vs ${before.toFixed(0)}`);
   check('11. original restored: the website now uses the uncorrected version', r.activeVersion === 'original' && Math.abs(nowMean - before) < 3, `${nowMean.toFixed(0)} vs original ${before.toFixed(0)}`);
+  check('   responsive copies follow the switch to the original', Math.abs((await meanOf(signed(dark.media.id, 'w640'))) - before) < 4);
   const back = (await call(`/media/${dark.media.id}/version`, { method: 'POST', token: t, body: { version: 'auto' } })).json;
   check('   …and the processed version can be chosen again', back.activeVersion === 'auto' && Math.abs((await meanOf(back.urls.web)) - after) < 3);
   const re = (await call(`/media/${good.media.id}/reprocess`, { method: 'POST', token: t })).json;

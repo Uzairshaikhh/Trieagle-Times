@@ -35,6 +35,8 @@ export interface PublicImage {
   alt: string;
   width: number | null;
   height: number | null;
+  /** Responsive sizes ("url 640w, …") so phones and small cards download a small file. */
+  srcset?: string | null;
   /** Main subject position (0–1) from the automatic pipeline; crops centre on it. */
   focal?: { x: number; y: number } | null;
 }
@@ -84,16 +86,27 @@ export class PublicContentService {
   // ── Shaping ─────────────────────────────────────────────────
   image(m: (Pick<Media, 'id' | 'altTextEn' | 'altTextHi' | 'renditions' | 'widthPx' | 'heightPx' | 'scope'> & Partial<Pick<Media, 'focalX' | 'focalY'>>) | null, lang: Language): PublicImage | null {
     if (!m || m.scope !== 'LIBRARY') return null;
-    const r = (m.renditions ?? {}) as { web?: { width: number; height: number }; thumb?: unknown };
+    const r = (m.renditions ?? {}) as { web?: { width: number; height: number }; thumb?: { width?: number } };
     if (!r.web) return null;
     return {
       url: this.storage.signFilePath(m.id, 'web', PUBLIC_URL_TTL),
+      srcset: this.srcset(m.id, r.web.width, r.thumb?.width),
       thumb: r.thumb ? this.storage.signFilePath(m.id, 'thumb', PUBLIC_URL_TTL) : null,
       alt: (lang === 'hi' ? m.altTextHi : m.altTextEn) ?? '',
       width: r.web.width ?? m.widthPx,
       height: r.web.height ?? m.heightPx,
       focal: m.focalX != null && m.focalY != null ? { x: m.focalX, y: m.focalY } : null,
     };
+  }
+
+  /** Width-described candidates: the thumbnail, the on-demand 640/1024/1400 px copies and the full web photo. */
+  srcset(id: string, webWidth: number | undefined, thumbWidth?: number): string | null {
+    if (!webWidth) return null;
+    const out: string[] = [];
+    if (thumbWidth && thumbWidth < 640 && thumbWidth < webWidth) out.push(`${this.storage.signFilePath(id, 'thumb', PUBLIC_URL_TTL)} ${thumbWidth}w`);
+    for (const w of [640, 1024, 1400]) if (w < webWidth) out.push(`${this.storage.signFilePath(id, `w${w}`, PUBLIC_URL_TTL)} ${w}w`);
+    out.push(`${this.storage.signFilePath(id, 'web', PUBLIC_URL_TTL)} ${webWidth}w`);
+    return out.length > 1 ? out.join(', ') : null;
   }
 
   card(a: CardRow): Card {
@@ -140,7 +153,7 @@ export class PublicContentService {
       sources,
       width: v.widthPx,
       height: v.heightPx,
-      thumbnail: poster ? this.storage.signFilePath(poster, 'web', PUBLIC_URL_TTL) : (v.thumbnailUrl ?? (v.provider === 'YOUTUBE' && v.externalId ? youTubeThumbnail(v.externalId) : null)),
+      thumbnail: poster ? this.storage.signFilePath(poster, 'w1024', PUBLIC_URL_TTL) : (v.thumbnailUrl ?? (v.provider === 'YOUTUBE' && v.externalId ? youTubeThumbnail(v.externalId) : null)),
       durationSec: v.durationSec,
       publishedAt: v.publishedAt?.toISOString() ?? null,
       views: v.viewCount,
@@ -595,7 +608,7 @@ export class PublicContentService {
         }
         if (n.type === 'gallery') {
           const g = galleries.find((x) => x.id === n.attrs?.['galleryId']);
-          return g ? { type: 'gallery', attrs: { title: g.title, path: `/${g.language}/photos/${encodeURIComponent(g.slug)}`, count: g._count.items, cover: g.coverMediaId ? this.storage.signFilePath(g.coverMediaId, 'web', PUBLIC_URL_TTL) : null, caption: n.attrs?.['caption'] ?? null } } : null;
+          return g ? { type: 'gallery', attrs: { title: g.title, path: `/${g.language}/photos/${encodeURIComponent(g.slug)}`, count: g._count.items, cover: g.coverMediaId ? this.storage.signFilePath(g.coverMediaId, 'w1024', PUBLIC_URL_TTL) : null, caption: n.attrs?.['caption'] ?? null } } : null;
         }
         return n;
       })

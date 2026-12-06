@@ -8,7 +8,13 @@
 	redir @www https://{$SITE_DOMAIN}{uri} permanent
 	encode zstd gzip
 	request_body max_size 70MB
-	reverse_proxy web:3000
+	# Photos go straight to the API (signed, read-only links), saving a hop through the website server.
+	handle /api/v1/files/* {
+		reverse_proxy api:4000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
 	header -Server
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 }

@@ -344,6 +344,42 @@ export class MediaService {
   }
 
   /**
+   * A smaller copy of the website photo for responsive `srcset` (640 / 1024 / 1400 px wide), made on
+   * first request from the current `web` rendition and stored next to it. The file name follows the web
+   * rendition's key, so a new crop or a switch between the corrected and original photo gets fresh
+   * copies automatically. If the photo is not wider than the requested size, the web photo is served.
+   */
+  async sizedRendition(id: string, width: number): Promise<Readable> {
+    const m = await this.prisma.media.findUnique({ where: { id }, select: { scope: true, renditions: true } });
+    if (!m || m.scope === 'RESUME') throw new NotFoundException();
+    const web = ((m.renditions ?? {}) as { web?: { key: string; width?: number } }).web;
+    if (!web?.key) throw new NotFoundException();
+    if (!web.width || web.width <= width) return this.storage.get('media', web.key);
+    const key = web.key.replace(/(\.webp)?$/, `-w${width}.webp`);
+    try {
+      return await this.storage.get('media', key);
+    } catch (e) {
+      if (!(e instanceof NotFoundException)) throw e;
+    }
+    let job = this.sizing.get(key);
+    if (!job) {
+      job = (async () => {
+        const chunks: Buffer[] = [];
+        for await (const c of await this.storage.get('media', web.key)) chunks.push(Buffer.from(c as Buffer));
+        const data = await sharp(Buffer.concat(chunks), { limitInputPixels: MAX_PIXELS })
+          .resize({ width, withoutEnlargement: true, kernel: 'lanczos3' })
+          .webp({ quality: 78, smartSubsample: true })
+          .toBuffer();
+        await this.storage.put('media', key, data, 'image/webp');
+        return data;
+      })().finally(() => this.sizing.delete(key));
+      this.sizing.set(key, job);
+    }
+    return Readable.from(await job);
+  }
+  private readonly sizing = new Map<string, Promise<Buffer>>();
+
+  /**
    * Full-resolution print rendition (JPEG q95, orientation applied, EXIF/GPS stripped),
    * generated on first use and cached. Only library photos and ad creatives; never résumés.
    * Reached only through server-signed URLs issued for print rendering.

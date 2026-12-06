@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const files = [
   ['brand/derived/trieagle-times-logo.transparent.png', 'trieagle-times-logo.png'],
+  // Lossless WebP of the transparent logo (every visible pixel identical, half the size) for the website.
+  ['brand/derived/trieagle-times-logo.transparent.webp', 'trieagle-times-logo.webp'],
   ['brand/derived/trieagle-times-logo.white.png', 'trieagle-times-logo-white-bg.png'],
   ['brand/masters/trieagle-times-masthead.reference.png', 'masthead-reference.png'],
 ];

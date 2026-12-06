@@ -20,6 +20,7 @@ type EmbedAttrs = {
   path?: string;
   // image
   url?: string;
+  srcset?: string | null;
   alt?: string;
   // gallery
   cover?: string | null;
@@ -85,7 +86,7 @@ function block(n: Node, key: number, lang: 'en' | 'hi' = 'en'): ReactNode {
       return a.url ? (
         <figure key={key} className="tt-embed-figure" data-embed="image">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={a.url} alt={a.alt ?? ''} width={a.width ?? undefined} height={a.height ?? undefined} loading="lazy" className="h-auto w-full" />
+          <img src={a.url} srcSet={a.srcset ?? undefined} sizes="(min-width:1024px) 720px, 100vw" alt={a.alt ?? ''} width={a.width ?? undefined} height={a.height ?? undefined} loading="lazy" className="h-auto w-full" />
           <Caption a={a} lang={lang} />
         </figure>
       ) : null;

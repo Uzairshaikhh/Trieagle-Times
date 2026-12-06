@@ -112,3 +112,7 @@ article.group img.tt-zoom { will-change: transform; }
 /* Translated website languages: hidden for a moment (max 1.5 s) while remembered translations are applied. */
 html.tt-translating body { opacity: 0; }
 body { transition: opacity 120ms ease-out; }
+
+/* The one Hindi word on English pages (the language switch) uses the device's own Devanagari font,
+   so English readers don't download the 100 KB Hindi web font for a single label. */
+.tt-sysfont { font-family: system-ui, -apple-system, 'Segoe UI', 'Nirmala UI', sans-serif !important; }
