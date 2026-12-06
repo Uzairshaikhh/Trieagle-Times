@@ -564,7 +564,17 @@ export class IssuesService {
       const local = (a: (typeof pool)[number]) => a.editions.some((e) => e.editionId === n.editionId);
       const relevance = (a: (typeof pool)[number]) =>
         page.role === 'FRONT' ? (a.isFeatured ? 6 : 0) + (a.isBreaking ? 4 : 0) + (local(a) ? 1 : 0) : (sections.includes(a.category.slug) ? 3 : 0) + (page.role === 'CITY_REGIONAL' && local(a) ? 3 : 0);
-      const score = (a: (typeof pool)[number]) => relevance(a) + (wantsPhoto ? (a.featuredMediaId ? 1 : -4) : 0);
+      // Length: roughly how many words the space's text frames hold (about one word per 26 mm² of
+      // body text). Stories that fit are preferred; only the lead space takes a story that must continue.
+      const capacity = Math.max(30, blocks.filter((b) => b.type === 'TEXT_FLOW').reduce((s2, b) => s2 + b.widthMm * b.heightMm, 0) / 26);
+      const isLead = Math.min(...blocks.map((b) => contentOf(b).slot?.priority ?? 9)) === 1;
+      const lengthFit = (a: (typeof pool)[number]) => {
+        const r = a.wordCount / capacity;
+        if (r >= 0.55 && r <= 1.15) return 2;
+        if (r < 0.55) return r < 0.25 ? -2 : 0;
+        return isLead && r <= 2.5 ? 0 : r <= 1.6 ? -1 : -3;
+      };
+      const score = (a: (typeof pool)[number]) => relevance(a) + (wantsPhoto ? (a.featuredMediaId ? 1 : -4) : 0) + lengthFit(a);
       const pageLang = page.language ?? n.language;
       let candidates = pool.filter((a) => a.language === pageLang && !used.has(a.id) && (page.role === 'FRONT' || relevance(a) > 0)).sort((a, b) => score(b) - score(a));
       // A page in another language than the issue takes any recent story in its language.

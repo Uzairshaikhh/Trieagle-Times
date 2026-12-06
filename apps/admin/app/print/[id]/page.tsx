@@ -7,7 +7,9 @@
  * Authorised by a short-lived render token issued by the API.
  */
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PageCanvas, pageProblems, usePageLayout, type Problem } from '@/components/designer/PageCanvas';
+import { PageCanvas, flowThreads, pageProblems, usePageLayout, type Problem } from '@/components/designer/PageCanvas';
+import { DomMeasurer } from '@trieagle/layout-engine';
+import { loadDesignFonts } from '@/lib/auto-layout';
 import { BLOCK_LABEL, type DPage } from '@/lib/designer';
 import { useStaticFonts } from '@trieagle/layout-engine';
 // Static font instances for print (see useStaticFonts): embedded as TrueType, not Type 3.
@@ -74,6 +76,45 @@ interface Item {
 
 const MARK = 0.25; // mm line weight for crop marks
 
+type Para = { text: string; kind: 'p' | 'h' | 'quote' | 'li' };
+
+/**
+ * Continued stories, resolved by THIS renderer: each continuation page gets exactly the text after the
+ * point where this renderer's own layout of the previous part ends. Line breaking can differ slightly
+ * between the editor's browser and the print renderer; deriving the split here means the printed
+ * newspaper never repeats or drops a word across "Continued on / from page" — whatever browser was used.
+ */
+function resolveContinuations(pages: DPage[]): DPage[] {
+  const out = pages.map((p) => structuredClone(p));
+  const shown = new Map<string, Para[]>();
+  const splits = new Map<string, { paragraph: number; offset: number } | null>();
+  const nonEmpty = (ps: Para[] | null | undefined) => (ps ?? []).filter((x) => x.text.trim());
+  for (let pass = 0; pass < 3; pass++) {
+    for (const pg of out) {
+      const m = new DomMeasurer(document, pg.palette);
+      for (const b of pg.blocks) {
+        const from = b.content?.continuation?.fromBlockId;
+        if (!from || !splits.has(from) || !shown.has(from)) continue;
+        const sp = splits.get(from);
+        const src = shown.get(from)!;
+        b.content!.paragraphs = sp && sp.paragraph < src.length ? nonEmpty([{ ...src[sp.paragraph]!, text: src[sp.paragraph]!.text.slice(sp.offset) }, ...src.slice(sp.paragraph + 1)]) : [];
+      }
+      const flows = flowThreads(pg, m);
+      for (const b of pg.blocks) {
+        if (b.type !== 'TEXT_FLOW' || pg.blocks.some((o) => o.nextBlockId === b.id)) continue;
+        shown.set(b.id, nonEmpty(b.content?.paragraphs as Para[] | undefined));
+        const l = flows.get(b.id);
+        if (b.content?.continuation?.toBlockId && l?.kind === 'flow') {
+          splits.set(b.id, l.split);
+          b.content.continuation = { ...b.content.continuation, split: l.split };
+        }
+      }
+      m.dispose();
+    }
+  }
+  return out;
+}
+
 function CropMarks({ w, h, bleed, slug }: { w: number; h: number; bleed: number; slug: number }) {
   // Marks sit in the slug, offset from the bleed, aligned with the trim edges.
   const off = slug + bleed;
@@ -113,7 +154,7 @@ function Sheet({ data, page, index, onReport }: { data: PrintData; page: DPage; 
       if (reported.current) return;
       reported.current = true;
       const n = page.page.pageNumber;
-      const items: Item[] = pageProblems(page, layout, data.minPpi).map((p: Problem) => ({ level: p.level, code: p.message.includes('overset') || p.message.includes('does not fit') || p.message.includes('beyond the frame') ? 'PRINT-NO-OVERFLOW' : p.message.includes('ppi') ? 'IMAGE-RESOLUTION' : 'PAGE-CHECK', message: p.message, page: n, block: page.blocks.find((b) => b.id === p.blockId)?.name }));
+      const items: Item[] = pageProblems(page, layout, data.minPpi).map((p: Problem) => ({ level: p.level, code: p.message.includes('overset') || p.message.includes('does not fit') || p.message.includes('beyond the frame') ? 'PRINT-NO-OVERFLOW' : p.message.includes('ppi') ? 'IMAGE-RESOLUTION' : /continuation|continued story/.test(p.message) ? 'CONTINUATION' : p.message.includes('overlaps') ? 'OVERLAP' : p.message.includes('empty photo space') ? 'EMPTY-PHOTO' : p.message.includes('short for its space') ? 'BLANK-AREA' : 'PAGE-CHECK', message: p.message, page: n, block: page.blocks.find((b) => b.id === p.blockId)?.name }));
       // Images that failed to load would print as holes.
       for (const im of imgs) if (!im.naturalWidth) items.push({ level: 'error', code: 'IMAGE-MISSING', message: `An image did not load (${im.alt || 'no description'}).`, page: n });
       // Artwork outside photo blocks (masthead logo, ad creatives): effective resolution at printed size.
@@ -171,7 +212,14 @@ export default function PrintPage({ params, searchParams }: { params: Promise<{ 
 
   useEffect(() => {
     void fetch(`/api/v1/print-data/${id}?token=${encodeURIComponent(token ?? '')}`)
-      .then(async (r) => (r.ok ? setData(await r.json()) : setError(`Print data: ${r.status}`)))
+      .then(async (r) => {
+        if (!r.ok) return setError(`Print data: ${r.status}`);
+        const d = (await r.json()) as PrintData;
+        // Fonts first: continuations are measured with the exact faces that print.
+        await Promise.all(d.pages.map((p) => loadDesignFonts(p)));
+        await document.fonts.ready;
+        setData({ ...d, pages: resolveContinuations(d.pages) });
+      })
       .catch((e: Error) => setError(e.message));
   }, [id, token]);
 

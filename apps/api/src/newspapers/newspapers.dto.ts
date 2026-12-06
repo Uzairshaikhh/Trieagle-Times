@@ -45,6 +45,16 @@ const content = z
     paragraphs: z.array(z.object({ text: z.string().max(20000), kind: z.enum(['p', 'h', 'quote', 'li']).default('p') })).max(400).nullable().optional(),
     props: z.record(z.unknown()).optional(),
     crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(8) }).nullable().optional(),
+    /** A story continued on another page: `toBlockId` + `split` on the thread head here, `fromBlockId` on the continuation's head. */
+    continuation: z
+      .object({
+        toBlockId: z.string().uuid().nullable().optional(),
+        fromBlockId: z.string().uuid().nullable().optional(),
+        split: z.object({ paragraph: z.number().int().min(0).max(400), offset: z.number().int().min(0).max(20000) }).nullable().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict();
 export const CREATABLE_TYPES = ['AD_ZONE', 'HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'TEXT_FLOW', 'IMAGE', 'CAPTION', 'PULL_QUOTE', 'RULE', 'BOX', 'SECTION_LABEL', 'INDEX_BOX', 'BREAKING_STRIP'] as const;
@@ -171,4 +181,19 @@ export class PrintSettingsDto {
   @ApiPropertyOptional() @IsOptional() @IsIn([1, 2, 4, 8, 16]) pageMultiple?: number;
   /** Minimum distance of text from the centre fold, in mm (0 = no check). */
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(30) foldMarginMm?: number;
+}
+
+export class AutoModeDto {
+  @ApiProperty() @IsBoolean() on!: boolean;
+}
+export class AutoBackupDto {
+  @ApiProperty() @IsInt() @Min(0) revision!: number;
+  @ApiProperty({ description: 'Blocks before the automatic layout: id, geometry, visibility, style, content' }) @IsArray() @ArrayMaxSize(300) blocks!: unknown[];
+}
+export class ContinueStoryDto {
+  @ApiProperty({ example: 'lead' }) @IsString() @Length(1, 60) group!: string;
+  @ApiProperty() @IsInt() @Min(0) expectedRevision!: number;
+  @ApiProperty({ description: 'Where the text on this page ends' }) @IsInt() @Min(0) @Max(400) paragraph!: number;
+  @ApiProperty() @IsInt() @Min(0) @Max(20000) offset!: number;
+  @ApiPropertyOptional({ description: 'Page to continue on (default: the next page with a free story space)' }) @IsOptional() @IsInt() @Min(1) targetPage?: number;
 }

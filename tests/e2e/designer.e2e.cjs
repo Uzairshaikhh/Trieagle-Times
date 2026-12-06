@@ -70,6 +70,9 @@ const doc = (...ps) => ({ type: 'doc', content: ps.map((t) => ({ type: 'paragrap
   const long = await story('en', 'Civic body approves revised budget after four-hour debate', Array.from({ length: 6 }, () => EN_P).flat(), 'Road repairs and drainage get the largest increases ahead of the monsoon.');
   const HI_P = ['नगर निगम ने शुक्रवार को चार घंटे की बहस के बाद संशोधित बजट को मंज़ूरी दे दी, जिसमें सभी दलों के पार्षदों ने मानसून से पहले सड़कों की मरम्मत, नालों और जलापूर्ति पर सवाल उठाए।', 'सड़क मरम्मत के लिए आवंटन में बारह प्रतिशत की बढ़ोतरी की गई है, जबकि बरसाती नालों के लिए चालीस करोड़ रुपये अतिरिक्त दिए गए हैं।'];
   const hiStory = await story('hi', 'नगर निगम ने चार घंटे की बहस के बाद संशोधित बजट को मंज़ूरी दी', HI_P, 'मानसून से पहले सड़कों और नालों को सबसे ज़्यादा बढ़ोतरी मिली।');
+  // This suite covers the manual designer (overset warnings, drag, inspector edits): pages in manual mode.
+  // Automatic layout has its own suite (tests/e2e/auto-layout.e2e.cjs).
+  for (const iss of [issue, hiIssue]) for (let n = 1; n <= 4; n++) await call(`/newspapers/${iss.id}/pages/${n}/auto-mode`, { method: 'PUT', token: sa, body: { on: false } });
 
   // ── Browser ──
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome', headless: true });

@@ -24,7 +24,9 @@ interface BlockContent {
   paragraphs?: { text: string; kind: string }[] | null;
   crop?: unknown;
   articleVersion?: number;
+  continuation?: { toBlockId?: string | null; fromBlockId?: string | null; split?: { paragraph: number; offset: number } | null } | null;
 }
+type Para = { text: string; kind: string };
 const contentOf = (b: { content: unknown }) => ((b.content ?? {}) as BlockContent);
 
 @Injectable()
@@ -199,15 +201,51 @@ export class NewspapersService {
     const articleIds = [...new Set(blocks.map((b) => b.articleId).filter((x): x is string => Boolean(x)))];
     const arts = await this.prisma.article.findMany({ where: { id: { in: articleIds } }, select: { id: true, version: true, headline: true, status: true } });
     const pub = await this.prisma.publicationProfile.findFirst({ where: { publicationId: n.publicationId } }).catch(() => null);
+    const cont = await this.continuationInfo(n.id, blocks);
     return {
       issue: { id: n.id, language, issueLanguage: n.language, edition: edition ?? null, status: n.status, issueDate: n.issueDate, issueNumber: n.issueNumber, volumeNumber: n.volumeNumber, editable: u ? canEditIssue(n.status, u.permissions) : false, pageCount: n.pageCount, editionId: n.editionId, publicationId: n.publicationId },
-      page: { id: p.id, pageNumber: p.pageNumber, role: p.role, label: p.label, language, templateVersionId: source?.id ?? null, widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid, background: p.background, revision: p.revision },
+      page: { id: p.id, pageNumber: p.pageNumber, role: p.role, label: p.label, language, templateVersionId: source?.id ?? null, widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid, background: p.background, revision: p.revision, autoLayout: p.autoLayout, autoBackup: rendition === 'web' ? p.autoLayoutBackup : null },
       palette: variant?.palette ?? {},
       typography: variant?.typography ?? {},
       profile: pub,
       reference: ref?.mediaId ? { title: ref.title, url: this.storage.signFilePath(ref.mediaId, 'web', SCREEN_URL_TTL) } : null,
-      blocks: blocks.map((b) => this.blockOut(b, arts, rendition)),
+      blocks: blocks.map((b) => {
+        const out = this.blockOut(b, arts, rendition);
+        const c = cont.get(b.id);
+        return c ? { ...out, content: { ...(out.content as object), ...(c.paragraphs ? { paragraphs: c.paragraphs } : {}) }, jump: { toPage: c.toPage, fromPage: c.fromPage, broken: c.broken } } : out;
+      }),
     };
+  }
+
+  /** Paragraphs a block shows: its own, or — on a continuation's head — the rest of the source story after its split. */
+  private async displayedParagraphs(blockId: string, newspaperId: string, depth = 0): Promise<Para[] | null> {
+    if (depth > 20) return null;
+    const b = await this.prisma.pageBlock.findFirst({ where: { id: blockId, page: { newspaperId } }, select: { content: true } });
+    if (!b) return null;
+    const c = contentOf(b);
+    if (!c.continuation?.fromBlockId) return (c.paragraphs ?? []).filter((x) => x.text.trim());
+    const src = await this.prisma.pageBlock.findFirst({ where: { id: c.continuation.fromBlockId, page: { newspaperId } }, select: { content: true } });
+    const split = src ? contentOf(src).continuation?.split : null;
+    const all = await this.displayedParagraphs(c.continuation.fromBlockId, newspaperId, depth + 1);
+    if (!all || !split || split.paragraph >= all.length) return [];
+    const first = all[split.paragraph]!;
+    return [{ ...first, text: first.text.slice(split.offset) }, ...all.slice(split.paragraph + 1)].filter((x) => x.text.trim());
+  }
+
+  /** Continuation links on a page: derived text for continuation heads and the page numbers for the jump lines. */
+  private async continuationInfo(newspaperId: string, blocks: { id: string; content: unknown }[]) {
+    const out = new Map<string, { paragraphs: Para[] | null; toPage: number | null; fromPage: number | null; broken: boolean }>();
+    const linked = blocks.filter((b) => contentOf(b).continuation?.toBlockId || contentOf(b).continuation?.fromBlockId);
+    if (!linked.length) return out;
+    const ids = linked.flatMap((b) => [contentOf(b).continuation?.toBlockId, contentOf(b).continuation?.fromBlockId]).filter((x): x is string => Boolean(x));
+    const where = new Map((await this.prisma.pageBlock.findMany({ where: { id: { in: ids }, page: { newspaperId } }, select: { id: true, page: { select: { pageNumber: true } } } })).map((x) => [x.id, x.page.pageNumber]));
+    for (const b of linked) {
+      const c = contentOf(b).continuation!;
+      const toPage = c.toBlockId ? (where.get(c.toBlockId) ?? null) : null;
+      const fromPage = c.fromBlockId ? (where.get(c.fromBlockId) ?? null) : null;
+      out.set(b.id, { paragraphs: c.fromBlockId ? await this.displayedParagraphs(b.id, newspaperId) : null, toPage, fromPage, broken: Boolean((c.toBlockId && toPage === null) || (c.fromBlockId && fromPage === null)) });
+    }
+    return out;
   }
 
   private blockOut(b: BlockRow, arts: { id: string; version: number; headline: string; status: string }[], rendition: 'web' | 'print' = 'web') {
@@ -239,6 +277,7 @@ export class NewspapersService {
             heightPx: b.media.heightPx,
             alt: b.media.altTextEn ?? b.media.altTextHi ?? '',
             credit: b.media.credit,
+            focal: b.media.focalX != null && b.media.focalY != null ? { x: b.media.focalX, y: b.media.focalY } : null,
           }
         : null,
     };
@@ -383,9 +422,13 @@ export class NewspapersService {
 
     await this.prisma.$transaction(async (tx) => {
       await this.bump(tx, p.id, expectedRevision);
+      if (head) {
+        await this.clearContinuationFrom(tx, head.id);
+        await this.detachFromSource(tx, head);
+      }
       await tx.articlePlacement.deleteMany({ where: { pageBlockId: { in: target.map((b) => b.id) } } });
       for (const b of target) {
-        const c = contentOf(b);
+        const c = { ...contentOf(b), continuation: undefined };
         let text: string | null | undefined;
         let paras: { text: string; kind: string }[] | null | undefined;
         let mediaId: string | null | undefined;
@@ -468,13 +511,162 @@ export class NewspapersService {
     if (!target.length) throw new NotFoundException({ message: `No story slot “${group}” on this page`, code: 'GROUP_NOT_FOUND' });
     await this.prisma.$transaction(async (tx) => {
       await this.bump(tx, p.id, expectedRevision);
+      const h = this.headOf(target);
+      if (h) {
+        await this.clearContinuationFrom(tx, h.id);
+        await this.detachFromSource(tx, h);
+      }
       await tx.articlePlacement.deleteMany({ where: { pageBlockId: { in: target.map((b) => b.id) } } });
       for (const b of target) {
-        const { text: _t, paragraphs: _p, articleVersion: _v, ...rest } = contentOf(b);
+        const { text: _t, paragraphs: _p, articleVersion: _v, continuation: _c, ...rest } = contentOf(b);
         await tx.pageBlock.update({ where: { id: b.id }, data: { articleId: null, ...(b.type === 'IMAGE' ? { mediaId: null } : {}), content: rest as Prisma.InputJsonValue } });
       }
     });
     await this.audit.log({ action: 'issue.story.unplace', actorId: u.id, entityType: 'Newspaper', entityId: n.id, metadata: { page: pageNumber, group } });
+    return this.page(newspaperId, pageNumber, 'web', u);
+  }
+
+  // ── Automatic layout ────────────────────────────────────────
+  /** Automatic / manual mode of a page (manual: placed stories are not fitted automatically). */
+  async setAutoMode(newspaperId: string, pageNumber: number, on: boolean, u: AuthenticatedUser) {
+    const n = await this.issueFor(newspaperId);
+    this.assertEditable(n, u);
+    const p = await this.pageRow(newspaperId, pageNumber);
+    await this.prisma.newspaperPage.update({ where: { id: p.id }, data: { autoLayout: on } });
+    return this.page(newspaperId, pageNumber, 'web', u);
+  }
+
+  /** Keeps the page as it was before an automatic layout, for "Reset auto layout". */
+  async saveAutoBackup(newspaperId: string, pageNumber: number, dto: { revision: number; blocks: unknown[] }, u: AuthenticatedUser) {
+    const n = await this.issueFor(newspaperId);
+    this.assertEditable(n, u);
+    const p = await this.pageRow(newspaperId, pageNumber);
+    const ids = new Set((await this.prisma.pageBlock.findMany({ where: { pageId: p.id }, select: { id: true } })).map((b) => b.id));
+    const blocks = dto.blocks.filter((b): b is Record<string, unknown> => typeof b === 'object' && b !== null && ids.has(String((b as { id?: unknown }).id)));
+    const size = JSON.stringify(blocks).length;
+    if (size > 2_000_000) throw new BadRequestException({ message: 'Backup too large', code: 'BACKUP_TOO_LARGE' });
+    await this.prisma.newspaperPage.update({ where: { id: p.id }, data: { autoLayoutBackup: { at: new Date().toISOString(), revision: dto.revision, blocks } as Prisma.InputJsonValue } });
+    return { ok: true };
+  }
+
+  /** Thread head of a story group (the frame no other frame flows into). */
+  private headOf<T extends { id: string; type: string; nextBlockId: string | null }>(group: T[]) {
+    const texts = group.filter((b) => b.type === 'TEXT_FLOW');
+    return texts.find((t) => !texts.some((o) => o.nextBlockId === t.id)) ?? texts[0] ?? null;
+  }
+
+  /**
+   * Continues a story that does not fit onto another page: the next page (after this one, same
+   * language) with a free story space, or `targetPage`. The text there is always the rest of the
+   * story after `split`, so it re-flows when the first page changes; jump lines show live page numbers.
+   */
+  async continueStory(newspaperId: string, pageNumber: number, dto: { group: string; expectedRevision: number; paragraph: number; offset: number; targetPage?: number }, u: AuthenticatedUser) {
+    const n = await this.issueFor(newspaperId);
+    this.assertEditable(n, u);
+    const p = await this.pageRow(newspaperId, pageNumber);
+    const all = await this.prisma.pageBlock.findMany({ where: { pageId: p.id } });
+    const group = this.groupBlocks(all, dto.group);
+    const head = this.headOf(group);
+    if (!head) throw new NotFoundException({ message: `No story text in “${dto.group}” on this page`, code: 'GROUP_NOT_FOUND' });
+    const hc = contentOf(head);
+    const split = { paragraph: dto.paragraph, offset: dto.offset };
+    const existing = hc.continuation?.toBlockId ? await this.prisma.pageBlock.findFirst({ where: { id: hc.continuation.toBlockId, page: { newspaperId: n.id } }, include: { page: { select: { pageNumber: true } } } }) : null;
+    if (existing) {
+      await this.prisma.$transaction(async (tx) => {
+        await this.bump(tx, p.id, dto.expectedRevision);
+        await tx.pageBlock.update({ where: { id: head.id }, data: { content: { ...hc, continuation: { ...hc.continuation, split } } as Prisma.InputJsonValue } });
+      });
+      return { page: await this.page(newspaperId, pageNumber, 'web', u), targetPage: existing.page.pageNumber };
+    }
+    const language = p.language ?? n.language;
+    const candidates = await this.prisma.newspaperPage.findMany({
+      where: { newspaperId: n.id, ...(dto.targetPage ? { pageNumber: dto.targetPage } : { pageNumber: { gt: pageNumber } }) },
+      orderBy: { pageNumber: 'asc' },
+      include: { blocks: true },
+    });
+    let target: { page: (typeof candidates)[number]; group: (typeof all) } | null = null;
+    for (const cp of candidates) {
+      if ((cp.language ?? n.language) !== language || cp.id === p.id) continue;
+      const groups = new Map<string, typeof all>();
+      for (const b of cp.blocks) {
+        const g = contentOf(b).slot?.group;
+        if (!g || contentOf(b).slot?.kind === 'ad') continue;
+        groups.set(g, [...(groups.get(g) ?? []), b]);
+      }
+      const free = [...groups.values()].filter((g) => g.some((b) => b.type === 'TEXT_FLOW') && !g.some((b) => b.articleId || b.isProtected || contentOf(b).text || (contentOf(b).paragraphs ?? []).length || contentOf(b).continuation?.fromBlockId));
+      // The free space with the most text area takes the continuation.
+      const best = free.sort((a, b) => b.filter((x) => x.type === 'TEXT_FLOW').reduce((s, x) => s + x.widthMm * x.heightMm, 0) - a.filter((x) => x.type === 'TEXT_FLOW').reduce((s, x) => s + x.widthMm * x.heightMm, 0))[0];
+      if (best) {
+        target = { page: cp, group: best };
+        break;
+      }
+    }
+    if (!target) throw new ConflictException({ message: dto.targetPage ? `Page ${dto.targetPage} has no free story space for the continuation.` : 'No later page has a free story space. Add a page (or free a story space) and continue again.', code: 'NO_FREE_SPACE' });
+    const tHead = this.headOf(target.group)!;
+    const article = head.articleId ? await this.prisma.article.findUnique({ where: { id: head.articleId }, select: { id: true, headline: true } }) : null;
+    const headlineText = contentOf(group.find((b) => b.type === 'HEADLINE') ?? { content: null }).text ?? article?.headline ?? null;
+    const prevOrder = head.articleId ? ((await this.prisma.articlePlacement.findFirst({ where: { newspaperId: n.id, articleId: head.articleId, pageBlockId: head.id } }))?.continuationOrder ?? 0) : 0;
+    await this.prisma.$transaction(async (tx) => {
+      await this.bump(tx, p.id, dto.expectedRevision);
+      await tx.newspaperPage.update({ where: { id: target!.page.id }, data: { revision: { increment: 1 } } });
+      await tx.pageBlock.update({ where: { id: head.id }, data: { content: { ...hc, continuation: { ...(hc.continuation ?? {}), toBlockId: tHead.id, split } } as Prisma.InputJsonValue } });
+      for (const b of target!.group) {
+        const c = contentOf(b);
+        const patch: BlockContent = { ...c };
+        if (b.type === 'HEADLINE') patch.text = headlineText;
+        if (b.id === tHead.id) patch.continuation = { fromBlockId: head.id };
+        // The continuation repeats only the headline: no second photo, deck or byline.
+        await tx.pageBlock.update({ where: { id: b.id }, data: { articleId: head.articleId, ...(b.type === 'IMAGE' ? { mediaId: null } : {}), content: patch as Prisma.InputJsonValue } });
+        if (head.articleId) await tx.articlePlacement.create({ data: { newspaperId: n.id, articleId: head.articleId, pageBlockId: b.id, continuationOrder: prevOrder + 1, placedById: u.id } });
+      }
+    });
+    await this.audit.log({ action: 'issue.story.continue', actorId: u.id, entityType: 'Newspaper', entityId: n.id, metadata: { from: pageNumber, to: target.page.pageNumber, group: dto.group } });
+    return { page: await this.page(newspaperId, pageNumber, 'web', u), targetPage: target.page.pageNumber };
+  }
+
+  /** Ends a continuation that starts at `headId` (and any continuation of the continuation). */
+  private async clearContinuationFrom(tx: Prisma.TransactionClient, headId: string, depth = 0): Promise<void> {
+    if (depth > 20) return;
+    const head = await tx.pageBlock.findUnique({ where: { id: headId } });
+    const to = head ? contentOf(head).continuation?.toBlockId : null;
+    if (!head || !to) return;
+    const tb = await tx.pageBlock.findUnique({ where: { id: to } });
+    if (tb) {
+      await this.clearContinuationFrom(tx, tb.id, depth + 1);
+      const g = contentOf(tb).slot?.group;
+      const groupBlocks = g ? await tx.pageBlock.findMany({ where: { pageId: tb.pageId } }).then((bs) => bs.filter((x) => contentOf(x).slot?.group === g)) : [tb];
+      await tx.articlePlacement.deleteMany({ where: { pageBlockId: { in: groupBlocks.map((x) => x.id) } } });
+      for (const x of groupBlocks) {
+        const { text: _t, paragraphs: _p, articleVersion: _v, continuation: _c, ...rest } = contentOf(x);
+        await tx.pageBlock.update({ where: { id: x.id }, data: { articleId: null, ...(x.type === 'IMAGE' ? { mediaId: null } : {}), content: rest as Prisma.InputJsonValue } });
+      }
+      await tx.newspaperPage.update({ where: { id: tb.pageId }, data: { revision: { increment: 1 } } });
+    }
+    const { continuation: _c, ...rest } = contentOf(head);
+    await tx.pageBlock.update({ where: { id: head.id }, data: { content: rest as Prisma.InputJsonValue } });
+  }
+
+  /** A continuation space is reused or emptied: the story it continued no longer points to it. */
+  private async detachFromSource(tx: Prisma.TransactionClient, head: { content: unknown }) {
+    const from = contentOf(head).continuation?.fromBlockId;
+    const src = from ? await tx.pageBlock.findUnique({ where: { id: from } }) : null;
+    if (!src) return;
+    const { continuation: _c, ...rest } = contentOf(src);
+    await tx.pageBlock.update({ where: { id: src.id }, data: { content: rest as Prisma.InputJsonValue } });
+    await tx.newspaperPage.update({ where: { id: src.pageId }, data: { revision: { increment: 1 } } });
+  }
+
+  /** Removes the continuation of a story group (the continued text goes back to being overset on its first page). */
+  async stopContinuation(newspaperId: string, pageNumber: number, group: string, expectedRevision: number, u: AuthenticatedUser) {
+    const n = await this.issueFor(newspaperId);
+    this.assertEditable(n, u);
+    const p = await this.pageRow(newspaperId, pageNumber);
+    const head = this.headOf(this.groupBlocks(await this.prisma.pageBlock.findMany({ where: { pageId: p.id } }), group));
+    if (!head) throw new NotFoundException({ message: `No story text in “${group}”`, code: 'GROUP_NOT_FOUND' });
+    await this.prisma.$transaction(async (tx) => {
+      await this.bump(tx, p.id, expectedRevision);
+      await this.clearContinuationFrom(tx, head.id);
+    });
     return this.page(newspaperId, pageNumber, 'web', u);
   }
 

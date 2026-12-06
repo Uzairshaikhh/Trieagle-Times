@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, RequireAnyPermission, RequirePermissions } from '../common/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { NewspapersService } from './newspapers.service.js';
-import { AssignIssueDto, CreateIssueDto, GenerateDto, IssueTransitionDto, OwnAdDto, PageCountDto, PageMetaDto, MoveBlockDto, PrintSettingsDto, PageEditDto, PlaceAdDto, PlaceStoryDto, ScheduleDto, UnplaceAdDto, UnplaceStoryDto, WriteStoryDto } from './newspapers.dto.js';
+import { AutoBackupDto, AutoModeDto, ContinueStoryDto, AssignIssueDto, CreateIssueDto, GenerateDto, IssueTransitionDto, OwnAdDto, PageCountDto, PageMetaDto, MoveBlockDto, PrintSettingsDto, PageEditDto, PlaceAdDto, PlaceStoryDto, ScheduleDto, UnplaceAdDto, UnplaceStoryDto, WriteStoryDto } from './newspapers.dto.js';
 import { IssuesService } from './issues.service.js';
 import { PageDesignService } from './page-design.service.js';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
@@ -104,6 +104,22 @@ export class NewspapersController {
   @Post('newspapers/:id/pages/:n/write') @RequirePermissions('designer.use', 'issues.update')
   writeStory(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() dto: WriteStoryDto, @CurrentUser() u: AuthenticatedUser) {
     return this.svc.writeStory(id, n, dto, u);
+  }
+  @Put('newspapers/:id/pages/:n/auto-mode') @RequirePermissions('designer.use', 'issues.update')
+  autoMode(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() dto: AutoModeDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.setAutoMode(id, n, dto.on, u);
+  }
+  @Post('newspapers/:id/pages/:n/auto-backup') @HttpCode(200) @RequirePermissions('designer.use', 'issues.update')
+  autoBackup(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() dto: AutoBackupDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.saveAutoBackup(id, n, dto, u);
+  }
+  @Post('newspapers/:id/pages/:n/continue') @HttpCode(200) @RequirePermissions('designer.use', 'issues.update')
+  continueStory(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() dto: ContinueStoryDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.continueStory(id, n, dto, u);
+  }
+  @Post('newspapers/:id/pages/:n/stop-continuation') @HttpCode(200) @RequirePermissions('designer.use', 'issues.update')
+  stopContinuation(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() dto: UnplaceStoryDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.stopContinuation(id, n, dto.group, dto.expectedRevision, u);
   }
   @Post('newspapers/:id/pages/:n/unplace') @RequirePermissions('designer.use', 'issues.update')
   unplace(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() dto: UnplaceStoryDto, @CurrentUser() u: AuthenticatedUser) {

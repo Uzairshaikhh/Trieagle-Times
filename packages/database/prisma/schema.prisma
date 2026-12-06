@@ -1907,6 +1907,10 @@ model NewspaperPage {
   label          String?
   /// Optimistic-lock counter: every designer save must name the revision it edited.
   revision       Int       @default(0)
+  /// Automatic layout: placed stories are fitted automatically (false = manual mode).
+  autoLayout     Boolean   @default(true) @map("auto_layout")
+  /// The page's blocks as they were before the last automatic layout ("Reset auto layout").
+  autoLayoutBackup Json?   @map("auto_layout_backup")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 

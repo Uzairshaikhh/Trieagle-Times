@@ -26,8 +26,12 @@ describe('two-level issue workflow', () => {
     expect(checkIssueTransition('reject', 'PENDING_APPROVAL', sa)).toMatchObject({ code: 'COMMENT_REQUIRED' });
     expect(checkIssueTransition('request_corrections', 'PENDING_APPROVAL', sa, 'Fix p.2 caption').ok).toBe(true);
   });
-  it('nothing goes from draft straight to published', () => {
-    expect(checkIssueTransition('approve_publish', 'IN_DESIGN', perms('SUPER_ADMIN'))).toMatchObject({ code: 'INVALID_TRANSITION' });
+  it('only the Super Admin publishes straight from design (their own issues; admins must submit)', () => {
+    // Since 2026-12-05 the Super Admin may publish an issue they prepared without the approval queue
+    // (the service checks it is their own); every publishing gate (preflight, compliance) still applies.
+    expect(checkIssueTransition('approve_publish', 'IN_DESIGN', perms('SUPER_ADMIN')).ok).toBe(true);
+    expect(checkIssueTransition('approve_publish', 'IN_DESIGN', perms('NEWSPAPER_DESIGNER'))).toMatchObject({ ok: false });
+    expect(checkIssueTransition('approve_publish', 'PUBLISHED', perms('SUPER_ADMIN'))).toMatchObject({ code: 'INVALID_TRANSITION' });
   });
   it('corrections reopen the issue for the admin; a submitted issue is editable only by the Super Admin', () => {
     expect(issueActionsFor('REVISION_REQUESTED', perms('NEWSPAPER_DESIGNER'))).toEqual(['submit']);

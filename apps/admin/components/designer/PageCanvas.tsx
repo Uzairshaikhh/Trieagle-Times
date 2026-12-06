@@ -1,13 +1,30 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import { DomMeasurer, fontStack, paragraphStyle, checkBlock, dropCapCss, dropCapParts, fitHeadline, flowText, runCss, runText, textCss, type FlowResult, type PlacedColumn, type TextStyleLike } from '@trieagle/layout-engine';
+import { DomMeasurer, type Measurer, fontStack, paragraphStyle, checkBlock, dropCapCss, dropCapParts, fitHeadline, flowText, runCss, runText, textCss, type FlowResult, type PlacedColumn, type TextStyleLike } from '@trieagle/layout-engine';
 import { renderImprint, missingImprintFields } from '@trieagle/ui';
 import { BLOCK_LABEL, MIN_PPI, PX_PER_MM, dateLine, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
+import { JUMP_MM, sameJson } from '@/lib/auto-layout';
 
 /** Per-block layout result used for rendering and for the page's problem list. */
 export type BlockLayout =
-  | { kind: 'flow'; columns: PlacedColumn[]; flow: FlowResult; style: TextStyleLike; isLast: boolean; overflow: FlowResult['overflow'] }
+  | {
+      kind: 'flow';
+      columns: PlacedColumn[];
+      flow: FlowResult;
+      style: TextStyleLike;
+      isLast: boolean;
+      overflow: FlowResult['overflow'];
+      /** The story continues on another page (its overflow is expected and shown there). */
+      continued: boolean;
+      /** Height reserved at the top of this frame for "Continued from page X" / at the bottom for "Continued on page X". */
+      jumpTopMm: number;
+      jumpBottomMm: number;
+      toPage: number | null;
+      fromPage: number | null;
+      /** Where this page's text ends (thread head only). */
+      split: { paragraph: number; offset: number } | null;
+    }
   | { kind: 'fit'; fontSizePt: number; leadingPt: number; overflowLines: number; ok: boolean }
   | { kind: 'check'; overflowLines: number };
 
@@ -18,6 +35,55 @@ export interface Problem {
 }
 
 const textOf = (b: DBlock) => (b.content?.text ?? (typeof b.content?.props?.['text'] === 'string' ? (b.content.props['text'] as string) : null)) || null;
+
+/**
+ * Lays out every text thread of a page (shared by the designer, the print renderer and the
+ * print-time continuation resolver, so all three break lines identically).
+ */
+export function flowThreads(data: DPage, m: Measurer): Map<string, BlockLayout> {
+  const out = new Map<string, BlockLayout>();
+  const lang = data.issue.language;
+  const visible = data.blocks.filter((b) => !b.isHidden);
+  const byId = new Map(visible.map((b) => [b.id, b]));
+    const flows = visible.filter((b) => b.type === 'TEXT_FLOW');
+    const heads = flows.filter((b) => !flows.some((o) => o.nextBlockId === b.id));
+    for (const head of heads) {
+      const chain: DBlock[] = [];
+      for (let cur: DBlock | undefined = head, guard = 0; cur && guard < 50; cur = cur.nextBlockId ? byId.get(cur.nextBlockId) : undefined, guard++) chain.push(cur);
+      const paras = head.content?.paragraphs ?? [];
+      const style = styleFor(head, data.typography);
+      const cont = head.content?.continuation;
+      const continued = Boolean(cont?.toBlockId && !head.jump?.broken);
+      const fromCont = Boolean(cont?.fromBlockId);
+      const top = fromCont ? JUMP_MM : 0;
+      const bottom = continued ? JUMP_MM : 0;
+      const flow = flowText(
+        paras,
+        chain.map((b, i) => ({ id: b.id, widthMm: b.widthMm, heightMm: Math.max(0, b.heightMm - (i === 0 ? top : 0) - (i === chain.length - 1 ? bottom : 0)), columns: Number(b.content?.props?.['columns'] ?? 1) || 1, gutterMm: data.page.grid.gutterMm })),
+        style,
+        m,
+        { lang, dropCap: Boolean(head.content?.props?.['dropCap']) },
+      );
+      const split = flow.overflow ? { paragraph: flow.overflow.paragraph, offset: flow.overflow.offset } : null;
+      chain.forEach((b, i) =>
+        out.set(b.id, {
+          kind: 'flow',
+          columns: flow.columns.filter((c) => c.frameId === b.id),
+          flow,
+          style,
+          isLast: i === chain.length - 1,
+          overflow: i === chain.length - 1 ? flow.overflow : null,
+          continued,
+          jumpTopMm: i === 0 ? top : 0,
+          jumpBottomMm: i === chain.length - 1 ? bottom : 0,
+          toPage: head.jump?.toPage ?? null,
+          fromPage: head.jump?.fromPage ?? null,
+          split: i === 0 ? split : null,
+        }),
+      );
+    }
+  return out;
+}
 
 /** Runs the layout engine over every block of the page (in the browser's own text engine). */
 export function usePageLayout(data: DPage | null) {
@@ -43,23 +109,7 @@ export function usePageLayout(data: DPage | null) {
     const out = new Map<string, BlockLayout>();
     const visible = data.blocks.filter((b) => !b.isHidden);
     const byId = new Map(visible.map((b) => [b.id, b]));
-    // Text threads
-    const flows = visible.filter((b) => b.type === 'TEXT_FLOW');
-    const heads = flows.filter((b) => !flows.some((o) => o.nextBlockId === b.id));
-    for (const head of heads) {
-      const chain: DBlock[] = [];
-      for (let cur: DBlock | undefined = head, guard = 0; cur && guard < 50; cur = cur.nextBlockId ? byId.get(cur.nextBlockId) : undefined, guard++) chain.push(cur);
-      const paras = head.content?.paragraphs ?? [];
-      const style = styleFor(head, data.typography);
-      const flow = flowText(
-        paras,
-        chain.map((b) => ({ id: b.id, widthMm: b.widthMm, heightMm: b.heightMm, columns: Number(b.content?.props?.['columns'] ?? 1) || 1, gutterMm: data.page.grid.gutterMm })),
-        style,
-        m,
-        { lang, dropCap: Boolean(head.content?.props?.['dropCap']) },
-      );
-      chain.forEach((b, i) => out.set(b.id, { kind: 'flow', columns: flow.columns.filter((c) => c.frameId === b.id), flow, style, isLast: i === chain.length - 1, overflow: i === chain.length - 1 ? flow.overflow : null }));
-    }
+    for (const [id, l] of flowThreads(data, m)) out.set(id, l);
     for (const b of visible) {
       const text = textOf(b);
       if (!text || !['HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'CAPTION', 'PULL_QUOTE', 'SECTION_LABEL'].includes(b.type)) continue;
@@ -84,7 +134,15 @@ export function pageProblems(data: DPage, layout: Map<string, BlockLayout>, minP
   for (const b of data.blocks) {
     if (b.isHidden) continue;
     const l = layout.get(b.id);
-    if (l?.kind === 'flow' && l.overflow) out.push({ blockId: b.id, level: 'error', message: `“${b.name}”: story overset by ${l.overflow.lines} line${l.overflow.lines === 1 ? '' : 's'} (${l.overflow.words} words). Cut the story, enlarge or add frames.` });
+    if (l?.kind === 'flow' && l.overflow && !l.continued) out.push({ blockId: b.id, level: 'error', message: `“${b.name}”: story overset by ${l.overflow.lines} line${l.overflow.lines === 1 ? '' : 's'} (${l.overflow.words} words). Use Auto fit article, or Continue article on another page.` });
+    if (b.jump?.broken) out.push({ blockId: b.id, level: 'error', message: `“${b.name}”: the ${b.content?.continuation?.toBlockId ? 'continuation page of this story was removed' : 'start of this continued story was removed'}. Continue the story again or remove it.` });
+    const cont = b.content?.continuation;
+    if (l?.kind === 'flow' && cont?.toBlockId && !b.jump?.broken && l.split !== null && !sameJson(l.split, cont.split ?? null))
+      out.push({ blockId: b.id, level: 'error', message: `“${b.name}”: the continuation on page ${b.jump?.toPage ?? '?'} is out of date with this page's layout. Open this page in the designer (it updates automatically) before printing.` });
+    if (l?.kind === 'flow' && cont?.toBlockId && !b.jump?.broken && l.split === null && l.flow.overflow === null)
+      out.push({ blockId: b.id, level: 'warning', message: `“${b.name}”: the story now fits on this page; its continuation on page ${b.jump?.toPage ?? '?'} is empty. Stop the continuation.` });
+    if (b.type === 'IMAGE' && !b.media && !b.isHidden && b.content?.slot?.group && data.blocks.some((x) => x.content?.slot?.group === b.content?.slot?.group && x.articleId))
+      out.push({ blockId: b.id, level: 'warning', message: `“${b.name}”: empty photo space in a placed story. Use Auto fit article (it gives the space to the text) or choose a photo.` });
     if (l?.kind === 'fit' && !l.ok) out.push({ blockId: b.id, level: 'error', message: `“${b.name}”: headline does not fit even at ${l.fontSizePt} pt (${l.overflowLines} line${l.overflowLines === 1 ? '' : 's'} over).` });
     if (l?.kind === 'check' && l.overflowLines > 0) out.push({ blockId: b.id, level: 'error', message: `“${b.name}”: text runs ${l.overflowLines} line${l.overflowLines === 1 ? '' : 's'} beyond the frame.` });
     if (b.type === 'IMAGE' && b.media) {
@@ -96,6 +154,28 @@ export function pageProblems(data: DPage, layout: Map<string, BlockLayout>, minP
     if (b.type === 'IMPRINT' && data.profile && (missingImprintFields(data.profile).length || !renderImprint(data.profile))) out.push({ blockId: b.id, level: 'error', message: 'Imprint incomplete: complete the publication profile (Settings) before printing.' });
     if (b.type === 'MASTHEAD' && data.profile && !data.profile.registrationVerified && (data.profile.registrationNumber || data.profile.registrationStatement)) out.push({ blockId: b.id, level: 'warning', message: 'Registration details on the masthead are not yet verified by the publisher.' });
   }
+  // Unintended blank areas: a placed story much shorter than its space (after automatic fitting).
+  for (const b of data.blocks) {
+    const l = layout.get(b.id);
+    if (b.type !== 'TEXT_FLOW' || b.isHidden || l?.kind !== 'flow' || !l.isLast || l.overflow || l.continued || !b.articleId) continue;
+    const base = b.content?.props?.['autoBase'] as { yMm: number; heightMm: number } | undefined;
+    const empty = base ? base.yMm + base.heightMm - (b.yMm + b.heightMm) : (1 - l.flow.fill) * b.heightMm;
+    if (empty > 20) out.push({ blockId: b.id, level: 'warning', message: `“${b.name}”: the story is short for its space and leaves about ${Math.round(empty)} mm empty. Use a longer story here, move this one to a smaller space, or add a brief below it.` });
+  }
+  // Overlapping elements: two different stories (or a story and an advertisement) must never share space.
+  const SOLID = ['HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'TEXT_FLOW', 'IMAGE', 'CAPTION', 'PULL_QUOTE', 'AD_ZONE'];
+  const solid = data.blocks.filter((b) => !b.isHidden && SOLID.includes(b.type) && b.content?.layer !== 'overlay');
+  for (let i = 0; i < solid.length; i++)
+    for (let j = i + 1; j < solid.length; j++) {
+      const a = solid[i]!;
+      const c = solid[j]!;
+      const ga = a.type === 'AD_ZONE' ? `ad:${a.id}` : a.content?.slot?.group;
+      const gc = c.type === 'AD_ZONE' ? `ad:${c.id}` : c.content?.slot?.group;
+      if (!ga || !gc || ga === gc) continue;
+      const ox = Math.min(a.xMm + a.widthMm, c.xMm + c.widthMm) - Math.max(a.xMm, c.xMm);
+      const oy = Math.min(a.yMm + a.heightMm, c.yMm + c.heightMm) - Math.max(a.yMm, c.yMm);
+      if (ox > 1 && oy > 1) out.push({ blockId: a.id, level: 'error', message: `“${a.name}” overlaps “${c.name}” (${ox.toFixed(0)} × ${oy.toFixed(0)} mm). Move or resize one of them.` });
+    }
   return out.filter((p, i, a) => a.findIndex((q) => q.message === p.message) === i);
 }
 
@@ -146,11 +226,22 @@ function FlowBlock({ b, l, data }: { b: DBlock; l: Extract<BlockLayout, { kind: 
   const gutter = data.page.grid.gutterMm;
   const nCols = Number(b.content?.props?.['columns'] ?? 1) || 1;
   const colW = (b.widthMm - gutter * (nCols - 1)) / nCols;
-  if (!l.flow.paragraphs.length) return <SampleText b={b} data={data} flow />;
+  if (!l.flow.paragraphs.length && !l.fromPage) return <SampleText b={b} data={data} flow />;
+  const jumpStyle = { position: 'absolute', left: 0, right: 0, height: `${JUMP_MM}mm`, display: 'flex', alignItems: 'center', fontFamily: fontStack(l.style.fontFamily), fontStyle: 'italic', fontWeight: 600, fontSize: '7.5pt', color: data.palette['ink'] ?? '#111', whiteSpace: 'nowrap' } as React.CSSProperties;
   return (
     <>
+      {l.jumpTopMm > 0 && (
+        <div data-jump="from" style={{ ...jumpStyle, top: 0, justifyContent: 'flex-start' }} lang={lang}>
+          {lang === 'hi' ? `पृष्ठ ${l.fromPage ?? '?'} से आगे` : `Continued from page ${l.fromPage ?? '?'}`}
+        </div>
+      )}
+      {l.jumpBottomMm > 0 && (
+        <div data-jump="to" style={{ ...jumpStyle, bottom: 0, justifyContent: 'flex-end' }} lang={lang}>
+          {lang === 'hi' ? `शेष पृष्ठ ${l.toPage ?? '?'} पर` : `Continued on page ${l.toPage ?? '?'}`}
+        </div>
+      )}
       {l.columns.map((c) => (
-        <div key={c.column} style={{ position: 'absolute', left: `${c.column * (colW + gutter)}mm`, top: 0, width: `${colW}mm` }} lang={lang}>
+        <div key={c.column} style={{ position: 'absolute', left: `${c.column * (colW + gutter)}mm`, top: `${l.jumpTopMm}mm`, width: `${colW}mm` }} lang={lang}>
           {c.runs.map((run, i) => {
             const para = l.flow.paragraphs[run.paragraph]!;
             const text = runText(para.text, run);
@@ -343,7 +434,13 @@ function BlockBody({ b, l, data }: { b: DBlock; l?: BlockLayout; data: DPage }):
           style={(() => {
             // Crop: focus point (x, y as 0–1) and zoom (1–8). Same drawing for screen and print.
             const c = b.content?.crop;
-            if (!c) return { objectFit: 'cover' as const };
+            if (!c) {
+              // Fit modes: 'fit' shows the whole photo; 'smart' crops around its subject; 'fill' (default) fills the area.
+              const mode = b.content?.props?.['imageFit'];
+              if (mode === 'fit') return { objectFit: 'contain' as const };
+              if (mode === 'smart' && b.media?.focal) return { objectFit: 'cover' as const, objectPosition: `${(b.media.focal.x * 100).toFixed(1)}% ${(b.media.focal.y * 100).toFixed(1)}%` };
+              return { objectFit: 'cover' as const };
+            }
             const pos = `${(c.x * 100).toFixed(1)}% ${(c.y * 100).toFixed(1)}%`;
             return { objectFit: 'cover' as const, objectPosition: pos, transform: c.zoom > 1 ? `scale(${c.zoom})` : undefined, transformOrigin: pos };
           })()}
@@ -487,7 +584,7 @@ export function PageCanvas({ data, layout, zoom, guides = true, selectedId, inte
                   }}
                 >
                   <BlockBody b={blk} l={l} data={data} />
-                  {l?.kind === 'flow' && l.overflow && (
+                  {l?.kind === 'flow' && l.overflow && !l.continued && (
                     <span data-designer-only title="Overset text" style={{ position: 'absolute', right: 0, bottom: '-4mm', background: '#C60202', color: '#fff', fontFamily: 'Inter Variable, sans-serif', fontSize: '7pt', padding: '0.3mm 1.2mm', zIndex: 200 }}>
                       +{l.overflow.lines} lines overset
                     </span>

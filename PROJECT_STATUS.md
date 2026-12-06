@@ -554,6 +554,63 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
   - the print route is always light.
 - **Full regression after dark mode (2026-12-04): 39 suites, 1,554 checks, 0 failures.** Type checks and 188 unit tests pass, and the production build succeeds. The only fix needed was one test selector that used a renamed colour class.
 
+### Done 2026-12-06 (evening): automatic newspaper layout in the E-Newspaper Designer
+**Why placed stories did not resize before:** the designer already measured text exactly (browser text engine, Devanagari shaping) but only *reported* problems ("story overset by N lines", "headline does not fit"). Template blocks had fixed sizes. Headlines were resized only when a template style had a size range. Nothing re-arranged the story space or continued a story onto another page.
+
+**How it works now:** `packages/layout-engine/src/autofit.ts` → `fitGroup()` fits one story space. The design's outer frame is kept, and inside it:
+1. **Hidden:** what the story lacks (no photo → no empty photo box or caption; empty deck, byline or pull quote).
+2. **Sized and stacked:**
+   - Headline: the largest size that fits, between 72 % and 100 % of the design size (never under 11 pt EN / 12 pt HI); a long headline gets more height, never cut.
+   - Caption, deck and byline: sized to their real line count.
+   - Then everything is stacked again with the template's spacing, and the text frames take the remaining height.
+   - A text frame next to a hidden photo widens into its columns.
+3. **Too long:**
+   - First: paragraph spacing to 0, then leading −0.25 pt steps (≥ 1.12× size EN, 1.28× HI).
+   - Next: the photo gives up to 20 % of its height, then body size −0.25 pt steps down to design − 1.5 pt (never under 8 pt EN / 8.5 pt HI), then the photo down to 60 %.
+   - What still does not fit is reported for continuation, never cut.
+4. **Short:**
+   - The photo grows up to its uncropped height (max 1.6×); the headline may grow up to 1.15×; paragraph spacing grows up to +2 pt; then the columns are balanced.
+   - Body text is never enlarged.
+   - If the story still leaves more than 20 mm empty, a warning says so (designer and preflight: BLANK-AREA). Nothing is padded with invented text.
+5. **Locked or protected blocks** are never moved, resized or restyled.
+
+**Designer (`apps/admin/lib/auto-layout.ts`, page designer):** results become ordinary page operations with inverses, so undo/redo, autosave, revision locking and the PDF all behave as for manual edits.
+- `autoBase` / `autoApplied` / `autoStyle` in block props make re-runs stable and respect later manual changes.
+- Headline sizes are pinned (`fit` min = max) so the renderer draws what was measured.
+- Controls:
+  - **Toolbar:** Auto mode (per page, saved; on by default: a story is fitted as soon as it is placed or written), **Auto layout page**, **Balance newspaper** (every page in order: fit, then continue what does not fit), **Reset auto layout** (restores the page from before the last automatic layout, saved server-side; undo brings it back).
+  - **Inspector:** **Auto fit article**, **Continue article on another page**, Stop continuation, **Lock element**, and photo fit (**Smart crop** on the photo's focal point / **Fill** / **Fit entire photo**).
+
+**Continuation across pages:**
+- The story's thread head stores `continuation { toBlockId, split }`; the continuation's head stores `{ fromBlockId }`.
+- **Text:** the API always serves the continuation's text as "the rest after the split", so nothing is copied and it re-flows when the first page changes.
+- **Where it goes:** the next later page, in the same language, with a free story space (most text area first); chains continue automatically. With no room, the designer offers "Add a page at the end and continue there".
+- **Jump lines:** "Continued on page X" / "Continued from page X" (Hindi: "शेष पृष्ठ X पर" / "पृष्ठ X से आगे") use live page numbers, so they update when pages are inserted, removed or moved.
+- **Cleanup:** placing another story in the space or removing it ends the continuation cleanly.
+- **Print:** the renderer (`/print/[id]`) re-derives every continuation from its own layout (`resolveContinuations`). Line breaking can differ slightly between the editor's browser and the print Chrome; this way the PDF never repeats or drops words.
+
+**Preflight additions:** CONTINUATION (broken or out-of-date link), OVERLAP (two stories or a story and an ad share space), EMPTY-PHOTO, BLANK-AREA. Overflow, fonts, images, resolution, safe area and print-ready gating were already there.
+
+**API and database:**
+- Migration `20261206160000_auto_layout` adds `newspaper_pages.auto_layout` and `auto_layout_backup`.
+- Endpoints: `PUT pages/:n/auto-mode`, `POST pages/:n/auto-backup`, `POST pages/:n/continue`, `POST pages/:n/stop-continuation`.
+- Page data adds `jump` and the photo's `focal` point.
+- Issue auto-fill now also weighs story length against the space.
+
+**Tests:**
+- `packages/layout-engine/src/autofit.test.ts`: 11 unit tests.
+- `tests/e2e/auto-layout.e2e.cjs`: 54 browser checks, covering long, short and no-photo English stories, a large photo, mixed stories on one page, a page with advertisements, multi-page continuation including adding a page, jump lines after a page insert, lock, reset/undo, manual mode, photo fit modes, Hindi Balance with Devanagari cluster checks, and preflight plus proof PDF in both languages (trim 280 × 430 mm, fonts embedded, continuations agree).
+- The old designer suite now runs its pages in manual mode, because it covers manual editing.
+
+**Full regression (2026-12-06, evening): 44 suites, 1,752 checks, 0 failures; unit tests 212 passed.** It also found and fixed a real bug in the photo-description editor: text typed before the saved description had loaded was overwritten. That bug made admin-cms fail intermittently.
+
+**Limitations (honest):**
+- **AI expansion of short stories is not built.** There is no store of verified source material to draw facts from, and the self-hosted AI is not configured on the server. The rules (no invented facts, quotes, names or numbers) cannot be guaranteed. Short stories are laid out as they are and flagged instead.
+- **One photo per story in print:** an article's featured photo goes in the story space. Extra photos inside the article body are not placed on the page automatically.
+- **Whole-page composition keeps the template's story spaces:** stories are not moved between spaces, and the grid is not redesigned (by design: "do not replace my layout"). Balance fills, fits and continues; empty spaces still need a story, or Auto-fill.
+- **Short text over many columns:** a very short story in a wide multi-column space is balanced into short columns, and a warning suggests a smaller space.
+- **Line breaks:** the designer preview uses the editor's browser; Safari or Edge can break a line a word differently from the print Chrome. Continuations are re-derived at print time, so content is never lost, but the exact break may differ by a few words from the preview.
+
 ### Done 2026-12-06 (afternoon): speed, State/City, English + Hindi only — live and tested
 - **Speed:** each photo now has 640, 1024 and 1400 px copies, made on first request and offered through `srcset`.
   - Video posters and gallery covers use the 1024 px copy.

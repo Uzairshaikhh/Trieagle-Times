@@ -5,7 +5,9 @@ import { use, useCallback, useEffect, useRef, useState, type PointerEvent as RPo
 import { Badge, Button, Field, ThemeToggle, cx } from '@trieagle/ui';
 import { MediaPicker, type MediaItem } from '@/components/MediaPicker';
 import { Drawer, Notice, StatusBadge } from '@/components/Kit';
-import { PageCanvas, pageProblems, usePageLayout } from '@/components/designer/PageCanvas';
+import { PageCanvas, pageProblems, usePageLayout, type BlockLayout } from '@/components/designer/PageCanvas';
+import { DomMeasurer } from '@trieagle/layout-engine';
+import { backupOf, fitPage, fitStory, hasStory, loadDesignFonts, resetOps, sameJson, storyGroups } from '@/lib/auto-layout';
 import { api, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { BLOCK_LABEL, PX_PER_MM, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
@@ -39,7 +41,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const dataRef = useRef<DPage | null>(null);
   dataRef.current = data;
-  const { layout, ready } = usePageLayout(data);
+  const { layout, ready, done } = usePageLayout(data);
 
   const load = useCallback(async () => {
     try {
@@ -106,6 +108,274 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
     },
     [send],
   );
+
+  // ── Automatic layout ──
+  const measurerRef = useRef<DomMeasurer | null>(null);
+  const [autoBusy, setAutoBusy] = useState<string | null>(null);
+  const [needPage, setNeedPage] = useState<string | null>(null);
+  const measurerFor = useCallback(async (d: DPage) => {
+    await loadDesignFonts(d);
+    measurerRef.current ??= new DomMeasurer(document, d.palette);
+    return measurerRef.current;
+  }, []);
+  const backup = useCallback((d: DPage) => api(`/newspapers/${id}/pages/${d.page.pageNumber}/auto-backup`, { method: 'POST', body: JSON.stringify(backupOf(d)) }), [id]);
+
+  /** Fits and saves the stories of another page (continuations, Balance newspaper). */
+  const fitOtherPage = useCallback(
+    async (n: number) => {
+      if (n === pageNo) await queue.current;
+      const d = await api<DPage>(`/newspapers/${id}/pages/${n}`);
+      // The page open in the designer always shows (and edits) the latest saved version.
+      const adopt = (x: DPage) => {
+        if (n !== pageNo) return;
+        setData(x);
+        dataRef.current = x;
+      };
+      adopt(d);
+      if (d.page.autoLayout === false) return { d, fits: [], manual: true };
+      const m = await measurerFor(d);
+      const r = fitPage(d, m);
+      if (!r.ops.length) return { d, fits: r.fits, manual: false };
+      await backup(d);
+      const next = await api<DPage>(`/newspapers/${id}/pages/${n}`, { method: 'PATCH', body: JSON.stringify({ expectedRevision: d.page.revision, ops: r.ops }) });
+      adopt(next);
+      return { d: next, fits: r.fits, manual: false };
+    },
+    [id, pageNo, measurerFor, backup],
+  );
+
+  /** "Auto fit article": one story space. `base` = page data just returned by the server (after placing). */
+  const autoFit = useCallback(
+    async (groupName: string, base?: DPage, silent = false) => {
+      await queue.current;
+      const d = base ?? dataRef.current;
+      if (!d) return null;
+      if (base) dataRef.current = base;
+      const g = storyGroups(d).find((x) => x.name === groupName);
+      if (!g || !hasStory(g)) return null;
+      setAutoBusy('Fitting the story…');
+      try {
+        const m = await measurerFor(d);
+        const f = fitStory(d, g, m);
+        if (f.ops.length) {
+          await backup(d);
+          await send(f.ops, f.inverse);
+        }
+        const msg = [f.ops.length ? 'Story fitted to its space.' : 'The story already fits its space.', ...f.result.notes].join(' ');
+        if (!silent || f.needsContinuation) setStatus({ tone: f.needsContinuation ? 'info' : 'success', text: f.needsContinuation ? `${msg} Use “Continue article” to carry the rest to another page.` : msg });
+        return f;
+      } finally {
+        setAutoBusy(null);
+      }
+    },
+    [measurerFor, backup, send],
+  );
+
+  /** "Auto layout page": every story on the page. */
+  const autoLayoutPage = useCallback(async () => {
+    await queue.current;
+    const d = dataRef.current;
+    if (!d) return;
+    setAutoBusy('Laying out the page…');
+    try {
+      const m = await measurerFor(d);
+      const r = fitPage(d, m);
+      if (r.ops.length) {
+        await backup(d);
+        await send(r.ops, r.inverse);
+      }
+      const longOnes = r.fits.filter((f) => f.needsContinuation).map((f) => `“${f.group.name}”`);
+      setStatus({ tone: longOnes.length ? 'info' : 'success', text: `${r.fits.length} stor${r.fits.length === 1 ? 'y' : 'ies'} laid out.${longOnes.length ? ` Too long even at the smallest readable size: ${longOnes.join(', ')} — use Continue article (or Balance newspaper).` : ''}` });
+    } finally {
+      setAutoBusy(null);
+    }
+  }, [measurerFor, backup, send]);
+
+  /**
+   * Continues one story from page `n` (any page): lays it out in its design type, carries the rest
+   * to the next free story space, fits that page — and repeats while the rest still does not fit.
+   */
+  const continueChain = useCallback(
+    async (n: number, groupName: string, targetPage?: number) => {
+      const hops: number[] = [];
+      let from = n;
+      let group = groupName;
+      let want = targetPage;
+      for (let guard = 0; guard < 12; guard++) {
+        const d = from === pageNo ? (await queue.current, dataRef.current!) : await api<DPage>(`/newspapers/${id}/pages/${from}`);
+        const g = storyGroups(d).find((x) => x.name === group);
+        if (!g?.head) break;
+        const m = await measurerFor(d);
+        const f = fitStory(d, g, m, { forContinuation: true });
+        if (!f.result.split) break;
+        await backup(d);
+        let rev = d.page.revision;
+        if (f.ops.length) {
+          if (from === pageNo) {
+            await send(f.ops, f.inverse);
+            rev = dataRef.current!.page.revision;
+          } else rev = (await api<DPage>(`/newspapers/${id}/pages/${from}`, { method: 'PATCH', body: JSON.stringify({ expectedRevision: rev, ops: f.ops }) })).page.revision;
+        }
+        let res: { page: DPage; targetPage: number };
+        try {
+          res = await api<{ page: DPage; targetPage: number }>(`/newspapers/${id}/pages/${from}/continue`, { method: 'POST', body: JSON.stringify({ group, expectedRevision: rev, paragraph: f.result.split.paragraph, offset: f.result.split.offset, ...(want ? { targetPage: want } : {}) }) });
+        } catch (e) {
+          if (e instanceof ApiError && e.code === 'NO_FREE_SPACE') return { hops, noRoom: true };
+          throw e;
+        }
+        if (from === pageNo) {
+          setData(res.page);
+          dataRef.current = res.page;
+        }
+        hops.push(res.targetPage);
+        want = undefined;
+        // Fit the continuation page; if the rest still does not fit there, continue from it.
+        const fitted = await fitOtherPage(res.targetPage);
+        const headId = storyGroups(res.page).find((x) => x.name === group)?.head?.id;
+        const next = fitted.fits.find((x) => x.group.head?.content?.continuation?.fromBlockId === headId);
+        if (!next?.needsContinuation) break;
+        from = res.targetPage;
+        group = next.group.name;
+      }
+      return { hops, noRoom: false };
+    },
+    [id, pageNo, measurerFor, backup, send, fitOtherPage],
+  );
+
+  /** "Continue article" button. */
+  const continueArticle = useCallback(
+    async (groupName: string, targetPage?: number) => {
+      setAutoBusy('Continuing the story…');
+      setNeedPage(null);
+      try {
+        const { hops, noRoom } = await continueChain(pageNo, groupName, targetPage);
+        if (noRoom) setNeedPage(groupName);
+        if (!hops.length && !noRoom) setStatus({ tone: 'success', text: 'The whole story fits on this page; nothing to continue.' });
+        else if (hops.length) setStatus({ tone: noRoom ? 'info' : 'success', text: `Story continued on page ${hops.join(', then page ')}, with “Continued on page …” and “Continued from page …” lines.${noRoom ? ' The rest still needs a page with a free story space.' : ' The split follows any later change on this page.'}` });
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'NO_FREE_SPACE') setNeedPage(groupName);
+        else setStatus({ tone: 'error', text: errorMessage(e) });
+      } finally {
+        await load();
+        setAutoBusy(null);
+      }
+    },
+    [pageNo, continueChain, load],
+  );
+
+  const addPageAndContinue = useCallback(
+    async (groupName: string) => {
+      const d = dataRef.current;
+      if (!d) return;
+      try {
+        await api(`/newspapers/${id}/pages`, { method: 'POST', body: JSON.stringify({ count: 1, after: d.issue.pageCount, kind: 'design' }) });
+        await load();
+        await continueArticle(groupName, (d.issue.pageCount ?? 0) + 1);
+      } catch (e) {
+        setStatus({ tone: 'error', text: errorMessage(e) });
+      }
+    },
+    [id, load, continueArticle],
+  );
+
+  const stopContinuation = useCallback(
+    async (groupName: string) => {
+      await queue.current;
+      const d = dataRef.current;
+      if (!d) return;
+      try {
+        const next = await api<DPage>(`/newspapers/${id}/pages/${pageNo}/stop-continuation`, { method: 'POST', body: JSON.stringify({ group: groupName, expectedRevision: d.page.revision }) });
+        setData(next);
+        dataRef.current = next;
+        await autoFit(groupName, next, true);
+        setStatus({ tone: 'success', text: 'Continuation removed; the story was fitted on this page again.' });
+      } catch (e) {
+        setStatus({ tone: 'error', text: errorMessage(e) });
+      }
+    },
+    [id, pageNo, autoFit],
+  );
+
+  const resetAuto = useCallback(async () => {
+    await queue.current;
+    const d = dataRef.current;
+    if (!d?.page.autoBackup) return;
+    const r = resetOps(d);
+    if (!r.ops.length) return setStatus({ tone: 'info', text: 'The page already matches the layout from before the automatic layout.' });
+    await send(r.ops, r.inverse);
+    setStatus({ tone: 'success', text: `Layout restored to how it was before the last automatic layout (${new Date(d.page.autoBackup.at).toLocaleTimeString('en-IN')}). Undo brings the automatic layout back.` });
+  }, [send]);
+
+  const setAutoMode = useCallback(
+    async (on: boolean) => {
+      const next = await api<DPage>(`/newspapers/${id}/pages/${pageNo}/auto-mode`, { method: 'PUT', body: JSON.stringify({ on }) });
+      setData(next);
+      setStatus({ tone: 'info', text: on ? 'Automatic mode: stories are fitted as soon as they are placed or changed.' : 'Manual mode: nothing is fitted automatically; the buttons still work when you click them.' });
+    },
+    [id, pageNo],
+  );
+
+  /** "Balance newspaper": every page in order — fit all stories, continue what does not fit, keep continuations in step. */
+  const balance = useCallback(async () => {
+    const d0 = dataRef.current;
+    if (!d0) return;
+    setAutoBusy('Balancing the newspaper…');
+    const report = { pages: 0, manual: [] as number[], continued: [] as string[], noRoom: [] as string[] };
+    try {
+      for (let n = 1; n <= d0.issue.pageCount; n++) {
+        setAutoBusy(`Balancing the newspaper… page ${n} of ${d0.issue.pageCount}`);
+        const r = await fitOtherPage(n);
+        if (r.manual) {
+          report.manual.push(n);
+          continue;
+        }
+        report.pages++;
+        for (const f of r.fits.filter((x) => x.needsContinuation)) {
+          const { hops, noRoom } = await continueChain(n, f.group.name);
+          if (hops.length) report.continued.push(`p. ${n} → p. ${hops.join(' → p. ')}`);
+          if (noRoom) report.noRoom.push(`p. ${hops[hops.length - 1] ?? n} “${f.group.name}”`);
+        }
+      }
+      await load();
+      setStatus({
+        tone: report.noRoom.length ? 'info' : 'success',
+        text: `Balanced ${report.pages} page${report.pages === 1 ? '' : 's'}.${report.continued.length ? ` Continued: ${report.continued.join(', ')}.` : ''}${report.manual.length ? ` Pages in manual mode left as they are: ${report.manual.join(', ')}.` : ''}${report.noRoom.length ? ` No free story space after ${report.noRoom.join(', ')} — add a page and balance again.` : ''}`,
+      });
+    } catch (e) {
+      setStatus({ tone: 'error', text: errorMessage(e) });
+      await load();
+    } finally {
+      setAutoBusy(null);
+    }
+  }, [fitOtherPage, continueChain, load]);
+
+  /** Automatic mode: fit a story as soon as it is placed or written. */
+  const afterStoryChange = useCallback(
+    (groupName: string, d: DPage) => {
+      if (d.page.autoLayout === false) return;
+      void autoFit(groupName, d, true);
+    },
+    [autoFit],
+  );
+
+  // A continued story's split always follows this page's layout (also after manual edits).
+  const lastSync = useRef('');
+  useEffect(() => {
+    if (!editable || !data || !done) return;
+    const ops: Op[] = [];
+    for (const b of data.blocks) {
+      const c = b.content?.continuation;
+      const l = layout.get(b.id);
+      if (!c?.toBlockId || b.jump?.broken || l?.kind !== 'flow' || !l.split) continue;
+      if (!sameJson(c.split ?? null, l.split)) ops.push({ op: 'update', id: b.id, patch: { content: { continuation: { ...c, split: l.split } } } });
+    }
+    const key = JSON.stringify(ops);
+    // Never repeat the same update (guards against a loop if the server cannot store it).
+    if (ops.length && key !== lastSync.current) {
+      lastSync.current = key;
+      void send(ops, null);
+    }
+  }, [editable, data, done, layout, send]);
 
   // ── Dragging and resizing ──
   const drag = useRef<{ id: string; mode: 'move' | 'resize'; sx: number; sy: number; orig: DBlock } | null>(null);
@@ -285,8 +555,18 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
             <Button size="sm" variant="secondary" onClick={() => add('AD_ZONE', null, colW * 3 + data.page.grid.gutterMm * 2, 60)}>+ Advertisement</Button>
           </div>
         )}
+        {editable && (
+          <div className="flex flex-wrap items-center gap-1 border-l border-border pl-3" role="group" aria-label="Automatic layout" data-testid="auto-layout-tools">
+            <label className="mr-1 flex items-center gap-1" title="Automatic: a story is fitted as soon as it is placed or written. Manual: only when you click a button.">
+              <input type="checkbox" data-testid="auto-mode" checked={data.page.autoLayout !== false} onChange={(e) => void setAutoMode(e.target.checked)} /> Auto mode
+            </label>
+            <Button size="sm" disabled={Boolean(autoBusy)} onClick={() => void autoLayoutPage()} title="Fit every story on this page into its space">Auto layout page</Button>
+            <Button size="sm" variant="secondary" disabled={Boolean(autoBusy)} onClick={() => void balance()} title="Every page: fit all stories, continue the ones that do not fit">Balance newspaper</Button>
+            <Button size="sm" variant="ghost" disabled={!data.page.autoBackup || Boolean(autoBusy)} onClick={() => void resetAuto()} title="Restore the layout from before the last automatic layout">Reset auto layout</Button>
+          </div>
+        )}
         <span className="ml-auto text-ink-2" role="status">
-          {saving ? 'Saving…' : !ready ? 'Loading fonts…' : editable ? 'All changes saved' : 'Read-only'}
+          {autoBusy ?? (saving ? 'Saving…' : !ready ? 'Loading fonts…' : editable ? 'All changes saved' : 'Read-only')}
         </span>
       </div>
       {conflict && (
@@ -295,8 +575,15 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         </div>
       )}
       {status && (
-        <div className="px-4 pt-2">
+        <div className="px-4 pt-2" data-testid="designer-status">
           <Notice tone={status.tone}>{status.text}</Notice>
+        </div>
+      )}
+      {needPage && (
+        <div className="border-b border-warning bg-warning-tint px-4 py-2 text-[13px]" data-testid="need-page">
+          No later page has a free story space for the rest of “{needPage}”.{' '}
+          <button className="font-semibold text-navy underline" onClick={() => void addPageAndContinue(needPage)}>Add a page at the end and continue there</button>{' '}
+          <button className="ml-2 text-ink-2 underline" onClick={() => setNeedPage(null)}>Not now</button>
         </div>
       )}
       <div className="flex min-h-0 flex-1">
@@ -306,7 +593,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
           </Rulers>
         </div>
         <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-border bg-paper p-4 text-[13px]" aria-label="Inspector">
-          {sel ? <Inspector key={sel.id} b={sel} data={data} issueId={id} pageNo={pageNo} editable={editable} canProtected={canProtected} update={update} send={send} onReplace={setData} setStatus={setStatus} /> : <PageInfo data={data} issueId={id} editable={editable} onSaved={load} setStatus={setStatus} />}
+          {sel ? <Inspector key={sel.id} b={sel} data={data} layout={layout} issueId={id} pageNo={pageNo} editable={editable} canProtected={canProtected} update={update} send={send} onReplace={setData} setStatus={setStatus} auto={{ fit: (g) => void autoFit(g), continueStory: (g) => void continueArticle(g), stop: (g) => void stopContinuation(g), afterStoryChange, busy: Boolean(autoBusy) }} /> : <PageInfo data={data} issueId={id} editable={editable} onSaved={load} setStatus={setStatus} />}
           <Layers data={data} selectedId={selectedId} onSelect={setSelectedId} editable={editable} update={update} />
           <h2 className="mb-2 mt-6 border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Checks ({problems.length})</h2>
           {problems.length === 0 ? (
@@ -456,9 +743,11 @@ interface InspectorProps {
   send: (ops: Op[], inverse: Op[] | null) => Promise<unknown>;
   onReplace: (d: DPage) => void;
   setStatus: (s: { tone: 'error' | 'success' | 'info'; text: string } | null) => void;
+  layout: Map<string, BlockLayout>;
+  auto: { fit: (group: string) => void; continueStory: (group: string) => void; stop: (group: string) => void; afterStoryChange: (group: string, d: DPage) => void; busy: boolean };
 }
 
-function Inspector({ b, data, issueId, pageNo, editable, canProtected, update, send, onReplace, setStatus }: InspectorProps) {
+function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, update, send, onReplace, setStatus, auto }: InspectorProps) {
   const geoLocked = !editable || b.isLocked || (b.isProtected && !canProtected);
   const [picking, setPicking] = useState(false);
   const [q, setQ] = useState('');
@@ -471,6 +760,14 @@ function Inspector({ b, data, issueId, pageNo, editable, canProtected, update, s
   const groupText = (type: string) => groupBlocks.find((x) => x.type === type)?.content?.text ?? '';
   const groupWritten = !b.article && groupBlocks.some((x) => x.content?.text || x.content?.paragraphs?.length || (x.type === 'IMAGE' && x.media));
   const isFlowHead = b.type === 'TEXT_FLOW' && !data.blocks.some((x) => x.nextBlockId === b.id);
+  const groupState = (() => {
+    if (!group) return null;
+    const flows = groupBlocks.filter((x) => x.type === 'TEXT_FLOW');
+    const head = flows.find((f) => !flows.some((o) => o.nextBlockId === f.id));
+    const l = head ? layout.get(head.id) : undefined;
+    if (!head || l?.kind !== 'flow') return { overflowLines: 0, continued: false, toPage: null, fromPage: null };
+    return { overflowLines: l.flow.overflow?.lines ?? 0, continued: l.continued, toPage: l.toPage, fromPage: l.fromPage };
+  })();
   const ownAd = Boolean(b.content?.props?.['ownAd']);
   const bookedAd = Boolean(b.content?.props?.['bookingNumber']);
   const reloadPage = async () => onReplace(await api<DPage>(`/newspapers/${issueId}/pages/${pageNo}`));
@@ -509,6 +806,7 @@ function Inspector({ b, data, issueId, pageNo, editable, canProtected, update, s
       const res = await api<DPage>(`/newspapers/${issueId}/pages/${pageNo}/place`, { method: 'POST', body: JSON.stringify({ group, articleId, expectedRevision: data.page.revision }) });
       onReplace(res);
       setPicking(false);
+      if (group) auto.afterStoryChange(group, res);
       setStatus(res.warnings?.length ? { tone: 'info', text: res.warnings.join(' ') } : { tone: 'success', text: 'Story placed.' });
     } catch (e) {
       setStatus({ tone: 'error', text: errorMessage(e) });
@@ -559,7 +857,7 @@ function Inspector({ b, data, issueId, pageNo, editable, canProtected, update, s
       </div>
       <div className="mt-3 flex flex-wrap gap-3">
         <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={b.isLocked} disabled={!editable} onChange={(e) => void update(b, { isLocked: e.target.checked })} /> Locked
+          <input type="checkbox" checked={b.isLocked} disabled={!editable} onChange={(e) => void update(b, { isLocked: e.target.checked })} /> Lock element (automatic layout leaves it alone)
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={b.isHidden} disabled={!editable || (b.isProtected && !canProtected)} onChange={(e) => void update(b, { isHidden: e.target.checked })} /> Hidden
@@ -694,6 +992,21 @@ function Inspector({ b, data, issueId, pageNo, editable, canProtected, update, s
               )}
             </div>
           )}
+          {b.media && (
+            <label className="mt-2 flex items-center gap-2" data-testid="image-fit">
+              Photo fit
+              <select
+                className="h-8 border border-border px-1"
+                disabled={!editable}
+                value={String(b.content?.props?.['imageFit'] ?? 'fill')}
+                onChange={(e) => void update(b, { content: { props: { ...(b.content?.props ?? {}), imageFit: e.target.value }, crop: null } })}
+              >
+                <option value="smart">Smart crop (keeps the subject in view)</option>
+                <option value="fill">Fill photo area</option>
+                <option value="fit">Fit entire photo</option>
+              </select>
+            </label>
+          )}
           <MediaPicker open={mediaOpen} onClose={() => setMediaOpen(false)} onPick={(m) => { setMediaOpen(false); void update(b, { mediaId: m.id }); }} />
         </div>
       )}
@@ -726,6 +1039,7 @@ function Inspector({ b, data, issueId, pageNo, editable, canProtected, update, s
               onSaved={(d) => {
                 onReplace(d);
                 setWriting(false);
+                auto.afterStoryChange(group, d);
                 setStatus({ tone: 'success', text: 'Story saved on the page. Check the page for any “does not fit” warning.' });
               }}
             />
@@ -739,6 +1053,26 @@ function Inspector({ b, data, issueId, pageNo, editable, canProtected, update, s
                 <Button size="sm" variant="ghost" onClick={() => void unplace()}>
                   Remove story
                 </Button>
+              )}
+            </div>
+          )}
+          {editable && groupState && (b.article || groupWritten || groupState.fromPage) && (
+            <div className="mt-3 grid gap-1.5 border border-border bg-warm p-2" data-testid="auto-controls">
+              <Button size="sm" disabled={auto.busy} onClick={() => group && auto.fit(group)}>Auto fit article</Button>
+              {groupState.overflowLines > 0 && !groupState.continued && (
+                <>
+                  <p className="text-[12px] text-danger">{groupState.overflowLines} line{groupState.overflowLines === 1 ? '' : 's'} do not fit here.</p>
+                  <Button size="sm" variant="secondary" disabled={auto.busy} onClick={() => group && auto.continueStory(group)}>Continue article on another page</Button>
+                </>
+              )}
+              {groupState.continued && (
+                <p className="text-[12px]">
+                  Continues on <Link className="font-semibold text-navy underline" href={`/issues/${issueId}/pages/${groupState.toPage}`}>page {groupState.toPage}</Link>.{' '}
+                  <button className="text-ink-2 underline" onClick={() => group && auto.stop(group)}>Stop continuation</button>
+                </p>
+              )}
+              {groupState.fromPage && (
+                <p className="text-[12px]">Continued from <Link className="font-semibold text-navy underline" href={`/issues/${issueId}/pages/${groupState.fromPage}`}>page {groupState.fromPage}</Link>; its text follows that page automatically.</p>
               )}
             </div>
           )}
