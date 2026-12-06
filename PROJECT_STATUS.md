@@ -554,6 +554,27 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
   - the print route is always light.
 - **Full regression after dark mode (2026-12-04): 39 suites, 1,554 checks, 0 failures.** Type checks and 188 unit tests pass, and the production build succeeds. The only fix needed was one test selector that used a renamed colour class.
 
+### Done 2026-12-06 (afternoon): speed, State/City, English + Hindi only — live and tested
+- **Speed:** each photo now has 640, 1024 and 1400 px copies, made on first request and offered through `srcset`.
+  - Video posters and gallery covers use the 1024 px copy.
+  - Photos are cached by the browser (stale-while-revalidate), and Caddy sends `/api/v1/files` straight to the API.
+  - The logo is now a lossless WebP: every visible pixel is identical, at half the size.
+  - English pages no longer download the Hindi font. Hindi pages skip Mukta 500 (about 125 KB less).
+  - Homepage on a computer: 2.9 MB → 1.0 MB. Main content appears at 0.6 s instead of 0.9 s. Phone (English): 2.3 s → 0.9 s.
+- **State / City filing:** stories and videos are filed under the states and cities named in their text, in addition to their own section.
+  - Place list: `packages/shared/src/places.ts` (36 states/UTs and 92 cities, English and Hindi; conservative matching).
+  - The worker's `placesTick` re-files a story or video whenever it changes. A "New Delhi:" dateline alone does not count, and lists of many venues are ignored.
+  - Migration `20261206120000_places` adds `article_places` and `video_places`.
+  - The State and City pages show tabs only for places that have content, plus a Videos row.
+  - The story editor shows where each story was filed.
+  - Live results: 76 story placements and 19 video placements.
+- **Website in English and Hindi only:** addresses of the other languages redirect permanently (308) to English.
+  - Removed: the language menu, the page translator, the translation panels and the other scripts' fonts.
+  - The admin Languages page is now "Hindi translation" (automatic Hindi plus the engine setting). Automatic Hindi still runs on IndicTrans2.
+  - Live data removed after a backup (15:31): 295 string translations, 303 content translations, 303 versions and 10 jobs. 21 languages and 21 pairs were switched off. English and Hindi content was untouched (82 articles, 8 videos and 56 media before and after).
+- **Reader views:** browsers signed in to the newsroom get a `tt_staff` cookie on `.trieagletimes.com`, so staff visits are not counted. Views were already counted once per visitor per page per day, and bots and headless browsers are excluded.
+- **Disk:** 32% used (66 GB free) after removing build cache. Content uses 880 MB.
+
 ### Done after go-live (2026-12-04 to 2026-12-06): all live and tested
 **Newsroom live:** admin.trieagletimes.com, with HTTPS once the publisher added the DNS record.
 
