@@ -143,6 +143,46 @@ services:
     # internal: reached by the API and media worker; ai: outbound, only to download the model.
     networks: [internal, ai]
 
+  # Virus scanning (ClamAV, GPL-2.0, free). Runs when COMPOSE_PROFILES includes "security" and
+  # CLAMAV_HOST=clamav is set in .env. Uploads up to 50 MB are scanned before they are stored; larger
+  # files (videos) by the API's background sweep. Signatures update themselves (freshclam) daily.
+  clamav:
+    profiles: ["security"]
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes: [clamavdb:/var/lib/clamav, ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro]
+    cpus: 1
+    mem_limit: 2g
+    # ai: outbound only (signature updates); the API reaches it on this network.
+    networks: [ai]
+
+  # Free local AI model for "Expand with AI (verified sources only)" and headline ideas:
+  # llama.cpp server (MIT; CPU-only image ~1.2 GB) running Llama 3.2 3B Instruct Q4_K_M (~2 GB;
+  # Llama 3.2 Community Licence — commercial use allowed, "Built with Llama"; English and Hindi).
+  # Runs when COMPOSE_PROFILES includes "ai". Newsroom AI settings: server http://llm:8080,
+  # API "openai" (OpenAI-compatible), model llama3.2-3b.
+  llm-download:
+    profiles: ["ai"]
+    image: curlimages/curl:latest
+    user: "0"
+    entrypoint: ["/bin/sh", "/download.sh"]
+    environment:
+      AI_MODEL_FILE: ${AI_MODEL_FILE:-Llama-3.2-3B-Instruct-Q4_K_M.gguf}
+    volumes: [llmmodels:/models, ./llm/download.sh:/download.sh:ro]
+    restart: "no"
+    networks: [ai]
+  llm:
+    profiles: ["ai"]
+    image: ghcr.io/ggml-org/llama.cpp:server
+    restart: unless-stopped
+    command: ["-m", "/models/${AI_MODEL_FILE:-Llama-3.2-3B-Instruct-Q4_K_M.gguf}", "--alias", "llama3.2-3b", "--host", "0.0.0.0", "--port", "8080", "-c", "4096", "-t", "1", "--parallel", "1"]
+    volumes: [llmmodels:/models]
+    depends_on:
+      llm-download: { condition: service_completed_successfully }
+    cpus: 1
+    mem_limit: 3g
+    networks: [ai]
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -167,6 +207,8 @@ networks:
 volumes:
   uploads:
   translationcache:
+  clamavdb:
+  llmmodels:
   mediatmp:
   pgdata:
   redisdata:

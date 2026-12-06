@@ -9,6 +9,8 @@ export interface PublishCheckInput {
   isSponsored: boolean;
   sponsorLabel: string | null;
   featuredMedia: { kind: string; altTextEn: string | null; altTextHi: string | null } | null;
+  /** AI-assisted expansion waiting for an editor's approval. */
+  aiPending?: boolean;
 }
 
 export interface Blocker {
@@ -33,5 +35,6 @@ export function publishBlockers(a: PublishCheckInput): Blocker[] {
     const alt = a.language === 'hi' ? a.featuredMedia.altTextHi : a.featuredMedia.altTextEn;
     if (!alt?.trim()) out.push({ code: 'ALT_TEXT', message: `The featured image needs ${a.language === 'hi' ? 'Hindi' : 'English'} alt text for accessibility` });
   }
+  if (a.aiPending) out.push({ code: 'AI_REVIEW', message: 'AI-added paragraphs are waiting for an editor’s approval (Expand with AI → Approve AI paragraphs)' });
   return out;
 }

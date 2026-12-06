@@ -9,6 +9,7 @@ import { AdvertisersService } from './advertisers.service.js';
 import { BookingsService } from './bookings.service.js';
 import { InvoicesService } from './invoices.service.js';
 import { ReportsService, type Basis, type GroupBy } from './reports.service.js';
+import { istToday } from '../public-site/analytics.service.js';
 import {
   AdvertiserDto,
   AdvertiserQueryDto,
@@ -159,8 +160,8 @@ export class AdvertisingController {
     @Query('format') format?: string,
     @Res({ passthrough: true }) res?: Response,
   ) {
-    const f = new Date(from ?? new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10));
-    const t = new Date(to ?? new Date().toISOString().slice(0, 10));
+    const t = to ? new Date(to) : istToday(); // ad views and clicks are counted per India day
+    const f = from ? new Date(from) : new Date(t.getTime() - 30 * 86_400_000);
     if (!['booked', 'invoiced', 'received'].includes(basis) || !['advertiser', 'edition', 'publication', 'month'].includes(groupBy) || isNaN(+f) || isNaN(+t))
       return res!.status(400).json({ statusCode: 400, message: 'Invalid report parameters' });
     const r = await this.reports.revenue(f, t, basis, groupBy);

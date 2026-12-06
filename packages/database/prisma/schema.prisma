@@ -951,6 +951,9 @@ model Article {
   autoWrittenVersion   Int?    @map("auto_written_version")
   /// When the automatic state/city filing last read this story (compared with updatedAt).
   placesCheckedAt      DateTime? @map("places_checked_at") @db.Timestamptz(3)
+  /// AI-assisted expansion: { status: PENDING_APPROVAL | APPROVED, paragraphs, model, sourceIds, byId, at, approvedById?, approvedAt? }.
+  /// While PENDING_APPROVAL the story cannot be published.
+  aiExpansion          Json?     @map("ai_expansion")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -973,6 +976,8 @@ model Article {
   pageBlocks     PageBlock[]
   /// States and cities the story is about (filed automatically from its text).
   places         ArticlePlace[]
+  /// Verified source material (press releases, documents, interview notes) for AI-assisted expansion.
+  sources        ArticleSource[]
 
   @@unique([language, slug])
   @@index([status, publishedAt])
@@ -2609,4 +2614,26 @@ model VideoPlace {
   @@id([videoId, subcategoryId])
   @@index([subcategoryId])
   @@map("video_places")
+}
+
+/// Source material a reporter attached to a story. Only VERIFIED material (checked by a second
+/// person) may be used by AI-assisted expansion; every fact in an expansion must appear in it.
+model ArticleSource {
+  id               String    @id @default(uuid()) @db.Uuid
+  articleId        String    @map("article_id") @db.Uuid
+  title            String
+  /// PRESS_RELEASE | DOCUMENT | OFFICIAL_RECORD | INTERVIEW_NOTES | REPORTER_NOTES | OTHER
+  kind             String
+  content          String
+  url              String?
+  addedById        String    @map("added_by_id") @db.Uuid
+  verifiedById     String?   @map("verified_by_id") @db.Uuid
+  verifiedAt       DateTime? @map("verified_at") @db.Timestamptz(3)
+  verificationNote String?   @map("verification_note")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+  @@map("article_sources")
 }

@@ -49,6 +49,8 @@ export interface AutoBlock extends Rect {
   /** IMAGE: the placed photo's pixel size (null = no photo). */
   image?: { widthPx: number | null; heightPx: number | null } | null;
   imageFit?: ImageFit;
+  /** Fixed at the foot of the story (extra photos and their captions): never moved; text frames stop above it. */
+  pinned?: boolean;
   /** Reserved height for "Continued from page X" (thread head) / "Continued on page X" (last frame). */
   jumpTopMm?: number;
   jumpBottomMm?: number;
@@ -132,11 +134,12 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
   const paragraphs = (head?.paragraphs ?? []).filter((p) => p.text.trim());
 
   // 1. What is shown.
-  const image = blocks.find((b) => b.type === 'IMAGE');
+  const image = blocks.find((b) => b.type === 'IMAGE' && !b.pinned);
   const photo = image?.image && (image.image.widthPx ?? 0) > 0 ? image.image : null;
   const show = new Map<string, boolean>();
   for (const b of blocks) {
-    if (b.locked) show.set(b.id, !b.hidden);
+    if (b.pinned) show.set(b.id, true);
+    else if (b.locked) show.set(b.id, !b.hidden);
     else if (TEXT_TYPES.has(b.type)) show.set(b.id, Boolean(b.text?.trim()) && !(b.type === 'CAPTION' && image && !photo && !image.locked));
     else if (b.type === 'IMAGE') show.set(b.id, Boolean(photo));
     else if (b.type === 'TEXT_FLOW') show.set(b.id, true);
@@ -169,9 +172,10 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
     const geo = new Map<string, Rect & { hidden: boolean; style?: TextStyleLike; columns?: number }>();
     const order = [...blocks].sort((a, b) => a.base.yMm - b.base.yMm || a.base.xMm - b.base.xMm);
     const placed: { b: AutoBlock; r: Rect }[] = [];
+    const pins = blocks.filter((p) => p.pinned);
     for (const b of order) {
       const visible = show.get(b.id)!;
-      if (b.locked) {
+      if (b.locked || b.pinned) {
         const r = { xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm };
         geo.set(b.id, { ...r, hidden: b.hidden });
         if (visible) placed.push({ b, r });
@@ -208,7 +212,9 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
         h = b.imageFit === 'fit' && aspect ? width * aspect : b.base.heightMm * st.imageScale;
         h = Math.max(15, h);
       } else if (b.type === 'TEXT_FLOW') {
-        h = b.base.yMm + b.base.heightMm - y; // text frames keep their bottom: they take the remaining height
+        // Text frames keep their bottom (they take the remaining height), but stop above pinned extra photos.
+        const stops = pins.filter((p) => overlapX(p.base, { xMm: x, yMm: y, widthMm: width, heightMm: 1 }) > 0.5 && p.base.yMm > y).map((p) => p.base.yMm - 2);
+        h = Math.min(b.base.yMm + b.base.heightMm, ...stops) - y;
         if (b === head && st.body) style = { ...st.body, paragraphSpacePt: r2((st.body.paragraphSpacePt ?? 0) + st.paraExtraPt) };
       }
       h = Math.max(2, h);
@@ -363,7 +369,7 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
   // 5. Changes.
   const changes: BlockChange[] = [];
   for (const b of blocks) {
-    if (b.locked) continue;
+    if (b.locked || b.pinned) continue;
     const g = res.geo.get(b.id)!;
     const ch: BlockChange = { id: b.id, xMm: r2(g.xMm), yMm: r2(g.yMm), widthMm: r2(g.widthMm), heightMm: r2(g.heightMm), hidden: g.hidden };
     if (g.style) ch.style = g.style;

@@ -5,6 +5,7 @@ import { TEMPLATE_CATEGORIES, familyFromPages, type SourceBlock, type SourcePage
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VirusScanService } from '../common/virus-scan.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { TemplatesService } from '../templates/templates.service.js';
 import { analyseImage, analysePdf, sniff, unsafeSvg, REGION_TYPES, type AnalysisResult, type Region } from './analysis.js';
@@ -48,13 +49,15 @@ export class DesignLibraryService {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     private readonly templates: TemplatesService,
+    private readonly scanner: VirusScanService,
   ) {}
 
   private async storeOriginal(file: Express.Multer.File, kind: string, u: AuthenticatedUser) {
     const key = `designs/originals/${randomUUID()}${kind === 'PDF' ? '.pdf' : kind === 'SVG' ? '.svg' : kind === 'PNG' ? '.png' : '.jpg'}`;
     const mime = kind === 'PDF' ? 'application/pdf' : kind === 'SVG' ? 'image/svg+xml' : kind === 'PNG' ? 'image/png' : 'image/jpeg';
+    const scanStatus = await this.scanner.checkUpload(file.buffer, `design ${file.originalname ?? ''}`);
     await this.storage.put('private', key, file.buffer, mime);
-    return this.prisma.media.create({ data: { kind: kind === 'PDF' ? 'PDF' : 'IMAGE', scope: 'PRINT', bucket: 'private', storageKey: key, originalName: (file.originalname || 'design').slice(0, 200), mimeType: mime, sizeBytes: BigInt(file.size), checksumSha256: createHash('sha256').update(file.buffer).digest('hex'), isPrivate: true, scanStatus: 'CLEAN', uploadedById: u.id } });
+    return this.prisma.media.create({ data: { kind: kind === 'PDF' ? 'PDF' : 'IMAGE', scope: 'PRINT', bucket: 'private', storageKey: key, originalName: (file.originalname || 'design').slice(0, 200), mimeType: mime, sizeBytes: BigInt(file.size), checksumSha256: createHash('sha256').update(file.buffer).digest('hex'), isPrivate: true, scanStatus, uploadedById: u.id } });
   }
 
   private async storePreview(page: AnalysisResult['pages'][number], u: AuthenticatedUser) {

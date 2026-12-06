@@ -19,6 +19,7 @@ class TranscriptionPolicyDto {
 }
 class AiPolicyDto {
   @IsOptional() @IsBoolean() enabled?: boolean;
+  @IsOptional() @IsIn(['ollama', 'openai']) api?: 'ollama' | 'openai';
   @IsOptional() @IsString() @MaxLength(200) endpoint?: string;
   @IsOptional() @IsString() @MaxLength(80) model?: string;
   @IsOptional() @IsString() @MaxLength(80) visionModel?: string;

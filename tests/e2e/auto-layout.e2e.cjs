@@ -81,6 +81,9 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
   }
   const photo = await upload(3000, 2000, 'landscape');
   const big = await upload(6000, 4000, 'large');
+  // Smart crop needs the subject position found by the photo pipeline (background job).
+  for (const m of [photo, big])
+    for (let i = 0; i < 120 && (await call(`/media/${m.id}`, { token: sa })).json?.processingStatus !== 'COMPLETED'; i++) await new Promise((ok) => setTimeout(ok, 500));
   async function story(lang, headline, paras, media) {
     let a = (await call('/articles', { method: 'POST', token: sa, body: { language: lang, headline, categoryId: cats.national } })).json;
     a = (await call(`/articles/${a.id}`, { method: 'PATCH', token: sa, body: { expectedVersion: a.version, summary: lang === 'hi' ? 'बजट पर बहस के बाद मंज़ूरी।' : 'Approved after a long debate.', body: doc(...paras), ...(media ? { featuredMediaId: media.id, featuredCaption: lang === 'hi' ? 'बहस के दौरान पार्षद' : 'Councillors during the debate' } : {}) } })).json;

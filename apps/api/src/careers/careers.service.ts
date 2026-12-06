@@ -6,6 +6,7 @@ import type { JobPost, Prisma } from '@trieagle/database';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { VirusScanService } from '../common/virus-scan.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -45,6 +46,7 @@ export class CareersService {
     private readonly storage: StorageService,
     private readonly notifications: NotificationsService,
     @Inject(ENV) env: Env,
+    private readonly scanner: VirusScanService,
   ) {
     this.ipKey = createHmac('sha256', Buffer.from(env.FIELD_ENCRYPTION_KEY, 'base64')).update('tt-consent-ip-v1').digest();
   }
@@ -189,6 +191,8 @@ export class CareersService {
 
     const id = randomUUID();
     const key = `resumes/${new Date().toISOString().slice(0, 7).replace('-', '/')}/${id}.${type.ext}`;
+    // CVs come from the public: scanned before they are stored; malware is refused.
+    const scanStatus = await this.scanner.checkUpload(file.buffer, 'job application CV');
     await this.storage.put('private', key, file.buffer, type.mime);
     const retainUntil = new Date();
     retainUntil.setMonth(retainUntil.getMonth() + (await this.retentionMonths()));
@@ -205,7 +209,7 @@ export class CareersService {
             sizeBytes: BigInt(file.size),
             checksumSha256: createHash('sha256').update(file.buffer).digest('hex'),
             isPrivate: true,
-            scanStatus: 'NOT_SCANNED',
+            scanStatus,
           },
         });
         const consent = await tx.consentRecord.create({

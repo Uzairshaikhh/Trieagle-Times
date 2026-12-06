@@ -45,6 +45,8 @@ const content = z
     paragraphs: z.array(z.object({ text: z.string().max(20000), kind: z.enum(['p', 'h', 'quote', 'li']).default('p') })).max(400).nullable().optional(),
     props: z.record(z.unknown()).optional(),
     crop: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), zoom: z.number().min(1).max(8) }).nullable().optional(),
+    /** Story space the block belongs to (blocks added to a story, e.g. its extra photos). */
+    slot: z.object({ kind: z.string().max(40), priority: z.number().int().min(0).max(99), group: z.string().max(60).optional() }).strict().nullable().optional(),
     /** A story continued on another page: `toBlockId` + `split` on the thread head here, `fromBlockId` on the continuation's head. */
     continuation: z
       .object({
@@ -93,6 +95,8 @@ export const pageOpSchema = z.discriminatedUnion('op', [
       heightMm: size,
       styleKey: z.string().max(40).nullable().optional(),
       content: content.optional(),
+      /** A photo from the library for a new image block. */
+      mediaId: z.string().uuid().optional(),
     })
     .strict(),
   z.object({ op: z.literal('delete'), id: z.string().uuid() }).strict(),

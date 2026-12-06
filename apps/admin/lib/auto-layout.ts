@@ -81,16 +81,69 @@ export interface StoryFit {
   inverse: Op[];
   /** Text left over (needs "Continue article"). */
   needsContinuation: boolean;
+  /** Extra photos placed by this fit. */
+  extrasPlaced: number;
 }
 
 /** Fits one story space ("Auto fit article"). */
-export function fitStory(data: DPage, group: StoryGroup, measurer: Measurer, opts: { forContinuation?: boolean } = {}): StoryFit {
+export interface ExtraPhoto {
+  mediaId: string;
+  widthPx: number | null;
+  heightPx: number | null;
+  caption: string | null;
+  credit: string | null;
+}
+/** The story's other photos (stored on its text frame when it was placed). */
+export const extraPhotosOf = (g: StoryGroup) => ((g.head?.content?.props?.['extraPhotos'] as ExtraPhoto[] | undefined) ?? []).filter((x) => x.widthPx && x.heightPx);
+const isExtra = (b: DBlock) => Boolean(b.content?.props?.['extraPhoto']);
+
+/**
+ * Where the story's extra photos go: across the bottom of its text columns, in the room the story
+ * leaves ('auto': only if there is at least 35 mm; 'force': makes room — up to 40 % of the text height).
+ * Each photo keeps its proportions (shown whole, never cropped or stretched) with its caption below.
+ */
+function planExtras(data: DPage, group: StoryGroup, r0: GroupFitResult, mode: 'auto' | 'force'): { photo: ExtraPhoto; img: Rect; cap: Rect }[] {
+  const extras = extraPhotosOf(group);
+  const frames = group.chain.filter((b) => !isExtra(b));
+  if (!extras.length || !frames.length) return [];
+  const geo = new Map(r0.changes.map((c) => [c.id, c]));
+  const rect = (b: DBlock) => geo.get(b.id) ?? rectOf(b);
+  const bottom = Math.max(...frames.map((b) => baseRect(b).yMm + baseRect(b).heightMm));
+  const band = frames.filter((b) => Math.abs(baseRect(b).yMm + baseRect(b).heightMm - bottom) < 1);
+  const x0 = Math.min(...band.map((b) => rect(b).xMm));
+  const x1 = Math.max(...band.map((b) => rect(b).xMm + rect(b).widthMm));
+  const top = Math.min(...band.map((b) => rect(b).yMm));
+  const avail = mode === 'force' ? Math.max(r0.freeMm, (bottom - top) * 0.4) : r0.freeMm;
+  const CAP = 6;
+  const GAP = 2.5;
+  if (avail < (mode === 'force' ? 25 : 35)) return [];
+  const W = x1 - x0;
+  const k = Math.min(extras.length, W >= 120 ? 2 : 1);
+  const gutter = data.page.grid.gutterMm;
+  const slotW = (W - gutter * (k - 1)) / k;
+  const out: { photo: ExtraPhoto; img: Rect; cap: Rect }[] = [];
+  for (let i = 0; i < k; i++) {
+    const photo = extras[i]!;
+    const aspect = photo.heightPx! / photo.widthPx!;
+    const h = Math.min(slotW * aspect, avail - CAP - GAP * 2);
+    if (h < 22) continue;
+    const w = Math.min(slotW, h / aspect);
+    const x = x0 + i * (slotW + gutter);
+    out.push({ photo, img: { xMm: x, yMm: bottom - CAP - h, widthMm: w, heightMm: h }, cap: { xMm: x, yMm: bottom - CAP, widthMm: Math.max(w, 30), heightMm: CAP } });
+  }
+  return out;
+}
+
+export function fitStory(data: DPage, group: StoryGroup, measurer: Measurer, opts: { forContinuation?: boolean; extraPhotos?: 'auto' | 'force' | 'none' } = {}): StoryFit {
   const lang = data.issue.language;
   const head = group.head;
   // `forContinuation`: lay out as a continued story (design type, room for the jump line) to find the split.
   const continued = Boolean((head?.content?.continuation?.toBlockId && !head.jump?.broken) || opts.forContinuation);
   const last = group.chain[group.chain.length - 1];
-  const blocks: AutoBlock[] = group.blocks.map((b) => {
+  // Extra photos are re-planned on every fit: the ones placed earlier are replaced.
+  const oldExtras = group.blocks.filter(isExtra);
+  const core = group.blocks.filter((b) => !isExtra(b));
+  const blocks: AutoBlock[] = core.map((b) => {
     const st = baseStyle(b, data);
     let text = textOf(b);
     if (text && lang === 'en' && st?.transform === 'uppercase') text = text.toUpperCase();
@@ -113,9 +166,34 @@ export function fitStory(data: DPage, group: StoryGroup, measurer: Measurer, opt
       jumpBottomMm: continued && b.id === last?.id ? JUMP_MM : 0,
     };
   });
-  const result = fitGroup(blocks, measurer, { lang, gutterMm: data.page.grid.gutterMm, continued });
+  const fitOpts = { lang, gutterMm: data.page.grid.gutterMm, continued };
+  let result = fitGroup(blocks, measurer, fitOpts);
+  const mode = opts.extraPhotos ?? 'auto';
+  let plan: ReturnType<typeof planExtras> = [];
+  if (mode !== 'none' && !continued && !result.overflow) {
+    plan = planExtras(data, group, result, mode);
+    if (plan.length) {
+      const capStyle = data.typography['caption'] ?? null;
+      const pins: AutoBlock[] = plan.flatMap((p, i) => [
+        { id: `extra-img-${i}`, type: 'IMAGE', ...p.img, base: p.img, locked: false, hidden: false, baseStyle: null, pinned: true, image: { widthPx: p.photo.widthPx, heightPx: p.photo.heightPx } },
+        { id: `extra-cap-${i}`, type: 'CAPTION', ...p.cap, base: p.cap, locked: false, hidden: false, baseStyle: capStyle, pinned: true, text: [p.photo.caption, p.photo.credit ? `(${p.photo.credit})` : null].filter(Boolean).join(' ') || null },
+      ]);
+      const withPhotos = fitGroup([...blocks, ...pins], measurer, fitOpts);
+      // Extra photos never push text out: if the story no longer fits, they are left out.
+      if (!withPhotos.overflow) result = withPhotos;
+      else plan = [];
+    }
+  }
   const ops: Op[] = [];
   const inverse: Op[] = [];
+  for (const b of oldExtras) ops.push({ op: 'delete', id: b.id });
+  const slot = head?.content?.slot ?? null;
+  plan.forEach((p, i) => {
+    const tag = `${group.name}-${i}-${Math.random().toString(36).slice(2, 6)}`;
+    ops.push({ op: 'create', type: 'IMAGE', name: `extra-photo-${tag}`.slice(0, 60), ...rounded(p.img), mediaId: p.photo.mediaId, content: { slot, props: { extraPhoto: true, imageFit: 'fit' } } });
+    const caption = [p.photo.caption, p.photo.credit ? `(${p.photo.credit})` : null].filter(Boolean).join(' ');
+    if (caption) ops.push({ op: 'create', type: 'CAPTION', name: `extra-caption-${tag}`.slice(0, 60), ...rounded(p.cap), styleKey: data.typography['caption'] ? 'caption' : null, content: { slot, text: caption.slice(0, 300), props: { extraPhoto: true } } });
+  });
   for (const ch of result.changes) {
     const b = group.blocks.find((x) => x.id === ch.id)!;
     const patch: Record<string, unknown> = {};
@@ -166,8 +244,9 @@ export function fitStory(data: DPage, group: StoryGroup, measurer: Measurer, opt
       inverse.push({ op: 'update', id: b.id, patch: before });
     }
   }
-  return { group, result, ops, inverse: inverse.reverse(), needsContinuation: Boolean(result.overflow) && !continued };
+  return { group, result, ops, inverse: inverse.reverse(), needsContinuation: Boolean(result.overflow) && !continued, extrasPlaced: plan.length };
 }
+const rounded = (r: Rect) => ({ xMm: Math.round(r.xMm * 100) / 100, yMm: Math.round(r.yMm * 100) / 100, widthMm: Math.round(r.widthMm * 100) / 100, heightMm: Math.round(r.heightMm * 100) / 100 });
 
 /** Lays out every story on the page ("Auto layout page"). */
 export function fitPage(data: DPage, measurer: Measurer) {

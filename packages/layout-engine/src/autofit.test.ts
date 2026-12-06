@@ -91,6 +91,16 @@ describe('fitGroup', () => {
     expect(c.get('t')!.yMm).toBeLessThan(80);
   });
 
+  it('pinned extra photos at the foot: the text stops above them, nothing overlaps', () => {
+    const blocks = lead({ paragraphs: paras(8) });
+    const pin = (id: string, type: string, y: number, h: number): AutoBlock => ({ id, type, xMm: 10, yMm: y, widthMm: 80, heightMm: h, base: { xMm: 10, yMm: y, widthMm: 80, heightMm: h }, locked: false, hidden: false, baseStyle: type === 'CAPTION' ? small : null, pinned: true, text: type === 'CAPTION' ? 'Extra' : null, image: type === 'IMAGE' ? { widthPx: 1600, heightPx: 1000 } : undefined });
+    const r = fitGroup([...blocks, pin('x1', 'IMAGE', 250, 50), pin('x1c', 'CAPTION', 302, 6)], m, { lang: 'en', gutterMm: 4 });
+    const t1 = r.changes.find((c) => c.id === 't1')!;
+    expect(t1.yMm + t1.heightMm).toBeLessThanOrEqual(248 + 0.01);
+    expect(r.changes.some((c) => c.id === 'x1')).toBe(false); // pinned blocks are the caller's
+    expect(r.changes.find((c) => c.id === 'img')!.hidden).toBe(false); // the main photo is still the main photo
+  });
+
   it('nothing overlaps and nothing leaves the slot', () => {
     for (const n of [2, 10, 30, 80]) {
       const r = fitGroup(lead({ paragraphs: paras(n) }), m, { lang: 'en', gutterMm: 4 });

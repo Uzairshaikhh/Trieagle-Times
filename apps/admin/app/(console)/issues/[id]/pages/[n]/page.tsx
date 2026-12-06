@@ -145,8 +145,17 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
   );
 
   /** "Auto fit article": one story space. `base` = page data just returned by the server (after placing). */
+  /** After a save that created blocks (extra photos), undo also removes them. */
+  const undoCreated = useCallback((ops: Op[]) => {
+    const names = ops.filter((o) => o.op === 'create').map((o) => String(o.name));
+    if (!names.length) return;
+    const created = (dataRef.current?.blocks ?? []).filter((b) => names.includes(b.name)).map((b) => ({ op: 'delete', id: b.id }) as Op);
+    const last = undo.current[undo.current.length - 1];
+    if (last && created.length) last.unshift(...created);
+  }, []);
+
   const autoFit = useCallback(
-    async (groupName: string, base?: DPage, silent = false) => {
+    async (groupName: string, base?: DPage, silent = false, extraPhotos: 'auto' | 'force' | 'none' = 'auto') => {
       await queue.current;
       const d = base ?? dataRef.current;
       if (!d) return null;
@@ -156,19 +165,21 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
       setAutoBusy('Fitting the story…');
       try {
         const m = await measurerFor(d);
-        const f = fitStory(d, g, m);
+        const f = fitStory(d, g, m, { extraPhotos });
         if (f.ops.length) {
           await backup(d);
           await send(f.ops, f.inverse);
+          undoCreated(f.ops);
         }
-        const msg = [f.ops.length ? 'Story fitted to its space.' : 'The story already fits its space.', ...f.result.notes].join(' ');
+        const extrasNote = f.extrasPlaced ? `${f.extrasPlaced} more photo${f.extrasPlaced === 1 ? '' : 's'} from the article placed in the room the story leaves.` : extraPhotos === 'force' ? 'Not enough room for the extra photos without pushing text off the page.' : '';
+        const msg = [f.ops.length ? 'Story fitted to its space.' : 'The story already fits its space.', extrasNote, ...f.result.notes].filter(Boolean).join(' ');
         if (!silent || f.needsContinuation) setStatus({ tone: f.needsContinuation ? 'info' : 'success', text: f.needsContinuation ? `${msg} Use “Continue article” to carry the rest to another page.` : msg });
         return f;
       } finally {
         setAutoBusy(null);
       }
     },
-    [measurerFor, backup, send],
+    [measurerFor, backup, send, undoCreated],
   );
 
   /** "Auto layout page": every story on the page. */
@@ -183,13 +194,14 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
       if (r.ops.length) {
         await backup(d);
         await send(r.ops, r.inverse);
+        undoCreated(r.ops);
       }
       const longOnes = r.fits.filter((f) => f.needsContinuation).map((f) => `“${f.group.name}”`);
       setStatus({ tone: longOnes.length ? 'info' : 'success', text: `${r.fits.length} stor${r.fits.length === 1 ? 'y' : 'ies'} laid out.${longOnes.length ? ` Too long even at the smallest readable size: ${longOnes.join(', ')} — use Continue article (or Balance newspaper).` : ''}` });
     } finally {
       setAutoBusy(null);
     }
-  }, [measurerFor, backup, send]);
+  }, [measurerFor, backup, send, undoCreated]);
 
   /**
    * Continues one story from page `n` (any page): lays it out in its design type, carries the rest
@@ -593,7 +605,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
           </Rulers>
         </div>
         <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-border bg-paper p-4 text-[13px]" aria-label="Inspector">
-          {sel ? <Inspector key={sel.id} b={sel} data={data} layout={layout} issueId={id} pageNo={pageNo} editable={editable} canProtected={canProtected} update={update} send={send} onReplace={setData} setStatus={setStatus} auto={{ fit: (g) => void autoFit(g), continueStory: (g) => void continueArticle(g), stop: (g) => void stopContinuation(g), afterStoryChange, busy: Boolean(autoBusy) }} /> : <PageInfo data={data} issueId={id} editable={editable} onSaved={load} setStatus={setStatus} />}
+          {sel ? <Inspector key={sel.id} b={sel} data={data} layout={layout} issueId={id} pageNo={pageNo} editable={editable} canProtected={canProtected} update={update} send={send} onReplace={setData} setStatus={setStatus} auto={{ fit: (g, x) => void autoFit(g, undefined, false, x ?? 'auto'), continueStory: (g) => void continueArticle(g), stop: (g) => void stopContinuation(g), afterStoryChange, busy: Boolean(autoBusy) }} /> : <PageInfo data={data} issueId={id} editable={editable} onSaved={load} setStatus={setStatus} />}
           <Layers data={data} selectedId={selectedId} onSelect={setSelectedId} editable={editable} update={update} />
           <h2 className="mb-2 mt-6 border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Checks ({problems.length})</h2>
           {problems.length === 0 ? (
@@ -744,7 +756,7 @@ interface InspectorProps {
   onReplace: (d: DPage) => void;
   setStatus: (s: { tone: 'error' | 'success' | 'info'; text: string } | null) => void;
   layout: Map<string, BlockLayout>;
-  auto: { fit: (group: string) => void; continueStory: (group: string) => void; stop: (group: string) => void; afterStoryChange: (group: string, d: DPage) => void; busy: boolean };
+  auto: { fit: (group: string, extraPhotos?: 'auto' | 'force' | 'none') => void; continueStory: (group: string) => void; stop: (group: string) => void; afterStoryChange: (group: string, d: DPage) => void; busy: boolean };
 }
 
 function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, update, send, onReplace, setStatus, auto }: InspectorProps) {
@@ -765,8 +777,10 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
     const flows = groupBlocks.filter((x) => x.type === 'TEXT_FLOW');
     const head = flows.find((f) => !flows.some((o) => o.nextBlockId === f.id));
     const l = head ? layout.get(head.id) : undefined;
-    if (!head || l?.kind !== 'flow') return { overflowLines: 0, continued: false, toPage: null, fromPage: null };
-    return { overflowLines: l.flow.overflow?.lines ?? 0, continued: l.continued, toPage: l.toPage, fromPage: l.fromPage };
+    const extras = ((head?.content?.props?.['extraPhotos'] as unknown[] | undefined) ?? []).length;
+    const extrasOnPage = groupBlocks.filter((x) => x.type === 'IMAGE' && x.content?.props?.['extraPhoto']).length;
+    if (!head || l?.kind !== 'flow') return { overflowLines: 0, continued: false, toPage: null, fromPage: null, extras, extrasOnPage };
+    return { overflowLines: l.flow.overflow?.lines ?? 0, continued: l.continued, toPage: l.toPage, fromPage: l.fromPage, extras, extrasOnPage };
   })();
   const ownAd = Boolean(b.content?.props?.['ownAd']);
   const bookedAd = Boolean(b.content?.props?.['bookingNumber']);
@@ -1059,6 +1073,13 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
           {editable && groupState && (b.article || groupWritten || groupState.fromPage) && (
             <div className="mt-3 grid gap-1.5 border border-border bg-warm p-2" data-testid="auto-controls">
               <Button size="sm" disabled={auto.busy} onClick={() => group && auto.fit(group)}>Auto fit article</Button>
+              {groupState.extras > 0 && (
+                <div className="flex flex-wrap items-center gap-1 text-[12px]" data-testid="extra-photos">
+                  <span>{groupState.extras} more photo{groupState.extras === 1 ? '' : 's'} in the article{groupState.extrasOnPage ? ` · ${groupState.extrasOnPage} on the page` : ''}.</span>
+                  <Button size="sm" variant="secondary" disabled={auto.busy} onClick={() => group && auto.fit(group, 'force')}>Add extra photos</Button>
+                  {groupState.extrasOnPage > 0 && <Button size="sm" variant="ghost" disabled={auto.busy} onClick={() => group && auto.fit(group, 'none')}>Remove extra photos</Button>}
+                </div>
+              )}
               {groupState.overflowLines > 0 && !groupState.continued && (
                 <>
                   <p className="text-[12px] text-danger">{groupState.overflowLines} line{groupState.overflowLines === 1 ? '' : 's'} do not fit here.</p>

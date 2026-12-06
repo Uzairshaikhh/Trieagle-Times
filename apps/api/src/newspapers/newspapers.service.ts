@@ -9,6 +9,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { blankPage } from './page-tools.js';
+import { extraPhotosOf } from './extra-photos.js';
 import { pageOpSchema, type CreateIssueDto, type PageOp, type WriteStoryDto } from './newspapers.dto.js';
 
 const PLACEABLE = ['APPROVED', 'SCHEDULED', 'PUBLISHED'] as const;
@@ -353,8 +354,13 @@ export class NewspapersService {
           const variant = n.templateVersion ? variantSpecSchema.safeParse(n.templateVersion.spec).data : undefined;
           const text = op.styleKey && variant ? (variant.typography[op.styleKey] ?? null) : null;
           if (op.styleKey && !text) throw new BadRequestException({ message: `Unknown text style “${op.styleKey}”`, code: 'INVALID_STYLE' });
+          if (op.mediaId) {
+            if (op.type !== 'IMAGE') throw new BadRequestException({ message: 'Photos go in image blocks', code: 'NOT_AN_IMAGE_BLOCK' });
+            const m = await tx.media.findFirst({ where: { id: op.mediaId, scope: 'LIBRARY', mimeType: { startsWith: 'image/' }, scanStatus: { not: 'INFECTED' } } });
+            if (!m) throw new BadRequestException({ message: 'Choose a photo from the media library', code: 'INVALID_MEDIA' });
+          }
           const created = await tx.pageBlock.create({
-            data: { id: randomUUID(), pageId: p.id, type: op.type, name: op.name, xMm: op.xMm, yMm: op.yMm, widthMm: op.widthMm, heightMm: op.heightMm, zIndex: 5, style: { key: op.styleKey ?? null, text } as Prisma.InputJsonValue, content: { props: {}, slot: null, thread: null, layer: 'base', ...(op.content ?? {}) } as Prisma.InputJsonValue },
+            data: { id: randomUUID(), pageId: p.id, type: op.type, name: op.name, ...(op.mediaId ? { mediaId: op.mediaId } : {}), xMm: op.xMm, yMm: op.yMm, widthMm: op.widthMm, heightMm: op.heightMm, zIndex: 5, style: { key: op.styleKey ?? null, text } as Prisma.InputJsonValue, content: { props: {}, slot: null, thread: null, layer: 'base', ...(op.content ?? {}) } as Prisma.InputJsonValue },
           });
           blocks.set(created.id, created);
         } else if (op.op === 'delete') {
@@ -419,6 +425,9 @@ export class NewspapersService {
     // The head of the thread receives the text; continuation frames show the rest.
     const head = texts.find((t) => !texts.some((o) => o.nextBlockId === t.id)) ?? texts[0];
     const elsewhere = await this.prisma.articlePlacement.findMany({ where: { newspaperId: n.id, articleId: a.id, pageBlock: { pageId: { not: p.id } } }, include: { pageBlock: { include: { page: { select: { pageNumber: true } } } } } });
+    const extras = await extraPhotosOf(this.prisma, a);
+    // Extra-photo blocks added for the previous story in this space go with it.
+    const oldExtras = target.filter((b) => contentOf(b).props?.['extraPhoto']);
 
     await this.prisma.$transaction(async (tx) => {
       await this.bump(tx, p.id, expectedRevision);
@@ -427,8 +436,9 @@ export class NewspapersService {
         await this.detachFromSource(tx, head);
       }
       await tx.articlePlacement.deleteMany({ where: { pageBlockId: { in: target.map((b) => b.id) } } });
-      for (const b of target) {
-        const c = { ...contentOf(b), continuation: undefined };
+      if (oldExtras.length) await tx.pageBlock.deleteMany({ where: { id: { in: oldExtras.map((b) => b.id) } } });
+      for (const b of target.filter((x) => !oldExtras.includes(x))) {
+        const c = { ...contentOf(b), continuation: undefined, ...(b.id === head?.id ? { props: { ...(contentOf(b).props ?? {}), extraPhotos: extras } } : {}) };
         let text: string | null | undefined;
         let paras: { text: string; kind: string }[] | null | undefined;
         let mediaId: string | null | undefined;
@@ -517,8 +527,11 @@ export class NewspapersService {
         await this.detachFromSource(tx, h);
       }
       await tx.articlePlacement.deleteMany({ where: { pageBlockId: { in: target.map((b) => b.id) } } });
-      for (const b of target) {
+      const extraBlocks = target.filter((b) => contentOf(b).props?.['extraPhoto']);
+      if (extraBlocks.length) await tx.pageBlock.deleteMany({ where: { id: { in: extraBlocks.map((b) => b.id) } } });
+      for (const b of target.filter((x) => !extraBlocks.includes(x))) {
         const { text: _t, paragraphs: _p, articleVersion: _v, continuation: _c, ...rest } = contentOf(b);
+        if (rest.props?.['extraPhotos']) rest.props = Object.fromEntries(Object.entries(rest.props).filter(([k]) => k !== 'extraPhotos'));
         await tx.pageBlock.update({ where: { id: b.id }, data: { articleId: null, ...(b.type === 'IMAGE' ? { mediaId: null } : {}), content: rest as Prisma.InputJsonValue } });
       }
     });

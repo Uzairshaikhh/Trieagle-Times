@@ -554,6 +554,41 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
   - the print route is always light.
 - **Full regression after dark mode (2026-12-04): 39 suites, 1,554 checks, 0 failures.** Type checks and 188 unit tests pass, and the production build succeeds. The only fix needed was one test selector that used a renamed colour class.
 
+### Done 2026-12-07: virus scanning, extra photos on the page, AI expansion from verified sources
+**Virus scanning (ClamAV, GPL-2.0, free):**
+- **Setup:** the optional `clamav` service (profile `security`, `CLAMAV_HOST=clamav`; config in `infrastructure/production/clamav/clamd.conf`). `VirusScanService` speaks clamd INSTREAM over TCP, with no extra package.
+- **On upload:** files up to 50 MB (media library, job-application CVs, design uploads) are scanned *before* they are stored, and malware is refused (422 `VIRUS_FOUND`, logged).
+- **Larger files and scanner outages:** videos, or anything uploaded while the scanner is down, are recorded `NOT_SCANNED` (never "clean"). `VirusSweepService` scans them every 5 minutes; malware found later is quarantined (file deleted, record `INFECTED`, never served).
+- **Admin:** `GET /media-security/status` (counts and reachability) and `POST /media-security/sweep` (Super Admin).
+
+**Extra photos on the newspaper page:**
+- **Placing:** placing a story (or Auto-fill) stores its other photos on the text frame (`props.extraPhotos`): library images inside the body, excluding the featured photo, at most 4, never infected ones.
+- **Auto fit:** extra photos go into the room a short story leaves (at least 35 mm). They sit across the bottom of the text columns, one or two side by side, each shown whole (`imageFit: fit`, proportions kept) with its caption.
+- **Engine:** `fitGroup` supports `pinned` blocks; text frames stop 2 mm above them.
+- **Inspector:** **Add extra photos** makes room (up to 40 % of the text height) only if no text is pushed out; **Remove extra photos**. Undo removes placed photos; removing or replacing the story deletes them. The blank-area warning counts them as filling the space.
+
+**AI expansion from verified sources ("Expand with AI" in the story editor):**
+- **Source material:** `article_sources` (migration `20261207090000_ai_sources`). The person who added a source cannot verify it; the Super Admin may verify their own.
+- **The model:** free and local, **llama.cpp server** (MIT, CPU-only image 1.2 GB; the Ollama image was 8.6 GB of GPU libraries) running **Llama 3.2 3B Instruct Q4_K_M** (about 2 GB; Llama 3.2 Community Licence: commercial use allowed, "Built with Llama"; English and Hindi).
+  - Runs on the server as profile `ai` (1 CPU, 3 GB).
+  - The API speaks both Ollama and OpenAI-compatible servers (`ai.policy.api`).
+  - Small Qwen models stay refused for their non-commercial licence.
+  - The AI address may be a single-label service name on the server's private network (`http://llm:8080`).
+- **Generating:** the model is given only the story and the *verified* material, with no-invention rules.
+- **Fact check (`checkExpansion` in `@trieagle/shared`):** removes every sentence with a number, date, quotation or English proper name not found in that material, sentences that are mostly new words (speculation), and repeats.
+- **Proposal and adding:** the result is a proposal; nothing is saved until "Add to story". Adding is checked again, saved as a new version, and recorded in `articles.ai_expansion` (paragraphs, model, sources, who, when).
+- **Approval:** a publishing blocker (`AI_REVIEW`) stops publication until a second editor approves. Allowed only before approval (draft, submitted, under review, returned).
+- **Not enough material:** with too little verified information nothing is added and the story is laid out as it is.
+
+**Tests:**
+- `tests/integration/scan-and-expand.e2e.cjs`: 31 checks, with a stand-in clamd (EICAR signature) and a stand-in model that invents a name, a number and a quotation, all removed.
+- `tests/e2e/extra-photos.e2e.cjs`: 15 checks.
+- Unit tests: layout-engine 26, shared 75 (8 fact-check), API 47.
+
+**Full regression (2026-12-07): 46 suites, about 1,800 checks, 0 failures.** It ran with scanning on and the scanner unreachable, which proves uploads still work when it is down.
+- **Bug found and fixed:** the newsroom analytics overview defaulted to the *UTC* date, while views are counted per *India* day. Between midnight and 05:30 IST, today's views were missing.
+- **Same bug, also fixed:** the advertising report's default range, "running today" for ad bookings, and the invoice issue date.
+
 ### Done 2026-12-06 (evening): automatic newspaper layout in the E-Newspaper Designer
 **Why placed stories did not resize before:** the designer already measured text exactly (browser text engine, Devanagari shaping) but only *reported* problems ("story overset by N lines", "headline does not fit"). Template blocks had fixed sizes. Headlines were resized only when a template style had a size range. Nothing re-arranged the story space or continued a story onto another page.
 

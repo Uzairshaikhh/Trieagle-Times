@@ -44,6 +44,8 @@ const plain = (body: unknown): string => {
 
 export interface AiPolicy {
   enabled: boolean;
+  /** 'ollama' (Ollama's /api/generate) or 'openai' (OpenAI-compatible /v1/chat/completions, e.g. llama.cpp server). */
+  api?: 'ollama' | 'openai';
   endpoint: string;
   model: string;
   /** Local vision model for caption suggestions (e.g. qwen2.5vl:7b — Apache-2.0). */
@@ -54,7 +56,7 @@ export interface AiPolicy {
 const DEFAULT_AI: AiPolicy = {
   enabled: false,
   endpoint: 'http://127.0.0.1:11434',
-  model: 'qwen2.5:7b', // Apache-2.0 (verified); Qwen2.5 3B and smaller are qwen-research licensed
+  model: 'llama3.2:3b', // Llama 3.2 Community Licence (commercial use allowed; English + Hindi); fits the 8 GB server. qwen2.5:7b (Apache-2.0) on a bigger machine.
   visionModel: 'qwen2.5vl:7b', // Apache-2.0 (verified)
   transcription: { enabled: false, endpoint: 'http://127.0.0.1:8000', model: 'Systran/faster-whisper-small' },
 };
@@ -137,7 +139,7 @@ export class AssistService {
       throw new BadRequestException({ message: 'Enter the address of the local model server, e.g. http://127.0.0.1:11434', code: 'INVALID_ENDPOINT' });
     }
     const h = u.hostname.replace(/^\[|\]$/g, '');
-    const priv = h === 'localhost' || h === 'host.docker.internal' || h === '::1' || (isIP(h) === 4 && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) || h.endsWith('.local');
+    const priv = h === 'localhost' || h === 'host.docker.internal' || h === '::1' || (isIP(h) === 4 && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) || h.endsWith('.local') || /^[a-z][a-z0-9-]{0,40}$/.test(h); // a single-label name is a service on this server's private network (e.g. ollama)
     if (!['http:', 'https:'].includes(u.protocol) || !priv) throw new BadRequestException({ message: 'Only a model running on this computer or the office network can be used (free AI only — no paid or external AI services).', code: 'NOT_LOCAL' });
   }
 
@@ -161,6 +163,11 @@ export class AssistService {
     const base = { ...p, transcriptionReachable: tr };
     if (!p.enabled) return { ...base, reachable: false, models: [] as string[] };
     try {
+      if (p.api === 'openai') {
+        const r = await fetch(`${p.endpoint.replace(/\/$/, '')}/v1/models`, { signal: AbortSignal.timeout(3000) });
+        const j = (await r.json()) as { data?: { id: string }[] };
+        return { ...base, reachable: r.ok, models: (j.data ?? []).map((m) => m.id) };
+      }
       const r = await fetch(`${p.endpoint.replace(/\/$/, '')}/api/tags`, { signal: AbortSignal.timeout(3000) });
       const j = (await r.json()) as { models?: { name: string }[] };
       return { ...base, reachable: r.ok, models: (j.models ?? []).map((m) => m.name) };
@@ -175,14 +182,7 @@ export class AssistService {
     if (!p.enabled) throw new ConflictException({ message: 'The optional local AI assistant is switched off. Everything else works without it.', code: 'AI_DISABLED' });
     this.assertLocal(p.endpoint);
     const prompt = `${dto.language === 'hi' ? 'Write in Hindi (Devanagari).' : 'Write in English.'} Suggest 3 short newspaper headlines for the story below. Use ONLY facts stated in the story; do not add names, numbers or claims. One headline per line, no numbering.\n\nCurrent headline: ${dto.headline.slice(0, 300)}\n\nStory:\n${dto.text.slice(0, 6000)}`;
-    let out: string;
-    try {
-      const r = await fetch(`${p.endpoint.replace(/\/$/, '')}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: p.model, prompt, stream: false, options: { temperature: 0.3 } }), signal: AbortSignal.timeout(60_000) });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      out = ((await r.json()) as { response?: string }).response ?? '';
-    } catch (e) {
-      throw new ServiceUnavailableException({ message: `The local AI assistant is not reachable (${(e as Error).message}). Write the headline as usual — nothing else depends on it.`, code: 'AI_UNAVAILABLE' });
-    }
+    const out = await this.generate(p, p.model, prompt, { options: { temperature: 0.3 } }, 120_000);
     const suggestions = out.split('\n').map((l) => l.replace(/^[\s\-*\d.)"]+|["\s]+$/g, '').trim()).filter((l) => l.length > 5 && l.length < 160).slice(0, 3);
     await this.audit.log({ action: 'assist.ai.headlines', actorId: u.id, entityType: 'Assist', entityId: 'headlines', metadata: { model: p.model, count: suggestions.length } });
     return { suggestions, model: p.model, notice: 'AI suggestions — check every fact against the story before using one.' };
@@ -202,8 +202,24 @@ export class AssistService {
   }
 
   // ── Optional local model: shared call ──
-  private async generate(p: AiPolicy, model: string, prompt: string, extra: Record<string, unknown> = {}, timeoutMs = 120_000) {
+  async generate(p: AiPolicy, model: string, prompt: string, extra: Record<string, unknown> = {}, timeoutMs = 120_000) {
     this.assertLocal(p.endpoint);
+    if (p.api === 'openai') {
+      // OpenAI-compatible server on our own machine (llama.cpp): the model's own chat template is applied.
+      const o = (extra['options'] ?? {}) as { temperature?: number; num_predict?: number };
+      try {
+        const r = await fetch(`${p.endpoint.replace(/\/$/, '')}/v1/chat/completions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], temperature: o.temperature ?? 0.2, ...(o.num_predict ? { max_tokens: o.num_predict } : {}), ...(extra['format'] === 'json' ? { response_format: { type: 'json_object' } } : {}) }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return ((await r.json()) as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message?.content ?? '';
+      } catch (e) {
+        throw new ServiceUnavailableException({ message: `The local AI assistant is not reachable (${(e as Error).message}). Everything else works without it.`, code: 'AI_UNAVAILABLE' });
+      }
+    }
     try {
       const r = await fetch(`${p.endpoint.replace(/\/$/, '')}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, prompt, stream: false, options: { temperature: 0.2 }, ...extra }), signal: AbortSignal.timeout(timeoutMs) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -212,7 +228,7 @@ export class AssistService {
       throw new ServiceUnavailableException({ message: `The local AI assistant is not reachable (${(e as Error).message}). Everything else works without it.`, code: 'AI_UNAVAILABLE' });
     }
   }
-  private async requireAi() {
+  async requireAi() {
     const p = await this.policy();
     if (!p.enabled) throw new ConflictException({ message: 'The optional local AI assistant is switched off (Settings → AI assistance). Everything else works without it.', code: 'AI_DISABLED' });
     return p;

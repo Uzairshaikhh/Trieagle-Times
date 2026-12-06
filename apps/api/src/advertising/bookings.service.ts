@@ -155,7 +155,7 @@ export class BookingsService {
       if (!dto.editionId || !dto.publishDates?.length) throw new BadRequestException({ message: 'Print bookings need an edition and at least one date', code: 'PRINT_FIELDS' });
       edition = await this.prisma.edition.findUnique({ where: { id: dto.editionId }, select: { id: true, publicationId: true, isActive: true, publication: { select: { language: true } } } });
       if (!edition?.isActive) throw new BadRequestException({ message: 'Choose an active edition', code: 'INVALID_EDITION' });
-      const today = new Date(new Date().toISOString().slice(0, 10));
+      const today = new Date(new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)); // India's date
       if (dto.publishDates.some((d) => new Date(d) < today)) throw new BadRequestException({ message: 'Dates cannot be in the past', code: 'PAST_DATE' });
     } else {
       if (!dto.webSlot || !dto.webStartAt || !dto.webEndAt || dto.webEndAt <= dto.webStartAt)

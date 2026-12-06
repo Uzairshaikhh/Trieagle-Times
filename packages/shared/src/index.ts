@@ -15,3 +15,4 @@ export * from './issue-workflow.js';
 export * from './translation.js';
 export * from './site-pages.js';
 export * from './places.js';
+export * from './fact-check.js';

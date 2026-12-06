@@ -128,7 +128,7 @@ export class InvoicesService {
       data: {
         invoiceNumber: `DRAFT-${randomUUID().slice(0, 8).toUpperCase()}`,
         advertiserId: advertiser.id,
-        issueDate: new Date(new Date().toISOString().slice(0, 10)),
+        issueDate: new Date(new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)), // India's date
         dueDate: new Date(Date.now() + terms * DAY),
         supplierGstin: supplier.gstin,
         placeOfSupply: advertiser.stateCode,

@@ -123,6 +123,7 @@ export class ArticlesService {
       isSponsored: a.isSponsored,
       sponsorLabel: a.sponsorLabel,
       featuredMedia: a.featuredMedia,
+      aiPending: (a.aiExpansion as { status?: string } | null)?.status === 'PENDING_APPROVAL',
     });
   }
 
@@ -418,6 +419,7 @@ export class ArticlesService {
           isSponsored: fresh.isSponsored,
           sponsorLabel: fresh.sponsorLabel,
           featuredMedia: fresh.featuredMedia,
+          aiPending: (fresh.aiExpansion as { status?: string } | null)?.status === 'PENDING_APPROVAL',
         });
         if (blockers.length)
           throw new UnprocessableEntityException({

@@ -5,6 +5,7 @@ import { useLeaveGuard } from '@/lib/use-leave-guard';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AssistPanel, CaptionIdeas } from '@/components/AssistPanel';
+import { ExpandPanel, type AiExpansion } from '@/components/ExpandPanel';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Badge, Button, Field, cx } from '@trieagle/ui';
 import { slugify } from '@trieagle/validation';
@@ -23,6 +24,7 @@ interface Tag {
 }
 interface Article {
   places?: { kind: string; slug: string; name: string }[];
+  aiExpansion?: AiExpansion | null;
   id: string;
   language: 'en' | 'hi';
   status: string;
@@ -635,6 +637,10 @@ export default function ArticleEditorPage() {
               onUseSeoTitle={(v) => set('seoTitle', v)}
               onUseSeoDescription={(v) => set('seoDescription', v)}
             />
+          </Panel>
+
+          <Panel title={article.aiExpansion?.status === 'PENDING_APPROVAL' ? 'Expand with AI — approval needed' : 'Expand with AI (verified sources only)'} defaultOpen={article.aiExpansion?.status === 'PENDING_APPROVAL'}>
+            <ExpandPanel article={article} dirty={dirty} editable={editable} onChanged={(a) => accept(a as Article, true)} />
           </Panel>
 
           <Panel title="Tags">

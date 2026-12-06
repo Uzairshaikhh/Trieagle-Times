@@ -4,6 +4,7 @@ import { ISSUE_MAX_PAGES, canEditIssue, checkIssueTransition, issueActionsFor, t
 import { nextDocumentNumber } from '../commercial/sequence.js';
 import { materializePage, variantSpecSchema, type MaterializedPage } from '@trieagle/template-schema';
 import { blankPage } from './page-tools.js';
+import { extraPhotosOf } from './extra-photos.js';
 import { bodyToParagraphs } from '@trieagle/validation';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -597,6 +598,7 @@ export class IssuesService {
     const head = texts.find((t) => !texts.some((o) => o.nextBlockId === t.id)) ?? texts[0];
     const kicker = a.category.translations.find((t) => t.language === a.language)?.name ?? a.category.slug;
     const byline = a.reporter ? ((a.language === 'hi' ? a.reporter.displayNameHi : null) ?? a.reporter.displayNameEn) : null;
+    const extras = await extraPhotosOf(this.prisma, a);
     await this.prisma.$transaction(async (tx) => {
       for (const b of blocks) {
         const c = contentOf(b);
@@ -607,7 +609,10 @@ export class IssuesService {
         else if (b.type === 'KICKER' && !c.props?.['text']) patch['text'] = kicker;
         else if (b.type === 'BYLINE') patch['text'] = byline;
         else if (b.type === 'CAPTION') patch['text'] = [a.featuredCaption, a.featuredCredit ? `(${a.featuredCredit})` : null].filter(Boolean).join(' ') || null;
-        else if (b.type === 'TEXT_FLOW') patch['paragraphs'] = b.id === head?.id ? bodyToParagraphs(a.body) : null;
+        else if (b.type === 'TEXT_FLOW') {
+          patch['paragraphs'] = b.id === head?.id ? bodyToParagraphs(a.body) : null;
+          if (b.id === head?.id) patch['props'] = { ...(c.props ?? {}), extraPhotos: extras };
+        }
         else if (b.type === 'IMAGE') mediaId = a.featuredMediaId;
         await tx.pageBlock.update({ where: { id: b.id }, data: { articleId: a.id, ...(mediaId !== undefined ? { mediaId } : {}), content: { ...c, ...patch } as Prisma.InputJsonValue } });
         await tx.articlePlacement.create({ data: { newspaperId, articleId: a.id, pageBlockId: b.id, continuationOrder: b.id === head?.id ? 0 : 1, placedById: userId } });

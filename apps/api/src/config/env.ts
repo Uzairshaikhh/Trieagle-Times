@@ -21,6 +21,9 @@ export const envSchema = z.object({
 
   // Object storage. "local" writes to disk for development/testing only.
   STORAGE_DRIVER: z.enum(['s3', 'local']).default('s3'),
+  /** ClamAV daemon (clamd) for virus scanning; unset = uploads are recorded as not scanned. */
+  CLAMAV_HOST: z.string().optional().transform((v) => v || undefined),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
   STORAGE_LOCAL_DIR: z.string().default('./storage'),
   S3_ENDPOINT: z.string().url().optional(),
   S3_REGION: z.string().default('ap-south-1'),

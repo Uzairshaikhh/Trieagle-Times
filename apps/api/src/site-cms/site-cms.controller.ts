@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import type { Language } from '@trieagle/database';
 import { CurrentUser, RequirePermissions } from '../common/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
-import { AnalyticsService } from '../public-site/analytics.service.js';
+import { AnalyticsService, istToday } from '../public-site/analytics.service.js';
 import { ReportsService } from '../advertising/reports.service.js';
 import { SiteCmsService } from './site-cms.service.js';
 import { GalleryDto, GalleryItemsDto, GalleryUpdateDto, SectionsDto, SlotDto, SlotUpdateDto, StaticPageDto, TopicDto, SiteContactDto } from './site-cms.dto.js';
@@ -125,7 +125,7 @@ export class SiteCmsController {
 
   @Get('analytics/overview') @RequirePermissions('analytics.read')
   async overview(@Query('from') from?: string, @Query('to') to?: string, @Query('language') l = 'all', @Query('format') format?: string, @Res({ passthrough: true }) res?: Response, @CurrentUser() u?: AuthenticatedUser) {
-    const t = to ? new Date(to) : new Date(new Date().toISOString().slice(0, 10));
+    const t = to ? new Date(to) : istToday(); // analytics days run on India time
     const f = from ? new Date(from) : new Date(t.getTime() - 29 * 86_400_000);
     if (isNaN(+f) || isNaN(+t) || f > t || t.getTime() - f.getTime() > 731 * 86_400_000) throw new BadRequestException({ message: 'Invalid date range', code: 'INVALID_RANGE' });
     const data = await this.analytics.overview(f, t, ['en', 'hi'].includes(l) ? l : 'all');

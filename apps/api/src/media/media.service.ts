@@ -7,6 +7,7 @@ import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { VirusScanService } from '../common/virus-scan.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { paginate, type Page } from '../common/dto/pagination.dto.js';
 import { sniff } from './sniff.js';
@@ -37,6 +38,7 @@ export class MediaService {
     private readonly storage: StorageService,
     private readonly audit: AuditService,
     @Inject(ENV) private readonly env: Env,
+    private readonly scanner: VirusScanService,
   ) {}
 
   view(m: Media): MediaView {
@@ -83,6 +85,8 @@ export class MediaService {
         ({ widthPx, heightPx, colorSpace } = r);
         Object.assign(renditions, r.renditions);
       }
+      // Virus scan before anything is stored (malware is refused; large files: background sweep).
+      const scanStatus = await this.scanner.checkUpload(file.buffer, `media ${file.originalname ?? ''}`);
       // Master file goes to the private bucket untouched (print needs full quality).
       await this.storage.put('private', originalKey, file.buffer, type.mime);
       written.push({ kind: 'private', key: originalKey });
@@ -103,8 +107,7 @@ export class MediaService {
           colorSpace,
           renditions: renditions as Prisma.InputJsonValue,
           isPrivate: true,
-          // No malware scanner is configured yet; uploads are type-verified and re-encoded.
-          scanStatus: 'NOT_SCANNED',
+          scanStatus,
           uploadedById: user.id,
           assetType: type.kind === 'IMAGE' ? 'PHOTO' : type.kind === 'AUDIO' ? 'AUDIO' : 'DOCUMENT',
           // Library photos go through the automatic pipeline in the background (basic renditions work at once).
@@ -331,7 +334,7 @@ export class MediaService {
   /** Signed-URL renditions: library images and ad creatives (never resumes). */
   async rendition(id: string, name: string) {
     const m = await this.prisma.media.findUnique({ where: { id } });
-    if (!m || m.scope === 'RESUME') throw new NotFoundException();
+    if (!m || m.scope === 'RESUME' || m.scanStatus === 'INFECTED') throw new NotFoundException();
     if (name === 'audio') {
       if (m.kind !== 'AUDIO') throw new NotFoundException();
       return this.storage.get('private', m.storageKey);

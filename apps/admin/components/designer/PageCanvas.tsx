@@ -159,7 +159,10 @@ export function pageProblems(data: DPage, layout: Map<string, BlockLayout>, minP
     const l = layout.get(b.id);
     if (b.type !== 'TEXT_FLOW' || b.isHidden || l?.kind !== 'flow' || !l.isLast || l.overflow || l.continued || !b.articleId) continue;
     const base = b.content?.props?.['autoBase'] as { yMm: number; heightMm: number } | undefined;
-    const empty = base ? base.yMm + base.heightMm - (b.yMm + b.heightMm) : (1 - l.flow.fill) * b.heightMm;
+    // Extra photos placed under the text fill that room.
+    const below = data.blocks.filter((x) => !x.isHidden && x.content?.props?.['extraPhoto'] && x.content?.slot?.group === b.content?.slot?.group && x.yMm >= b.yMm + b.heightMm - 0.5 && Math.min(x.xMm + x.widthMm, b.xMm + b.widthMm) - Math.max(x.xMm, b.xMm) > 1);
+    const filledTo = Math.max(b.yMm + b.heightMm, ...below.map((x) => x.yMm + x.heightMm));
+    const empty = base ? base.yMm + base.heightMm - filledTo : (1 - l.flow.fill) * b.heightMm;
     if (empty > 20) out.push({ blockId: b.id, level: 'warning', message: `“${b.name}”: the story is short for its space and leaves about ${Math.round(empty)} mm empty. Use a longer story here, move this one to a smaller space, or add a brief below it.` });
   }
   // Overlapping elements: two different stories (or a story and an advertisement) must never share space.
