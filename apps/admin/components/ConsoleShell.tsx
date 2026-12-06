@@ -19,6 +19,14 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   // Live count of newspapers waiting for the Super Admin (badge on "Newspaper approvals").
   const [pending, setPending] = useState(0);
   const approver = Boolean(me) && !locked && can('issues.approve');
+  // Mark this browser as newsroom staff on the public website too (admin.example.com → .example.com),
+  // so the publisher's and editors' own visits are not counted as reader views.
+  useEffect(() => {
+    if (!me) return;
+    const host = location.hostname;
+    if (!host.startsWith('admin.')) return; // only where the newsroom has its own admin.<site> address
+    document.cookie = `tt_staff=1; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax; domain=.${host.slice(6)}${location.protocol === 'https:' ? '; secure' : ''}`;
+  }, [me]);
   useEffect(() => {
     if (!approver) return;
     let alive = true;

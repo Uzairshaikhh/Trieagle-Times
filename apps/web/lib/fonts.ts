@@ -12,28 +12,3 @@ import '@fontsource/mukta/400.css';
 import '@fontsource/mukta/600.css';
 import '@fontsource/mukta/700.css';
 import '@fontsource/mukta/800.css';
-
-// Scripts of the translated website languages (Noto, OFL-1.1). Browsers download a font only when a
-// page actually uses its script, so English/Hindi pages are not made heavier.
-import '@fontsource/noto-sans-bengali/400.css';
-import '@fontsource/noto-sans-bengali/700.css';
-import '@fontsource/noto-sans-gujarati/400.css';
-import '@fontsource/noto-sans-gujarati/700.css';
-import '@fontsource/noto-sans-gurmukhi/400.css';
-import '@fontsource/noto-sans-gurmukhi/700.css';
-import '@fontsource/noto-sans-tamil/400.css';
-import '@fontsource/noto-sans-tamil/700.css';
-import '@fontsource/noto-sans-telugu/400.css';
-import '@fontsource/noto-sans-telugu/700.css';
-import '@fontsource/noto-sans-kannada/400.css';
-import '@fontsource/noto-sans-kannada/700.css';
-import '@fontsource/noto-sans-malayalam/400.css';
-import '@fontsource/noto-sans-malayalam/700.css';
-import '@fontsource/noto-sans-oriya/400.css';
-import '@fontsource/noto-sans-oriya/700.css';
-import '@fontsource/noto-nastaliq-urdu/400.css';
-import '@fontsource/noto-nastaliq-urdu/700.css';
-import '@fontsource/noto-naskh-arabic/400.css';
-import '@fontsource/noto-naskh-arabic/700.css';
-import '@fontsource/noto-sans-ol-chiki/400.css';
-import '@fontsource/noto-sans-meetei-mayek/400.css';

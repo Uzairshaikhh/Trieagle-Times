@@ -166,18 +166,18 @@ const libre = http.createServer((req, res) => {
   check('public: the published Marathi story, with a link to the original', pubA.headline.startsWith('रेल्वे') && pubA.originalPath === `/en/national/${rail.slug}` && pubA.outdated === false);
   const courtRes = await call(`/public/t/mr/article/${encodeURIComponent(court.slug)}`);
   check('an unpublished translation is never shown (original shown as pending, or 404 if the original is not public)', courtRes.status === 404 || (courtRes.json?.pending === true && !courtRes.json.headline.startsWith('[mar_Deva]')), `${courtRes.status} ${JSON.stringify(courtRes.json).slice(0, 160)}`);
-  const page = await fetch(`${W}/mr/national/${encodeURIComponent(rail.slug)}`).then((r) => r.text());
-  check('Marathi story address serves the full website (same header, menus and story layout as English)', page.includes('data-testid="language-menu"') && page.includes('aria-label="Sections"') && page.includes(rail.headline));
-  const home = await fetch(`${W}/mr`).then((r) => r.text());
-  check('Marathi homepage is the full website design', home.includes('aria-label="Sections"') && home.includes('data-testid="theme-toggle"'));
+  // The website is English and Hindi only: other language addresses go permanently to the same English page.
+  const page = await fetch(`${W}/mr/national/${encodeURIComponent(rail.slug)}`, { redirect: 'manual' });
+  check('a retired-language story address goes permanently to the English story', page.status === 308 && (page.headers.get('location') ?? '').endsWith(`/en/national/${encodeURIComponent(rail.slug)}`), `${page.status} ${page.headers.get('location')}`);
+  const home = await fetch(`${W}/mr`, { redirect: 'manual' });
+  check('a retired-language homepage goes to the English homepage', home.status === 308 && /\/en$/.test(home.headers.get('location') ?? ''));
   const ep = await fetch(`${W}/mr/epaper`, { redirect: 'manual' });
   check('e-paper in Marathi does not exist: sent to the English e-paper', [307, 308].includes(ep.status) && /\/en\/epaper$/.test(ep.headers.get('location') ?? ''));
   const epHtml = await fetch(`${W}/en/epaper`).then((r) => r.text());
   const tabs = epHtml.slice(epHtml.indexOf('data-testid="epaper-languages"'), epHtml.indexOf('</nav>', epHtml.indexOf('data-testid="epaper-languages"')));
   check('e-paper language selector: English and Hindi only, even with Marathi on', tabs.includes('English E-Paper') && tabs.includes('हिंदी ई-पेपर') && !tabs.includes('मराठी') && (tabs.match(/href=/g) ?? []).length === 2);
   const hdr = await fetch(`${W}/en`).then((r) => r.text());
-  check('the language drop-down links the Marathi website once it is switched on', hdr.includes('data-testid="language-menu"') && hdr.includes('href="/mr"') && !hdr.includes('data-soon="mr"'));
-  check('languages not yet switched on are listed as coming soon, not linked', hdr.includes('data-soon="ta"') && !hdr.includes('href="/ta"'));
+  check('no extra-language menu: only the English / हिन्दी switch', !hdr.includes('data-testid="language-menu"') && !hdr.includes('href="/mr"') && !hdr.includes('data-soon') && hdr.includes('href="/hi"'));
 
   section('Outdated, history, re-translation');
   const cur = (await call(`/articles/${rail.id}`, { token: sa })).json;
@@ -235,7 +235,7 @@ const libre = http.createServer((req, res) => {
   check('one click switches Gujarati on (engine tested automatically)', sw.status === 200 && sw.json.language.websiteEnabled === true && sw.json.pairs[0].ok === true, JSON.stringify(sw.json).slice(0, 200));
   check('Gujarati appears in the website language list', (await call('/public/site-languages')).json.some((l) => l.code === 'gu'));
   const hdr2 = await fetch(`${W}/en`).then((r) => r.text());
-  check('the drop-down now links Gujarati (no longer “coming soon”)', hdr2.includes('href="/gu"') && !hdr2.includes('data-soon="gu"'));
+  check('the website still shows no language menu (English and Hindi only)', !hdr2.includes('href="/gu"') && !hdr2.includes('data-testid="language-menu"'));
 
   section('Whole-page translation: the full English website with every text translated');
   const st1 = await call('/public/t/gu/strings', { method: 'POST', body: { texts: ['Home', 'Latest News', 'Read more', '२०२६', '  Home  '] } });
@@ -249,23 +249,10 @@ const libre = http.createServer((req, res) => {
   check('at most 200 texts per request', (await call('/public/t/gu/strings', { method: 'POST', body: { texts: Array.from({ length: 201 }, (_, i) => `Text ${i}`) } })).status === 400);
   check('the public cannot read the translation queue', (await call('/translations?target=gu')).status === 401);
 
-  const { chromium } = require('playwright-core');
-  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome', headless: true });
-  const bp = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
-  const errs = [];
-  bp.on('pageerror', (e) => errs.push(e.message));
-  await bp.goto(`${W}/gu`);
-  await bp.waitForLoadState('networkidle');
-  const navText = async () => (await bp.locator('nav[aria-label="Sections"]').textContent().catch(() => '')) ?? '';
-  const translatedNav = await until(async () => ((await navText()).includes('[guj_Gujr]') ? await navText() : null), 180000);
-  check('in the browser: the same header and section menu, translated into Gujarati', Boolean(translatedNav) && (await bp.locator('header img.tt-logo').count()) > 0, (translatedNav ?? '').slice(0, 120));
-  check('the page is marked as Gujarati (fonts, screen readers)', (await bp.evaluate(() => document.documentElement.lang)) === 'gu');
-  check('an honest note says it was machine-translated', await bp.locator('[data-tt-mt-notice]').isVisible());
-  const hrefs = await bp.evaluate(() => [...document.querySelectorAll('header a[href^="/"], footer a[href^="/"]')].map((a) => a.getAttribute('href')));
-  check('links stay in Gujarati', hrefs.some((h) => h.startsWith('/gu/')) && !hrefs.some((h) => /^\/en\/(national|politics|business)/.test(h)), hrefs.slice(0, 8).join(' '));
-  check('the English option in the language menu still goes to English', (await bp.locator('[data-testid="language-menu"] a[hreflang="en"]').getAttribute('href')) === '/en');
-  check('no page errors', errs.length === 0, errs.join(' | '));
-  await browser.close();
+  for (const path of ['/gu', '/gu/national', '/ta/search?q=x']) {
+    const r = await fetch(`${W}${path}`, { redirect: 'manual' });
+    check(`${path} goes to the English page`, r.status === 308 && (r.headers.get('location') ?? '').includes(path.replace(/^\/(gu|ta)/, '/en')), `${r.status} ${r.headers.get('location')}`);
+  }
   check('the e-paper stays English and Hindi', (await fetch(`${W}/gu/epaper`, { redirect: 'manual' })).status >= 300);
 
   section('Automatic Hindi version of every English story (publisher’s choice)');

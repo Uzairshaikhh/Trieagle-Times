@@ -40,6 +40,7 @@ const DETAIL_INCLUDE = {
   related: { include: { related: { select: { id: true, headline: true, status: true, language: true } } }, orderBy: { sortOrder: 'asc' } },
   corrections: { orderBy: { createdAt: 'desc' } },
   storyGroup: { include: { articles: { select: { id: true, language: true, headline: true, status: true } } } },
+  places: { include: { subcategory: { include: { translations: true, category: { select: { slug: true } } } } } },
   _count: { select: { versions: true } },
 } satisfies Prisma.ArticleInclude;
 
@@ -128,9 +129,11 @@ export class ArticlesService {
   private async present(a: ArticleDetail, user: AuthenticatedUser) {
     const policy = await this.settings.editorialPolicy();
     const wf = { status: a.status as ArticleStatusKey, authorId: a.authorId };
-    const { featuredMedia, tags, editions, related, _count, ...rest } = a;
+    const { featuredMedia, tags, editions, related, _count, places, ...rest } = a;
     return {
       ...rest,
+      // States and cities the story was filed under automatically (from its text).
+      places: places.map((p) => ({ kind: p.subcategory.category.slug, slug: p.subcategory.slug, name: p.subcategory.translations.find((t) => t.language === 'en')?.name ?? p.subcategory.slug })),
       featuredMedia: featuredMedia ? this.media.view(featuredMedia) : null,
       tags: tags.map((t) => t.tag),
       editions: editions.map((e) => e.edition),

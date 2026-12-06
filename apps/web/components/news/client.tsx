@@ -66,6 +66,8 @@ export function PageView({ lang, articleId, section, edition }: { lang: Language
   useEffect(() => {
     const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
     if (nav.doNotTrack === '1' || nav.globalPrivacyControl) return;
+    // Browsers signed in to the newsroom are marked (cookie set by the admin site): staff visits are not reader views.
+    if (/(?:^|;\s*)tt_staff=1/.test(document.cookie)) return;
     if (sent.current === path) return;
     sent.current = path;
     const body = JSON.stringify({ path, language: lang, articleId, section, edition, referrer: document.referrer || undefined });

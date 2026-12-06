@@ -1,6 +1,4 @@
 import type { Metadata } from 'next';
-import { extraLang } from '@/lib/translated';
-import { TArticle, THome, TPage, TSearch, TSection, TVideo } from '@/components/translated/Translated';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cx } from '@trieagle/ui';
@@ -38,8 +36,6 @@ const TYPES = [
 ] as const;
 
 export default async function SearchPage({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: Promise<{ q?: string; page?: string; type?: string; section?: string; from?: string; to?: string }> }) {
-  const ext = await extraLang((await params).lang);
-  if (ext) return <TSearch lang={ext} q={((await searchParams).q ?? '').trim().slice(0, 100)} />;
   const lang = parseLang((await params).lang);
   if (!lang) notFound();
   const sp = await searchParams;

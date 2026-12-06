@@ -10,6 +10,7 @@ export function countView(id: string | undefined) {
   const k = `tt-viewed:${id}`;
   if (sessionStorage.getItem(k)) return;
   sessionStorage.setItem(k, '1');
+  if (/(?:^|;\s*)tt_staff=1/.test(document.cookie)) return; // newsroom staff are not readers
   void fetch(`/api/v1/public/video-view/${id}`, { method: 'POST', headers: { 'X-TT-CSRF': '1' }, keepalive: true }).catch(() => undefined);
 }
 

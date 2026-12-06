@@ -5,7 +5,6 @@ import { useLeaveGuard } from '@/lib/use-leave-guard';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AssistPanel, CaptionIdeas } from '@/components/AssistPanel';
-import { TranslationsPanel } from '@/components/TranslationPanels';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Badge, Button, Field, cx } from '@trieagle/ui';
 import { slugify } from '@trieagle/validation';
@@ -23,6 +22,7 @@ interface Tag {
   language: string;
 }
 interface Article {
+  places?: { kind: string; slug: string; name: string }[];
   id: string;
   language: 'en' | 'hi';
   status: string;
@@ -553,6 +553,11 @@ export default function ArticleEditorPage() {
                 ))}
               </Select>
             )}
+            <p className="text-[12.5px] text-ink-2" data-testid="auto-places">
+              <span className="font-semibold text-ink">Also listed under State / City:</span>{' '}
+              {article?.places?.length ? article.places.map((p) => `${p.kind === 'city' ? 'City' : 'State'} · ${p.name}`).join(', ') : 'none found yet'}
+              <span className="block">Found automatically from the headline, summary and text (updated about a minute after each save).</span>
+            </p>
             <Select label="Byline" name="reporterId" value={draft.reporterId ?? ''} disabled={!editable} onChange={(e) => set('reporterId', e.target.value || null)}>
               <option value="">No byline (staff)</option>
               {reporters?.map((r) => (
@@ -602,10 +607,6 @@ export default function ArticleEditorPage() {
                 )}
               </>
             )}
-          </Panel>
-
-          <Panel title="Translations" defaultOpen={false}>
-            <TranslationsPanel type="ARTICLE" id={article.id} sourceLang={lang} />
           </Panel>
 
           <Panel title="Assistant" defaultOpen={false}>

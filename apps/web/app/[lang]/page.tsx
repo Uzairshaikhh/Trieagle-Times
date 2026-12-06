@@ -1,6 +1,4 @@
 import { PollWidget } from '@/components/news/Engage';
-import { extraLang } from '@/lib/translated';
-import { TArticle, THome, TPage, TSearch, TSection, TVideo } from '@/components/translated/Translated';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
@@ -27,8 +25,6 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 }
 
 export default async function HomePage({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: Promise<{ edition?: string }> }) {
-  const ext = await extraLang((await params).lang);
-  if (ext) return <THome lang={ext} />;
   const lang = parseLang((await params).lang);
   if (!lang) notFound();
   const q = await searchParams;

@@ -23,4 +23,5 @@ export { purgeExpiredApplications, purgeVisitorHashes, type PurgeResult } from '
 export { syncTemplateLibrary, type TemplateSyncResult } from './jobs/sync-templates.js';
 export { writeIssuePages, generateScheduledIssues } from './jobs/issues.js';
 export * from './jobs/translate.js';
+export { placesTick } from './jobs/places.js';
 export { sitePageDraft, draftToDoc, SITE_PAGE_DRAFTS } from './seed/site-page-drafts.js';

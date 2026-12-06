@@ -685,6 +685,8 @@ model Subcategory {
   category     Category                 @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   translations SubcategoryTranslation[]
   articles     Article[]
+  articlePlaces ArticlePlace[]
+  videoPlaces   VideoPlace[]
 
   @@unique([categoryId, slug])
   @@map("subcategories")
@@ -947,6 +949,8 @@ model Article {
   autoSourceHash       String? @map("auto_source_hash")
   /// Version written by the machine; when an editor edits the article, version moves on and auto-updates stop.
   autoWrittenVersion   Int?    @map("auto_written_version")
+  /// When the automatic state/city filing last read this story (compared with updatedAt).
+  placesCheckedAt      DateTime? @map("places_checked_at") @db.Timestamptz(3)
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -967,6 +971,8 @@ model Article {
   relatedTo      RelatedArticle[]       @relation("RelatedTo")
   placements     ArticlePlacement[]
   pageBlocks     PageBlock[]
+  /// States and cities the story is about (filed automatically from its text).
+  places         ArticlePlace[]
 
   @@unique([language, slug])
   @@index([status, publishedAt])
@@ -1239,6 +1245,9 @@ model Video {
   approvedById        String?         @map("approved_by_id") @db.Uuid
 
   media    Media?        @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  /// When the automatic state/city filing last read this video (compared with updatedAt).
+  placesCheckedAt     DateTime?       @map("places_checked_at") @db.Timestamptz(3)
+  places              VideoPlace[]
   category Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   edition  Edition?      @relation(fields: [editionId], references: [id], onDelete: SetNull)
   reporter Reporter?     @relation(fields: [reporterId], references: [id], onDelete: SetNull)
@@ -2568,4 +2577,32 @@ model StringTranslation {
   @@unique([lang, hash])
   @@index([status, createdAt], map: "string_translations_status_created_idx")
   @@map("string_translations")
+}
+
+/// A story filed under a state or city (subcategory of the State / City sections), found in its text.
+model ArticlePlace {
+  articleId     String   @map("article_id") @db.Uuid
+  subcategoryId String   @map("subcategory_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  article     Article     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  subcategory Subcategory @relation(fields: [subcategoryId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, subcategoryId])
+  @@index([subcategoryId])
+  @@map("article_places")
+}
+
+/// A video filed under a state or city, found in its title and description.
+model VideoPlace {
+  videoId       String   @map("video_id") @db.Uuid
+  subcategoryId String   @map("subcategory_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  video       Video       @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  subcategory Subcategory @relation(fields: [subcategoryId], references: [id], onDelete: Cascade)
+
+  @@id([videoId, subcategoryId])
+  @@index([subcategoryId])
+  @@map("video_places")
 }

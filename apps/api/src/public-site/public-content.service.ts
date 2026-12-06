@@ -279,7 +279,7 @@ export class PublicContentService {
         case 'STATE': {
           const c = s.categoryId ? cats.get(s.categoryId) : [...cats.values()].find((x) => x.slug === 'state');
           if (!c?.isActive) break;
-          const items = await this.cards({ ...base, categoryId: c.id }, 7);
+          const items = await this.cards({ ...base, ...this.inSection(c.id, c.slug) }, 7);
           if (!items.length) break;
           sections.push({ id: s.id, type: s.type, layout: s.layout, title: s.title ?? c.translations.find((x) => x.language === language)?.name ?? c.slug, viewAll: `/${language}/${c.slug}`, items });
           break;
@@ -396,20 +396,54 @@ export class PublicContentService {
     return this.page(published(language), page);
   }
 
+  /** State and City list their own stories plus everything filed there automatically from the text. */
+  private inSection(categoryId: string, slug: string, subcategoryId?: string): Prisma.ArticleWhereInput {
+    const places = slug === 'state' || slug === 'city';
+    if (subcategoryId) return places ? { OR: [{ subcategoryId }, { places: { some: { subcategoryId } } }] } : { categoryId, subcategoryId };
+    return places ? { OR: [{ categoryId }, { places: { some: { subcategory: { categoryId } } } }] } : { categoryId };
+  }
+
   async category(language: Language, slug: string, page: number, sub?: string) {
-    const c = await this.prisma.category.findUnique({ where: { slug }, include: { translations: true, subcategories: { where: { isActive: true }, include: { translations: true }, orderBy: { sortOrder: 'asc' } } } });
+    const c = await this.prisma.category.findUnique({ where: { slug }, include: { translations: true, subcategories: { where: { isActive: true }, include: { translations: true }, orderBy: [{ sortOrder: 'asc' }, { slug: 'asc' }] } } });
     if (!c?.isActive) throw new NotFoundException();
-    const subcat = sub ? c.subcategories.find((s) => s.slug === sub) : null;
+    const places = slug === 'state' || slug === 'city';
+    let subs = c.subcategories;
+    if (places) {
+      // Only states / cities that have something to read, busiest first (three grouped queries).
+      const ids = subs.map((s) => s.id);
+      const live = published(language);
+      const [own, filed, vids] = await Promise.all([
+        this.prisma.article.groupBy({ by: ['subcategoryId'], where: { ...live, subcategoryId: { in: ids } }, _count: { _all: true } }),
+        this.prisma.articlePlace.groupBy({ by: ['subcategoryId'], where: { subcategoryId: { in: ids }, article: live }, _count: { _all: true } }),
+        this.prisma.videoPlace.groupBy({ by: ['subcategoryId'], where: { subcategoryId: { in: ids }, video: this.videoWhere(language) }, _count: { _all: true } }),
+      ]);
+      const n = new Map<string, number>();
+      for (const r of [...own, ...filed, ...vids]) if (r.subcategoryId) n.set(r.subcategoryId, (n.get(r.subcategoryId) ?? 0) + r._count._all);
+      subs = subs.filter((s) => (n.get(s.id) ?? 0) > 0).sort((a, b) => (n.get(b.id) ?? 0) - (n.get(a.id) ?? 0));
+    }
+    const subcat = sub ? subs.find((s) => s.slug === sub) ?? c.subcategories.find((s) => s.slug === sub) : null;
     const tr = c.translations.find((t) => t.language === language);
+    const videos = places
+      ? (
+          await this.prisma.video.findMany({
+            where: this.videoWhere(language, subcat ? { places: { some: { subcategoryId: subcat.id } } } : { places: { some: { subcategory: { categoryId: c.id } } } }),
+            include: VIDEO_INCLUDE,
+            orderBy: { publishedAt: 'desc' },
+            take: 8,
+          })
+        ).map((v) => this.video(v))
+      : [];
     return {
       category: {
         slug: c.slug,
         name: tr?.name ?? c.slug,
         description: tr?.description ?? null,
-        subcategories: c.subcategories.map((s) => ({ slug: s.slug, name: s.translations.find((t) => t.language === language)?.name ?? s.slug })),
+        subcategories: subs.map((s) => ({ slug: s.slug, name: s.translations.find((t) => t.language === language)?.name ?? s.slug })),
         active: subcat?.slug ?? null,
+        activeName: subcat ? subcat.translations.find((t) => t.language === language)?.name ?? subcat.slug : null,
       },
-      ...(await this.page({ ...published(language), categoryId: c.id, ...(subcat ? { subcategoryId: subcat.id } : {}) }, page)),
+      videos,
+      ...(await this.page({ ...published(language), ...this.inSection(c.id, c.slug, subcat?.id) }, page)),
     };
   }
 

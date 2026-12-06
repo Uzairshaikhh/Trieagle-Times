@@ -1,6 +1,4 @@
 import type { Metadata } from 'next';
-import { extraLang } from '@/lib/translated';
-import { TArticle, THome, TPage, TSearch, TSection, TVideo } from '@/components/translated/Translated';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Shell } from '@/components/news/Shell';
 import { ArticleBody } from '@/components/news/ArticleBody';
@@ -25,13 +23,6 @@ export async function generateMetadata({ params }: { params: P }): Promise<Metad
 }
 /** Publisher-authored pages (policies, About, Code of Ethics…). Unpublished pages are 404. */
 export default async function StaticPage({ params }: { params: P }) {
-  const ext = await extraLang((await params).lang);
-  if (ext) {
-    const key = (await params).key;
-    const out = /^[a-z]+$/.test(key) ? await TPage({ lang: ext, pageKey: key }) : null;
-    if (!out) notFound();
-    return out;
-  }
   const { lang: l0, key: k0 } = await params;
   // Contact and Advertise have their own pages (with their forms).
   if ((k0 === 'contact' || k0 === 'advertise') && parseLang(l0)) permanentRedirect(`/${l0}/${k0}`);

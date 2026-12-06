@@ -1,19 +1,17 @@
 import type { Metadata } from 'next';
-import { extraLang } from '@/lib/translated';
-import { TArticle, THome, TPage, TSearch, TSection, TVideo } from '@/components/translated/Translated';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cx } from '@trieagle/ui';
 import { Shell, Pager } from '@/components/news/Shell';
-import { AdSlot, SectionHeader } from '@/components/news/Blocks';
+import { AdSlot, SectionHeader, ShortTile, VideoTile } from '@/components/news/Blocks';
 import { FeatureStory, ListStory } from '@/components/news/Story';
 import { SideRail } from '@/components/news/SideRail';
-import { getAds, getPublic, type Card, type Paged } from '@/lib/site';
+import { getAds, getPublic, type Card, type Paged, type VideoCard } from '@/lib/site';
 import { parseLang, t } from '@/lib/i18n';
 
 /** Rendered per request (never at build time); data is cached by fetch revalidation. */
 export const dynamic = 'force-dynamic';
-type Cat = Paged<Card> & { category: { slug: string; name: string; description: string | null; subcategories: { slug: string; name: string }[]; active: string | null } };
+type Cat = Paged<Card> & { videos?: VideoCard[]; category: { slug: string; name: string; description: string | null; subcategories: { slug: string; name: string }[]; active: string | null; activeName?: string | null } };
 type P = Promise<{ lang: string; section: string }>;
 type S = Promise<{ page?: string; sub?: string }>;
 
@@ -34,14 +32,6 @@ export async function generateMetadata({ params, searchParams }: { params: P; se
 }
 
 export default async function SectionPage({ params, searchParams }: { params: P; searchParams: S }) {
-  const ext = await extraLang((await params).lang);
-  if (ext) {
-    const page = Math.max(1, Number((await searchParams).page) || 1);
-    const sec = (await params).section;
-    const out = /^[a-z0-9-]+$/.test(sec) ? await TSection({ lang: ext, slug: sec, page }) : null;
-    if (!out) notFound();
-    return out;
-  }
   const r = await load(params, searchParams);
   if (!r) notFound();
   const { lang, data } = r;
@@ -50,7 +40,7 @@ export default async function SectionPage({ params, searchParams }: { params: P;
   return (
     <Shell lang={lang} active={c.slug} track={{ section: c.slug }}>
       <div className="py-8">
-        <SectionHeader title={c.name} lang={lang} as="h1" />
+        <SectionHeader title={c.activeName ? `${c.name} · ${c.activeName}` : c.name} lang={lang} as="h1" />
         {c.description && <p className="-mt-1 mb-5 max-w-3xl text-[15px] text-ink-2">{c.description}</p>}
         <AdSlot ad={(await getAds(lang, ['category-top']))[0]} lang={lang} className="mb-6" />
         {c.subcategories.length > 0 && (
@@ -59,9 +49,19 @@ export default async function SectionPage({ params, searchParams }: { params: P;
             {c.subcategories.map((s) => <Link key={s.slug} href={`/${lang}/${c.slug}?sub=${s.slug}`} className={cx('border px-3 py-1 text-[13px] font-medium', c.active === s.slug ? 'border-brand-navy-fg bg-brand-navy text-white' : 'border-border')}>{s.name}</Link>)}
           </nav>
         )}
-        {!lead ? (
+        {data.page === 1 && (data.videos?.length ?? 0) > 0 && (
+          <section aria-label={lang === 'hi' ? 'वीडियो' : 'Videos'} className="mb-8">
+            <h2 className="kicker mb-3 text-ink-2">{lang === 'hi' ? 'वीडियो' : 'Videos'}</h2>
+            {data.videos!.every((v) => v.isShort) ? (
+              <div className="flex snap-x gap-3 overflow-x-auto pb-2">{data.videos!.map((v) => <ShortTile key={v.id} v={v} />)}</div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{data.videos!.map((v) => <VideoTile key={v.id} v={v} />)}</div>
+            )}
+          </section>
+        )}
+        {!lead && !(data.videos?.length) ? (
           <p className="py-10 text-[15px] text-ink-2">{t(lang).ui.noStories}</p>
-        ) : (
+        ) : !lead ? null : (
           <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div>
               {data.page === 1 ? (

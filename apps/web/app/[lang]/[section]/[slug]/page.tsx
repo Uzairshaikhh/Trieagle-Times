@@ -1,6 +1,4 @@
 import type { Metadata } from 'next';
-import { extraLang } from '@/lib/translated';
-import { TArticle, THome, TPage, TSearch, TSection, TVideo } from '@/components/translated/Translated';
 import Link from 'next/link';
 import { CopyLink } from '@/components/news/client';
 import { Comments, PollWidget } from '@/components/news/Engage';
@@ -73,12 +71,6 @@ export async function generateMetadata({ params }: { params: P }): Promise<Metad
 
 export default async function ArticlePage({ params }: { params: P }) {
   const { section } = await params;
-  const ext = await extraLang((await params).lang);
-  if (ext) {
-    const out = await TArticle({ lang: ext, slug: decodeURIComponent((await params).slug).normalize('NFC') });
-    if (!out) notFound();
-    return out;
-  }
   const a = await load(params);
   if (!a) notFound();
   if (a.section.slug !== section) permanentRedirect(a.path); // one canonical URL per story

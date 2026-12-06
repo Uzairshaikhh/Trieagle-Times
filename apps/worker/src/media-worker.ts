@@ -22,7 +22,7 @@ import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
-import { getPrisma, translationTick, type Prisma } from '@trieagle/database';
+import { getPrisma, placesTick, translationTick, type Prisma } from '@trieagle/database';
 import { createStorage, storageConfigFromEnv } from '@trieagle/storage';
 import { processImage } from './image-pipeline';
 import { transcriptionTick } from './transcribe';
@@ -189,6 +189,8 @@ async function imageTick() {
 async function tick() {
   await publishDue();
   await endStaleLiveBlogs();
+  // File new and edited stories / videos under State and City (cheap; a small batch each pass).
+  await placesTick(prisma).catch((e) => log('places failed', { error: (e as Error).message }));
   if (await imageTick()) return true;
   // Jobs abandoned by a crashed worker go back in the queue.
   await prisma.video.updateMany({ where: { processing: 'PROCESSING', processingStartedAt: { lt: new Date(Date.now() - STALE_MIN * 60_000) } }, data: { processing: 'QUEUED' } });
