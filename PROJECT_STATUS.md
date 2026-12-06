@@ -1,6 +1,6 @@
 # PROJECT STATUS — Trieagle Times
 
-_Last updated: 2026-12-04 · all phases built · multi-page e-newspaper, two-language e-paper and free self-hosted website translation and light/dark mode added · LIVE at https://trieagletimes.com (newsroom waits for the admin DNS record)_
+_Last updated: 2026-12-06 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
 ## Phase overview
 | # | Phase | Status |
@@ -553,6 +553,58 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
   - no hydration errors;
   - the print route is always light.
 - **Full regression after dark mode (2026-12-04): 39 suites, 1,554 checks, 0 failures.** Type checks and 188 unit tests pass, and the production build succeeds. The only fix needed was one test selector that used a renamed colour class.
+
+### Done after go-live (2026-12-04 to 2026-12-06): all live and tested
+**Newsroom live:** admin.trieagletimes.com, with HTTPS once the publisher added the DNS record.
+
+**Themes:** light is the default for everyone; dark mode applies only when chosen (the device setting is no longer followed).
+
+**Website languages (whole-page translation)**
+- **Language menu:** a scrolling drop-down lists all 31 languages in their own scripts. Switched-on languages link to that version; the others show "coming soon".
+- **Engine on the live server:** IndicTrans2 (MIT) runs on the KVM 2 as the optional `translation` service.
+  - Limits: 1 CPU, 3 GB, one request at a time, after an out-of-memory incident under parallel requests.
+  - Token: the free Hugging Face token was added on the server by the publisher (never through chat).
+  - Languages: all 21 Indian languages are tested and switched on.
+- **How translated pages work:** `/mr`, `/gu`, `/ta` … serve **the full English site design** (same header, homepage, sections and footer). Every visible text is translated by the engine, once per language (`string_translations`, migration `20261205120000`), and remembered in the browser.
+  - Links stay in the language.
+  - A machine-translation note with a "read in English" link appears on every translated page.
+  - The e-paper stays English and Hindi.
+  - The earlier story-by-story translated pages were retired.
+- **Automatic Hindi version of every English story** (on by default, switchable):
+  - created and published within about a minute, in the same section, with the same photo and date, linked "Read in Hindi";
+  - the photo's Hindi description is filled automatically;
+  - it follows edits, unpublish, archive and date changes;
+  - a Hindi version edited by a person is never overwritten, and its machine note disappears;
+  - spacing around quotation marks is fixed for Indian-script output.
+  - Migration `20261205140000_auto_hindi`.
+
+**Approvals and publishing**
+- **Super Admin publishes directly:** articles, videos, and newspapers they prepared themselves; all safety checks still run.
+- **Admins' work:** must be submitted first; their unfinished drafts can't be published over their heads.
+- **One Approvals page** (articles, videos, newspapers) with one-click Publish now, and a menu badge counting everything waiting.
+
+**Dates**
+- **Website:** a News by date page (`/en/date`, `/hi/date`, and translated languages). Story cards show the full date and time.
+- **Newsroom:** the Articles list filters by published, created or last-edited date range.
+- **Choosing the date:** publish with an optional date (a past date backdates, a future date schedules), and change the date of a published story (publishing right; audited; never in the future).
+
+**Editor safety:** photo descriptions (alt text) are edited inside the story editor. Leaving any editor with unsaved changes asks first (stories, translations, video uploads). This fixed text being lost via the old media-library link.
+
+**Shorts on computers:** details · vertical player · Up next, with no full-width dark panel. Next and previous switch in place; phones keep the swipe feed. Autoplay was made robust.
+
+**Full regression (2026-12-06): 42 suites, 1,679 checks, 0 failures.** One older test was updated for the new in-editor photo description.
+
+**Live server health (2026-12-06)**
+- Nightly backups ran (5 and 6 December); all services up, no restarts or out-of-memory kills, no errors in 24 hours.
+- Certificate valid to March 2027.
+- The disk is at 65%, mostly Docker build cache (51 GB, 43 GB reclaimable). Clearing it needs the publisher's go-ahead.
+
+**Lessons**
+- MinIO images are gone: production uses disk storage.
+- `.gitignore` had hidden `packages/storage`: fixed.
+- Turbo strict environment mode dropped `API_INTERNAL_URL`: fixed.
+- Website server-side calls were rate-limited as one visitor: fixed with `INTERNAL_SSR_TOKEN`.
+- Macro-load on the developer Mac (macOS services, load around 22) made browser tests fail randomly; verifying on the live server is the fallback.
 
 ### LIVE: trieagletimes.com deployed on the Hostinger KVM 2 (2026-12-04)
 - **Server:**

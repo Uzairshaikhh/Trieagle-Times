@@ -137,13 +137,12 @@ async function uiLogin(page, email, password, secret) {
   const html = await body.innerHTML();
   check('formatting persisted after reload (bold + H2)', html.includes('<strong>Commuters were diverted</strong>') && html.includes('<h2>Drainage work</h2>'));
 
-  // Fix alt text in the media library
-  await r.getByRole('link', { name: 'Edit alt text in the media library →' }).click();
-  await r.getByLabel('Alt text (English)').fill('Flood water fills a road underpass');
-  await r.getByRole('button', { name: 'Save details' }).click();
-  await r.getByText('Details saved.').waitFor();
-  check('alt text saved in media library', true);
-  await r.screenshot({ path: path.join(OUT, 'media-library.png'), fullPage: true });
+  // Fix the photo description right in the story editor (no page change, nothing lost)
+  await r.getByLabel('Photo description in English').fill('Flood water fills a road underpass');
+  await r.getByRole('button', { name: 'Save photo description' }).click();
+  await r.getByText('Photo description saved (your story is unchanged).').waitFor();
+  check('photo description saved from the story editor', true);
+  await r.screenshot({ path: path.join(OUT, 'photo-alt-in-editor.png'), fullPage: true });
 
   await r.goto(articleUrl);
   await r.getByText('Ready to publish.').waitFor();
