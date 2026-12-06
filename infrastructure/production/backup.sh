@@ -7,6 +7,7 @@
 # Cron (02:00 daily):  0 2 * * * /opt/trieagle/infrastructure/production/backup.sh >> /var/log/trieagle-backup.log 2>&1
 # A backup kept only on the same machine is not a backup: make sure the office copy runs.
 set -eu
+umask 077   # dumps hold every account and story: readable by root only by default
 cd "$(dirname "$0")"
 # Read settings from .env without executing it.
 val() { grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2-; }
@@ -22,7 +23,12 @@ if [ "${FILES_ARCHIVE:-0}" = "1" ]; then
 fi
 if [ -n "$EXPORT_DIR" ] && [ -d "$EXPORT_DIR" ]; then
   cp "backups/db-$stamp.dump" "$EXPORT_DIR/db-$stamp.dump.part" && mv "$EXPORT_DIR/db-$stamp.dump.part" "$EXPORT_DIR/db-$stamp.dump"
-  chmod 644 "$EXPORT_DIR/db-$stamp.dump"
+  # Only root and the read-only office-backup login (if it has been set up) may read the dump.
+  if getent group trieagle-backup >/dev/null 2>&1; then
+    chgrp trieagle-backup "$EXPORT_DIR/db-$stamp.dump" && chmod 640 "$EXPORT_DIR/db-$stamp.dump"
+  else
+    chmod 600 "$EXPORT_DIR/db-$stamp.dump"
+  fi
   find "$EXPORT_DIR" -type f -name 'db-*.dump' -mtime +7 -delete
 fi
 # Keep 14 days on the server

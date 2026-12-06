@@ -26,6 +26,8 @@ chown root:root "$ROOT_DIR/db" && chmod 755 "$ROOT_DIR/db"
 chown -R 10001:"$USER_NAME" "$ROOT_DIR/files"
 find "$ROOT_DIR/files" -type d -exec chmod 2750 {} +
 find "$ROOT_DIR/files" -type f -exec chmod g+r,o-rwx {} +
+# Existing database dumps: readable by root and this login only (backup.sh does the same for new ones).
+find "$ROOT_DIR/db" -type f -name "*.dump" -exec chgrp "$USER_NAME" {} + -exec chmod 640 {} +
 
 # Key in a root-owned place (the user cannot change it).
 mkdir -p /etc/ssh/trieagle-backup

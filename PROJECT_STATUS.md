@@ -16,7 +16,7 @@ _Last updated: 2026-12-06 · all phases built · LIVE at https://trieagletimes.c
 | 9 | Print production (preflight, proof/print PDF) | ✅ Complete (RGB; CMYK/PDF-X conversion waits for the printer's ICC profile) |
 | 10 | Compliance engine & UI | ✅ Complete (rules await the publisher's legal review) |
 | 11 | E-paper & archive | ✅ Complete |
-| 12 | Production readiness | 🟡 Deployment kit done (Docker Compose + automatic HTTPS); not yet run on a real server |
+| 12 | Production readiness | ✅ LIVE since 2026-12-04 on the Hostinger KVM 2 (HTTPS, nightly backups with a passed restore test, weekly disk clean-up). Office NAS copy waits for the office PC |
 
 ## ⚑ Recorded requirement for Phase 5 — homepage (received 2026-11-26, during Phase 3)
 Full verbatim text: [documentation/requirements/PHASE5_HOMEPAGE_REQUIREMENT.md](documentation/requirements/PHASE5_HOMEPAGE_REQUIREMENT.md). **✅ Implemented in Phase 5** (see "Phase 5 — completed modules"). Original design; no aajtak.in assets, code or layouts were used. Print templates untouched.
@@ -597,6 +597,9 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
 **Live server health (2026-12-06)**
 - Nightly backups ran (5 and 6 December); all services up, no restarts or out-of-memory kills, no errors in 24 hours.
 - Certificate valid to March 2027.
+- **Restore test passed (2026-12-06):** the 02:00 dump was restored into a temporary database on the server. Errors: none. Counts match the live database for everything created before the dump (11 articles, 2 videos, 9 media, 1 user, 95 tables). The temporary database was deleted.
+- **Backup dumps made private:** they were world-readable (644). `backup.sh` now uses `umask 077` and writes dumps 600, or 640 with group `trieagle-backup` once the office login exists. `vps-setup-backup-login.sh` fixes existing dumps the same way. Verified with a manual run at 13:47.
+- The office-backup SFTP login is not created yet: it is set up together with the office PC (OFFICE_BACKUP.md).
 - Disk cleaned with the publisher's go-ahead (2026-12-06): only unused Docker build cache removed, 65% → 30% (68 GB free). Content counted before and after; nothing lost. A weekly cron (`/etc/cron.d/trieagle-docker-cleanup`, Sundays 03:30 IST) removes only unused build cache and keeps 8 GB. It never touches volumes, images in use or `/srv/trieagle-backups`.
 
 **Lessons**
