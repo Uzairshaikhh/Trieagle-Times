@@ -1,4 +1,4 @@
-// Site icons from the publisher's full logo (brand/masters/trieagle-times-favicon-source.png): the whole
+// Site icons from the publisher's full logo (brand/masters/trieagle-times-logo.hires.master.png): the whole
 // logo, white margins trimmed, scaled evenly (never stretched or redrawn) and centred on a white square. Writes apps/web/app/{icon.png, apple-icon.png, favicon.ico}.
 //   node infrastructure/scripts/make-site-icons.cjs
 const path = require('node:path');
@@ -7,7 +7,7 @@ const { createRequire } = require('node:module');
 const ROOT = path.resolve(__dirname, '../..');
 const sharp = createRequire(path.join(ROOT, 'apps/api/package.json'))('sharp');
 
-const SRC = path.join(ROOT, 'brand/masters/trieagle-times-favicon-source.png');
+const SRC = path.join(ROOT, 'brand/masters/trieagle-times-logo.hires.master.png');
 const OUT = path.join(ROOT, 'apps/web/app');
 
 (async () => {

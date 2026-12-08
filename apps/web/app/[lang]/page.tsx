@@ -66,7 +66,7 @@ export default async function HomePage({ params, searchParams }: { params: Promi
             '@type': 'NewsMediaOrganization',
             name: 'Trieagle Times',
             url: SITE,
-            logo: { '@type': 'ImageObject', url: `${SITE}/brand/trieagle-times-logo-white-bg.png`, width: 802, height: 152 },
+            logo: { '@type': 'ImageObject', url: `${SITE}/brand/trieagle-times-logo-white-bg.png`, width: 2101, height: 395 },
           }),
         }}
       />
