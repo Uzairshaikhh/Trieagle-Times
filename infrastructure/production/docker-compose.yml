@@ -151,6 +151,8 @@ services:
     image: clamav/clamav:stable
     restart: unless-stopped
     volumes: [clamavdb:/var/lib/clamav, ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro]
+    # The image's own check expects its default socket setup; ask clamd directly instead.
+    healthcheck: { test: ["CMD", "clamdscan", "--ping", "3"], interval: 60s, retries: 3, start_period: 300s }
     cpus: 1
     mem_limit: 2g
     # ai: outbound only (signature updates); the API reaches it on this network.

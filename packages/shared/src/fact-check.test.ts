@@ -27,9 +27,25 @@ describe('checkExpansion', () => {
     const real = checkExpansion(['The commissioner said, "Every ward will get a monsoon plan within a fortnight."'], corpus, story, 'en');
     expect(real.paragraphs).toHaveLength(1);
   });
+  it('apostrophes are not quotations; speculation found on the live model is removed for the right reason', () => {
+    // Sentences the real Llama 3.2 3B wrote on the server for this story (2026-12-08).
+    const r = checkExpansion(
+      [
+        "The municipal corporation's decision to allocate an additional 40 crore rupees for storm-water drains is expected to improve the city's drainage system.",
+        "The revised budget's allocation for road repairs is the highest in the corporation's history, indicating a significant focus on infrastructure development.",
+      ],
+      corpus,
+      story,
+      'en',
+    );
+    expect(r.paragraphs).toHaveLength(0);
+    expect(r.removed.every((x) => /prediction or opinion|mostly words/.test(x.reason))).toBe(true);
+  });
   it('removes speculation made of new words', () => {
     const r = checkExpansion(['Experts fear widespread flooding could devastate neighbourhoods unless authorities act swiftly.'], corpus, story, 'en');
-    expect(r.removed[0]!.reason).toMatch(/mostly words/);
+    expect(r.removed[0]!.reason).toMatch(/prediction or opinion|mostly words/);
+    // Words the sources do use are fine: the press note says "will get", so that is not a prediction of ours.
+    expect(checkExpansion(['Storm-water drains receive an additional 40 crore rupees.'], corpus, story, 'en').paragraphs).toHaveLength(1);
   });
   it('removes sentences that only repeat the story', () => {
     const r = checkExpansion(['The municipal corporation approved the revised budget on Friday after a four-hour debate.'], corpus, story, 'en');

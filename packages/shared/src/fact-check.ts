@@ -4,7 +4,8 @@
  *  - contains a number, date or figure that is not in the corpus,
  *  - quotes words that are not in the corpus,
  *  - names a person, place or organisation (English: capitalised words) that is not in the corpus,
- *  - is mostly new words (more than 35 % of its content words never appear in the corpus),
+ *  - is mostly new words (more than 30 % of its content words never appear in the corpus),
+ *  - uses a prediction or opinion word (expected, significant, record…) the sources do not use,
  *  - or only repeats a sentence already in the story.
  * This is a strict, mechanical filter: it can remove a correct sentence, but a sentence that adds
  * an unsupported name, number or quotation does not get through. Editors still approve the result.
@@ -37,9 +38,20 @@ export function normalise(s: string): string {
     .toLowerCase();
 }
 const numbersOf = (s: string) => (normalise(s).match(/\d[\d,.]*\d|\d/g) ?? []).map((n) => n.replace(/,/g, '').replace(/\.$/, ''));
-const quotesOf = (s: string) => [...normalise(s).matchAll(/"([^"]{3,})"|'([^']{12,})'/g)].map((m) => (m[1] ?? m[2] ?? '').trim().replace(/[\s.,;:!?।]+$/u, '')).filter((q) => q.split(' ').length >= 3);
+// Double quotes, or single quotes that open after a space and close before a space/punctuation —
+// never the apostrophe inside a word (the corporation's, city's).
+const quotesOf = (s: string) =>
+  [...normalise(s).matchAll(/"([^"]{3,})"|(?:^|\s)'([^']{12,})'(?=[\s.,;:!?)]|$)/g)].map((m) => (m[1] ?? m[2] ?? '').trim().replace(/[\s.,;:!?।]+$/u, '')).filter((q) => q.split(' ').length >= 3);
 const words = (s: string) => normalise(s).match(/[\p{L}\p{M}\d]+/gu) ?? [];
 const content = (s: string, lang: 'en' | 'hi') => words(s).filter((w) => !STOP.has(w) && (lang === 'hi' ? w.length >= 2 : w.length >= 4) && !/^\d+$/.test(w));
+
+/**
+ * Predictions, opinions and judgements a model likes to add ("is expected to improve", "a significant
+ * milestone", "the highest in its history"). A sentence using one is removed unless the verified
+ * material itself uses that word.
+ */
+const JUDGEMENT_EN = /\b(expect(?:ed|s)?|likely|unlikely|may|might|could|would|should|hope[sd]?|aim(?:s|ed)?|poised|set to|predict(?:ed|s)?|forecast|significant(?:ly)?|milestone|historic|landmark|unprecedented|highest|lowest|record|best|worst|biggest|largest|boost(?:s|ed)?|improve[sd]?|crucial|vital|key|major|experts?|analysts?|believed|appears?|seems?|indicat(?:es|ing)|signals?|suggests?|reflects?|commitment|ensure[sd]?|welcome[sd]?|praised|criticis(?:ed|es)|boon|setback)\b/gi;
+const JUDGEMENT_HI = /(उम्मीद|संभावना|अपेक्षा|शायद|सकता|सकती|सकते|ऐतिहासिक|महत्वपूर्ण|अहम|बड़ा कदम|रिकॉर्ड|सबसे बड़ा|सबसे ज़्यादा|विशेषज्ञ|माना जा रहा|लगता है|सुधार होगा|बढ़ावा)/g;
 
 export function sentencesOf(paragraph: string): string[] {
   return (paragraph.match(/[^.!?।]+(?:[.!?।]+["'”’)]*|$)/g) ?? [paragraph]).map((x) => x.trim()).filter((x) => x.length > 1);
@@ -84,13 +96,18 @@ export function checkExpansion(proposed: string[], corpus: string, existing: str
           continue;
         }
       }
+      const judged = [...normalise(s).matchAll(lang === 'hi' ? JUDGEMENT_HI : JUDGEMENT_EN)].map((m) => m[0].toLowerCase()).filter((w) => !corp.includes(w));
+      if (judged.length) {
+        removed.push({ sentence: s, reason: `prediction or opinion not in the sources (${[...new Set(judged)].join(', ')})` });
+        continue;
+      }
       const cw = content(s, lang);
       if (cw.length < 3) {
         removed.push({ sentence: s, reason: 'too short to add anything' });
         continue;
       }
       const novel = cw.filter((w) => !stemIn(w));
-      if (novel.length / cw.length > 0.35) {
+      if (novel.length / cw.length > 0.3) {
         removed.push({ sentence: s, reason: `mostly words that are not in the sources (${novel.slice(0, 6).join(', ')})` });
         continue;
       }
