@@ -7,6 +7,8 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { cx } from '@trieagle/ui';
 import { Shell } from '@/components/news/Shell';
 import { ArticleBody } from '@/components/news/ArticleBody';
+import { PhotoStrip } from '@/components/news/PhotoStrip';
+import { StoryFooter, type StoryFooterData } from '@/components/news/StoryFooter';
 import { FeatureStory, Picture } from '@/components/news/Story';
 import { getAds, getPublic, type VideoCard, type Card, type Img } from '@/lib/site';
 import { longDateTime } from '@/lib/format';
@@ -45,7 +47,12 @@ interface Article {
   relatedVideos: VideoCard[];
   counterpart: { language: string; headline: string; path: string } | null;
   machineTranslated?: boolean;
+  /** The day the incident happened (YYYY-MM-DD): shown instead of the publishing date. */
+  incidentDate?: string | null;
+  photos?: { image: Img; caption: string | null }[];
+  footer?: StoryFooterData | null;
 }
+const incidentLabel = (iso: string, lang: 'en' | 'hi') => new Intl.DateTimeFormat(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
 type P = Promise<{ lang: string; section: string; slug: string }>;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 
@@ -76,7 +83,7 @@ export default async function ArticlePage({ params }: { params: P }) {
   if (a.section.slug !== section) permanentRedirect(a.path); // one canonical URL per story
   const lang = a.language;
   const ui = t(lang).ui;
-  const ads = await getAds(lang, ['article-inline', 'article-sidebar']);
+  const ads = await getAds(lang, ['article-inline', 'article-sidebar', 'article-bottom']);
   const adFor = (slot: string) => ads.find((x) => x.slot === slot);
   const comments = (await getPublic<{ id: string; name: string; body: string; createdAt: string }[]>(`/comments/${lang}/${encodeURIComponent(a.slug)}`)) ?? [];
   const reportHref = `/${lang}/contact?${new URLSearchParams({ subject: `${lang === 'hi' ? 'त्रुटि की सूचना' : 'Error report'}: ${a.headline}`.slice(0, 200), url: `${SITE}${a.path}` })}`;
@@ -115,8 +122,14 @@ export default async function ArticlePage({ params }: { params: P }) {
                 {a.byline.designation ? `, ${a.byline.designation}` : ''}
               </span>
             )}
-            <span>{ui.published}: <time dateTime={a.firstPublishedAt}>{longDateTime(a.firstPublishedAt, lang)}</time></span>
-            {updated && <span>{ui.updated}: <time dateTime={a.updatedAt}>{longDateTime(a.updatedAt, lang)}</time></span>}
+            {a.incidentDate ? (
+              <span data-testid="incident-date">{lang === 'hi' ? 'घटना की तारीख' : 'Incident date'}: <time dateTime={a.incidentDate}>{incidentLabel(a.incidentDate, lang)}</time></span>
+            ) : (
+              <>
+                <span>{ui.published}: <time dateTime={a.firstPublishedAt}>{longDateTime(a.firstPublishedAt, lang)}</time></span>
+                {updated && <span>{ui.updated}: <time dateTime={a.updatedAt}>{longDateTime(a.updatedAt, lang)}</time></span>}
+              </>
+            )}
             <span className="inline-flex items-center gap-1">
               <svg aria-hidden width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
               {lang === 'hi' ? `${a.readingMinutes} मिनट में पढ़ें` : `${a.readingMinutes} min read`}
@@ -144,6 +157,9 @@ export default async function ArticlePage({ params }: { params: P }) {
             <ArticleBody body={a.body} lang={lang} dropCap />
           </div>
           <AdSlot ad={adFor('article-inline')} lang={lang} className="mt-8" />
+          {a.photos && a.photos.length > 0 && <PhotoStrip photos={a.photos} lang={lang} />}
+          {a.footer && <StoryFooter data={a.footer} lang={lang} site={SITE} />}
+          <AdSlot ad={adFor('article-bottom')} lang={lang} className="mt-8" />
           {a.corrections.length > 0 && (
             <section aria-labelledby="corrections" className="mt-10 border-l-[3px] border-brand-red bg-warm px-5 py-4">
               <h2 id="corrections" className="text-[13px] font-bold uppercase tracking-wider">{ui.corrections}</h2>

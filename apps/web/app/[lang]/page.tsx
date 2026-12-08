@@ -24,6 +24,8 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   };
 }
 
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+
 export default async function HomePage({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: Promise<{ edition?: string }> }) {
   const lang = parseLang((await params).lang);
   if (!lang) notFound();
@@ -55,6 +57,19 @@ export default async function HomePage({ params, searchParams }: { params: Promi
   return (
     <Shell lang={lang} active="home" edition={home.edition?.slug ?? editionSlug} editions={home.editions}>
       <h1 className="sr-only">{lang === 'hi' ? 'Trieagle Times — मुख पृष्ठ' : 'Trieagle Times — Home'}</h1>
+      {/* Who publishes this site, with its logo (search engines show it next to results). */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'NewsMediaOrganization',
+            name: 'Trieagle Times',
+            url: SITE,
+            logo: { '@type': 'ImageObject', url: `${SITE}/brand/trieagle-times-logo-white-bg.png`, width: 802, height: 152 },
+          }),
+        }}
+      />
       <AdSlot ad={adAt(ads('home-top-banner'), 0)} lang={lang} className="-mx-4 mt-4 lg:mx-0" />
 
       <LiveStrip home={home} lang={lang} />

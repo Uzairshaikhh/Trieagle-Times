@@ -42,6 +42,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   { label: 'E-paper Archive', href: '/epaper', permission: 'epaper.read', phase: 8, group: 'Newspaper' },
   { label: 'Ad enquiries', href: '/ad-enquiries', permission: 'advertisers.read', phase: 4, group: 'Commercial' },
   { label: 'Advertisers', href: '/advertisers', permission: 'advertisers.read', phase: 4, group: 'Commercial' },
+  { label: 'Advertisements', href: '/advertisements', permission: 'ad_bookings.read', phase: 4, group: 'Commercial' },
   { label: 'Ad Bookings', href: '/ad-bookings', permission: 'ad_bookings.read', phase: 4, group: 'Commercial' },
   { label: 'Rate Cards', href: '/ad-rate-cards', permission: 'ad_bookings.read', phase: 4, group: 'Commercial' },
   { label: 'Invoices', href: '/invoices', permission: 'ad_invoices.read', phase: 4, group: 'Commercial' },

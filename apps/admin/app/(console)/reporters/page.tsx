@@ -7,6 +7,7 @@ import { Drawer, Notice, Select, TextArea, td, th } from '@/components/Kit';
 import { api } from '@/lib/api-client';
 import { errorMessage, useApi } from '@/lib/use-api';
 import { useAuth } from '@/lib/auth-context';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Reporter {
   id: string;
@@ -90,6 +91,7 @@ export default function ReportersPage() {
                     Edit
                   </button>
                 )}
+                {can('reporters.delete') && <DeleteButton type="reporter" id={x.id} name={x.displayNameEn} onDeleted={() => void reload()} />}
               </td>
             </tr>
           ))}

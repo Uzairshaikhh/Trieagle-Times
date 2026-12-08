@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsBoolean, IsDate, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, MaxLength, Min , Matches } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsBoolean, IsDate, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, MaxLength, Min, Matches, IsArray, ValidateNested } from 'class-validator';
 import { ARTICLE_ACTIONS, ARTICLE_STATUSES, type ArticleAction, type ArticleStatusKey } from '@trieagle/shared';
 import { PageQueryDto } from '../../common/dto/pagination.dto.js';
 
@@ -42,6 +42,15 @@ export class UpdateArticleDto {
   @ApiPropertyOptional({ type: [String] }) @IsOptional() @ArrayUnique() @ArrayMaxSize(50) @IsUUID('4', { each: true }) editionIds?: string[];
   @ApiPropertyOptional({ type: [String] }) @IsOptional() @ArrayUnique() @ArrayMaxSize(8) @IsUUID('4', { each: true }) relatedIds?: string[];
   @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(300) changeSummary?: string | null;
+  /** The day the reported incident happened (YYYY-MM-DD; null clears it). Shown instead of the publishing date. */
+  @ApiPropertyOptional({ example: '2026-12-05', nullable: true }) @IsOptional() @Transform(({ value }) => (value === '' ? null : value)) @Matches(/^\d{4}-\d{2}-\d{2}$/) incidentDate?: string | null;
+  /** More photos shown after the story, in order. */
+  @ApiPropertyOptional({ type: [Object] }) @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => ArticlePhotoDto) photos?: ArticlePhotoDto[];
+}
+
+export class ArticlePhotoDto {
+  @ApiProperty() @IsUUID('4') mediaId!: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(300) caption?: string | null;
 }
 
 export class TransitionDto {

@@ -10,6 +10,7 @@ import { LangBadge, Notice, Select, StatusBadge, td, th } from '@/components/Kit
 import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, useApi } from '@/lib/use-api';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Pub { id: string; name: string; language: 'en' | 'hi'; frequency: string; editions: { id: string; name: string; isActive: boolean }[] }
 interface Tpl { id: string; familyKey: string; name: string; category: string; description: string; pageCount?: number; page?: { widthMm: number; heightMm: number } | null; variants: { id: string; language: string; version: number }[] }
@@ -29,7 +30,7 @@ function Issues() {
   const { can } = useAuth();
   const router = useRouter();
   const preset = useSearchParams().get('template') ?? '';
-  const { data: issues } = useApi<Issue[]>('/newspapers');
+  const { data: issues, reload: reloadIssues } = useApi<Issue[]>('/newspapers');
   const [tplId, setTplId] = useState('');
   const [special, setSpecial] = useState(false);
   const { data: pubs, reload: reloadPubs } = useApi<Pub[]>(can('issues.create') ? '/publications' : null);
@@ -182,7 +183,8 @@ function Issues() {
               <td className={td}>
                 <Link className="font-medium text-navy hover:underline" href={`/issues/${n.id}`}>
                   Open
-                </Link>
+                </Link>{' '}
+                {(can('issues.archive') || can('issues.approve')) && <DeleteButton type="issue" id={n.id} name={`${n.edition.name} — ${new Date(n.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`} warn="All its pages, versions and PDFs are deleted too." onDeleted={() => void reloadIssues()} />}
               </td>
             </tr>
           ))}

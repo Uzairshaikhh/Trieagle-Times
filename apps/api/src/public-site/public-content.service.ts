@@ -5,6 +5,7 @@ import { Prisma, type Language, type Media } from '@trieagle/database';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { publicCache } from './public-cache.js';
+import { articleFooterOf } from '@trieagle/shared';
 
 /** Public image URLs are signed for a week and stable within it, so pages can be cached. */
 const PUBLIC_URL_TTL = 7 * 86_400;
@@ -224,7 +225,19 @@ export class PublicContentService {
           advertiser: b.advertiser.companyName,
         };
       })
-      .filter((a) => a.image);
+      .filter((a) => a.image)
+      .concat(await this.webAds(language));
+  }
+
+  /** Advertisements placed by the newsroom directly (Advertisements → Website), one entry per place. */
+  private async webAds(language: Language) {
+    const now = new Date();
+    const rows = await this.prisma.webAd.findMany({ where: { isActive: true, languages: { has: language }, AND: [{ OR: [{ startAt: null }, { startAt: { lte: now } }] }, { OR: [{ endAt: null }, { endAt: { gt: now } }] }], media: { scanStatus: { not: 'INFECTED' } } }, include: { media: true }, orderBy: { createdAt: 'desc' } });
+    return rows.flatMap((w) => {
+      const r = (w.media.renditions ?? {}) as { web?: { width: number; height: number } };
+      if (!r.web) return [];
+      return w.slots.map((slot) => ({ slot, bookingId: w.id, image: this.storage.signFilePath(w.mediaId, 'web', PUBLIC_URL_TTL) as string | null, width: r.web?.width ?? null, height: r.web?.height ?? null, clickUrl: w.clickUrl, advertiser: w.title }));
+    });
   }
 
   // ── Homepage ────────────────────────────────────────────────
@@ -557,6 +570,7 @@ export class PublicContentService {
         related: { where: { related: published(language) }, include: { related: { select: CARD_SELECT } }, orderBy: { sortOrder: 'asc' } },
         storyGroup: { include: { articles: { where: { status: 'PUBLISHED' }, select: { language: true, slug: true, headline: true, category: { select: { slug: true } } } } } },
         editions: { include: { edition: { select: { name: true, slug: true } } } },
+        photos: { include: { media: true }, orderBy: { sortOrder: 'asc' } },
       },
     });
     if (!a || (!previewId && (a.status !== 'PUBLISHED' || !a.publishedAt || a.publishedAt > new Date()))) throw new NotFoundException();
@@ -570,8 +584,17 @@ export class PublicContentService {
     if (related.length < 4) more.push(...(await this.cards({ ...published(language), isSponsored: false, categoryId: a.categoryId, id: { notIn: seen() } }, 4 - related.length)));
     if (related.length + more.length < 4) more.push(...(await this.cards({ ...published(language), isSponsored: false, id: { notIn: seen() } }, 4 - related.length - more.length)));
     const counterpart = a.storyGroup?.articles.find((x) => x.language !== language);
+    const [footerRow, contactRow] = await Promise.all([this.prisma.systemSetting.findUnique({ where: { key: 'site.articleFooter' } }), this.prisma.systemSetting.findUnique({ where: { key: 'site.contact' } })]);
+    const f = articleFooterOf(footerRow?.value)[language];
+    const contact = (contactRow?.value ?? {}) as Record<string, string>;
     return {
       id: a.id,
+      /** The day the incident happened (shown instead of the publishing date when set). */
+      incidentDate: a.incidentDate ? a.incidentDate.toISOString().slice(0, 10) : null,
+      /** More photos after the story (scrolling strip). */
+      photos: a.photos.map((p) => ({ image: this.image(p.media, language), caption: p.caption })).filter((p) => p.image),
+      /** Disclaimer and "stay connected" block after the story (edited in Pages & policies). */
+      footer: f.enabled ? { disclaimer: f.disclaimer, section: f.sections[a.category.slug] ?? null, closing: f.closing, email: contact['org.email'] ?? null } : null,
       language,
       slug: a.slug,
       path: `/${language}/${a.category.slug}/${encodeURIComponent(a.slug)}`,

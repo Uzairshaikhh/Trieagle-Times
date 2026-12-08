@@ -7,6 +7,7 @@ import { Drawer, Notice, Select, td, th } from '@/components/Kit';
 import { api } from '@/lib/api-client';
 import { errorMessage, useApi } from '@/lib/use-api';
 import { useAuth } from '@/lib/auth-context';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Edition { id: string; slug: string; name: string; type: string; city: string | null; region: string | null; state: string | null; isActive: boolean; sortOrder: number }
 interface Pub { id: string; slug: string; name: string; language: 'en' | 'hi'; frequency: string; editions: Edition[] }
@@ -74,6 +75,7 @@ export default function EditionsPage() {
                             Edit
                           </button>
                         )}
+                        {can('editions.delete') && <DeleteButton type="edition" id={e.id} name={e.name} onDeleted={() => void reload()} />}
                       </td>
                     </tr>
                   ))}

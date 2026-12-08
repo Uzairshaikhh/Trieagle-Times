@@ -11,6 +11,7 @@ import { JwtAuthGuard } from './auth/jwt-auth.guard.js';
 import { PermissionsGuard } from './rbac/permissions.guard.js';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter.js';
 import { HealthController } from './health/health.controller.js';
+import { DeletionController } from './common/deletion.controller.js';
 import { PublicationController } from './publication/publication.controller.js';
 import { OverviewController } from './admin/overview.controller.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -63,7 +64,7 @@ import { PublicCacheInvalidator } from './public-site/public-cache.js';
     NewspapersModule,
     PrintModule,
   ],
-  controllers: [HealthController, PublicationController, OverviewController],
+  controllers: [HealthController, PublicationController, OverviewController, DeletionController],
   providers: [
     // Guards run in this order: rate limit → authenticate → authorise.
     { provide: APP_GUARD, useClass: StaffAwareThrottlerGuard },

@@ -8,6 +8,7 @@ import { Drawer, Notice, Pagination, Select, TextArea, td, th } from '@/componen
 import { api } from '@/lib/api-client';
 import { errorMessage, fmtDate, useApi } from '@/lib/use-api';
 import { useAuth } from '@/lib/auth-context';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Job {
   id: string;
@@ -144,6 +145,7 @@ export default function CareersPage() {
                 {can('careers.update') && <button className="text-navy hover:underline" onClick={() => setEdit(x)}>Edit</button>}
                 {can('careers.publish') && x.status !== 'OPEN' && <button className="text-navy hover:underline" onClick={() => void act(x, 'publish')}>{x.status === 'CLOSED' ? 'Reopen' : 'Publish'}</button>}
                 {can('careers.close') && x.status === 'OPEN' && <button className="text-danger hover:underline" onClick={() => void act(x, 'close')}>Close</button>}
+                {(can('careers.close') || can('careers.update')) && <DeleteButton type="job" id={x.id} name={x.title} onDeleted={() => void reload()} />}
               </td>
             </tr>
           ))}

@@ -53,7 +53,7 @@ export function Header({ lang, editions, edition, active }: { lang: LanguageCode
   const navCls = (on: boolean) => cx('block whitespace-nowrap px-2.5 py-3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white', on ? 'bg-brand-red text-white' : 'hover:bg-white/10');
   // Sections in the bar (in this order); index decides from which width they are shown inline:
   // tablets 4, laptops 6, wide screens 9. Entertainment and the rest always fit in “More”.
-  const PRIMARY = ['national', 'politics', 'maharashtra', 'world', 'business', 'legal', 'investigation', 'technology', 'sports', 'entertainment'] as const;
+  const PRIMARY = ['national', 'politics', 'maharashtra', 'world', 'business', 'legal', 'ipr', 'investigation', 'technology', 'sports', 'entertainment'] as const;
   const shownFrom = (i: number) => (i < 4 ? '' : i < 6 ? 'hidden lg:block' : i < 9 ? 'hidden xl:block' : 'hidden');
   const inMoreUntil = (i: number) => (i < 4 ? 'hidden' : i < 6 ? 'lg:hidden' : i < 9 ? 'xl:hidden' : '');
   const EXTRA = NAV_SLUGS.filter((s) => !(PRIMARY as readonly string[]).includes(s));

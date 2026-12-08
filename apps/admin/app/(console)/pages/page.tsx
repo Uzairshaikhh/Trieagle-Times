@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import { Badge, Button, Field, cx } from '@trieagle/ui';
-import { COMPLIANCE_DISCLAIMER, CONTACT_FIELDS, OPTIONAL_CONTACT_FIELDS, SITE_PAGE_NAMES, fillContact, hasGaps, pageGaps, type PageGaps, type SiteContact, type SitePageKey } from '@trieagle/shared';
+import { type ArticleFooter, COMPLIANCE_DISCLAIMER, CONTACT_FIELDS, OPTIONAL_CONTACT_FIELDS, SITE_PAGE_NAMES, fillContact, hasGaps, pageGaps, type PageGaps, type SiteContact, type SitePageKey } from '@trieagle/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { Notice, TextArea } from '@/components/Kit';
 import { RichTextEditor } from '@/components/RichTextEditor';
@@ -83,11 +83,69 @@ function ContactDetails({ contact, canEdit, onSaved }: { contact: SiteContact; c
   );
 }
 
+/** The disclaimer and "stay connected" block printed after every story, per language, with optional notes per section. */
+function StoryFooterEditor({ canEdit }: { canEdit: boolean }) {
+  const { data, reload } = useApi<ArticleFooter>('/settings/article-footer');
+  const [draft, setDraft] = useState<ArticleFooter | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+  const f = draft ?? data;
+  if (!f) return <p className="text-ink-2">Loading…</p>;
+  const upd = (l: 'en' | 'hi', fn: (x: ArticleFooter['en']) => ArticleFooter['en']) => setDraft({ ...f, [l]: fn(f[l]) });
+  const box = 'w-full border border-border px-2 py-1.5 text-[14px]';
+  return (
+    <div className="max-w-4xl space-y-6" data-testid="story-footer-editor">
+      <p className="text-[13.5px] text-ink-2">Printed after every story on the website: a note for the story’s section (optional, e.g. a consumer advisory for IPR), the disclaimer, and “stay connected” with the website address and your general email (from Contact details). The wording below is a starting draft — change it to your own; have the disclaimer checked by your legal adviser.</p>
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+      {(['en', 'hi'] as const).map((l) => (
+        <fieldset key={l} className="space-y-2 border border-border bg-paper p-4" lang={l}>
+          <legend className="px-1 text-[13px] font-semibold uppercase tracking-wider">{l === 'en' ? 'English' : 'Hindi'}</legend>
+          <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={f[l].enabled} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, enabled: e.target.checked }))} /> Show after every {l === 'en' ? 'English' : 'Hindi'} story</label>
+          <input aria-label={`Disclaimer heading (${l})`} className={box} value={f[l].disclaimer.heading} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, disclaimer: { ...x.disclaimer, heading: e.target.value } }))} />
+          <textarea aria-label={`Disclaimer text (${l})`} className={box} rows={5} value={f[l].disclaimer.text} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, disclaimer: { ...x.disclaimer, text: e.target.value } }))} />
+          <input aria-label={`Closing heading (${l})`} className={box} value={f[l].closing.heading} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, closing: { ...x.closing, heading: e.target.value } }))} />
+          <input aria-label={`Closing line (${l})`} className={box} value={f[l].closing.text} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, closing: { ...x.closing, text: e.target.value } }))} />
+          <p className="pt-2 text-[13px] font-semibold">Notes for one section only</p>
+          {Object.entries(f[l].sections).map(([slug, t]) => (
+            <div key={slug} className="space-y-1 border-l-[3px] border-border pl-3">
+              <div className="flex items-center justify-between text-[12.5px] text-ink-2"><span>Section: <strong>{slug}</strong></span>{canEdit && <button type="button" className="text-danger underline" onClick={() => upd(l, (x) => ({ ...x, sections: Object.fromEntries(Object.entries(x.sections).filter(([k]) => k !== slug)) }))}>Remove</button>}</div>
+              <input aria-label={`${slug} note heading (${l})`} className={box} value={t.heading} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, sections: { ...x.sections, [slug]: { ...t, heading: e.target.value } } }))} />
+              <textarea aria-label={`${slug} note text (${l})`} className={box} rows={3} value={t.text} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, sections: { ...x.sections, [slug]: { ...t, text: e.target.value } } }))} />
+            </div>
+          ))}
+          {canEdit && (
+            <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); const slug = String(new FormData(e.currentTarget).get('slug') ?? '').trim().toLowerCase(); if (/^[a-z0-9-]{2,40}$/.test(slug) && !f[l].sections[slug]) upd(l, (x) => ({ ...x, sections: { ...x.sections, [slug]: { heading: '', text: '' } } })); e.currentTarget.reset(); }}>
+              <Field label="Add a note for section (its web address, e.g. legal, ipr, national)" name="slug" className="w-80" />
+              <Button size="sm" type="submit" variant="secondary">Add</Button>
+            </form>
+          )}
+        </fieldset>
+      ))}
+      {canEdit && (
+        <Button
+          disabled={!draft}
+          onClick={async () => {
+            try {
+              await api('/settings/article-footer', { method: 'PUT', body: JSON.stringify(draft) });
+              setDraft(null);
+              await reload();
+              setMsg({ tone: 'success', text: 'Saved. Every story shows the new text.' });
+            } catch (e) {
+              setMsg({ tone: 'error', text: errorMessage(e) });
+            }
+          }}
+        >
+          Save
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function PagesPage() {
   const { can } = useAuth();
   const { data, reload } = useApi<Row[]>('/pages');
   const { data: contact, reload: reloadContact } = useApi<SiteContact>('/settings/site-contact');
-  const [tab, setTab] = useState<'pages' | 'contact'>('pages');
+  const [tab, setTab] = useState<'pages' | 'contact' | 'footer'>('pages');
   const [sel, setSel] = useState<Row | null>(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState<unknown>(null);
@@ -140,14 +198,16 @@ export default function PagesPage() {
         description="About, Contact, Advertise and the policy pages, in English and Hindi. Starting drafts are provided; they stay unpublished until a Super Admin publishes them. Legal pages need your legal adviser’s review before publishing."
       />
       <div role="tablist" className="mb-6 flex gap-1 border-b border-border">
-        {(['pages', 'contact'] as const).map((t) => (
+        {(['pages', 'contact', 'footer'] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={cx('-mb-px border-b-2 px-4 py-2 text-[14px] font-semibold', tab === t ? 'border-navy text-ink' : 'border-transparent text-ink-2 hover:text-ink')}>
-            {t === 'pages' ? 'Pages' : 'Contact details'}
+            {t === 'pages' ? 'Pages' : t === 'contact' ? 'Contact details' : 'After every story'}
           </button>
         ))}
       </div>
 
-      {tab === 'contact' ? (
+      {tab === 'footer' ? (
+        <StoryFooterEditor canEdit={canPublish} />
+      ) : tab === 'contact' ? (
         contact && <ContactDetails contact={contact} canEdit={canPublish} onSaved={() => void reloadContact()} />
       ) : (
         <div className="grid gap-8 xl:grid-cols-[320px_minmax(0,1fr)]">

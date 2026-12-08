@@ -554,6 +554,41 @@ The publisher's brief covers 37 parts. Work is delivered in order of priority; t
   - the print route is always light.
 - **Full regression after dark mode (2026-12-04): 39 suites, 1,554 checks, 0 failures.** Type checks and 188 unit tests pass, and the production build succeeds. The only fix needed was one test selector that used a renamed colour class.
 
+### Done 2026-12-08: IPR section, incident date, more photos, disclaimer, advertisements, delete everywhere, site icon
+- **IPR section** (`ipr`, Hindi "आईपीआर"): in the menu right after Legal, in the seed (created on the live site by the deploy's seed run) and in newspaper auto-fill (trademark, copyright, patent, counterfeit).
+- **Incident date** (`articles.incident_date`, migration `20261208100000_incident_photos_webads`):
+  - Set in the story editor (never in the future).
+  - The story page shows "Incident date: 5 December 2026" (Hindi "घटना की तारीख") *instead of* the publishing date.
+  - Copied to the automatic Hindi version.
+- **More photos** (`article_photos`):
+  - The editor's "More photos" panel: add from the library, caption, reorder, remove.
+  - The website shows a sideways-scrolling strip after the story; a click opens a photo full size with its caption, and arrows or keys move between photos.
+  - Also offered first as the story's extra photos on the newspaper page.
+  - Copied to the automatic Hindi version, with captions translated.
+- **After every story** (Pages & policies → "After every story", `site.articleFooter`):
+  - Optional note per section (default: consumer advisory for IPR), the disclaimer, and "Stay informed. Stay alert. / stay connected" with the website and the general email from Contact details (only if filled in).
+  - English and Hindi drafts are provided; the publisher edits them (legal review advised).
+- **Advertisements** (new menu entry, Commercial):
+  - **Website:** a newsroom ad (image, link, one or more of 10 places, English and/or Hindi, optional dates, pause) is stored in `web_ads`; there is no booking needed.
+    - The public ads feed merges these with booked ads. Views and clicks are counted per day.
+    - New place "Story pages — after the story".
+    - **A place without an ad renders nothing on the website** (no box, no label, no gap; tested).
+  - **Newspaper:** every ad space of an issue is listed; "Put an ad here" or Remove.
+    - An empty newspaper ad space prints a **house ad** (logo, "Advertise here", trieagletimes.com) instead of a blank or hatched box. Print only, never on the website.
+- **Delete everywhere:**
+  - `DELETE /delete/:type/:id` covers editions, issues, schedules, reporters, live blogs, podcasts, polls, rate cards, ad bookings, job posts, own newspaper designs and design uploads. It is permission-checked per type, explains refusals, and is audited.
+  - Delete buttons were added on all those newsroom pages and on Advertisers.
+  - **Stories:** the Super Admin can delete any story, including published ones; its automatic Hindi copy goes too, unless an editor edited it.
+  - **Refused with a reason:** an edition with issues, archives or bookings; a reporter with bylines (switch off instead); a built-in design; a booking on an invoice or a page; a job with applications; a published issue unless Super Admin.
+  - Users stay "deactivate" (their names stay on the work they did).
+- **Site icon:**
+  - `favicon.ico` (16/32/48 px) was missing and Google showed a globe. The icon is now a square crop of the eagle-and-E mark from the master logo (cropped and scaled evenly only), as `icon.png`, `apple-icon.png` and `favicon.ico`; the script is `infrastructure/scripts/make-site-icons.cjs`.
+  - The homepage now has `NewsMediaOrganization` structured data with the logo.
+  - Google refreshes icons on its own schedule (days to weeks). A sharper icon needs a high-resolution or vector master.
+- **Tests:** `tests/e2e/site-extras.e2e.cjs` (35 checks), `tests/integration/deletions.e2e.cjs` (23). **Full regression (2026-12-08): 48 suites, 1,857 checks, 0 failures** (cms now expects 16 sections, IPR included).
+- **Also fixed:** the ClamAV config (`LogFile /dev/stdout` made clamd restart 68 times; logs now go to the container log, with a health check by `clamdscan --ping`).
+- **AI on the server, tested with the real model:** Llama 3.2 3B added speculation ("expected to improve", "highest in history"). The fact check removed it, and is now stricter: prediction and opinion words not in the sources are removed, the new-word limit is 30 %, and apostrophes are no longer mistaken for quotation marks.
+
 ### Done 2026-12-07: virus scanning, extra photos on the page, AI expansion from verified sources
 **Virus scanning (ClamAV, GPL-2.0, free):**
 - **Setup:** the optional `clamav` service (profile `security`, `CLAMAV_HOST=clamav`; config in `infrastructure/production/clamav/clamd.conf`). `VirusScanService` speaks clamd INSTREAM over TCP, with no extra package.

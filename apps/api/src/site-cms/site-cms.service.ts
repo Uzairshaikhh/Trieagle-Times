@@ -8,6 +8,7 @@ import { MediaService } from '../media/media.service.js';
 import { PublicContentService } from '../public-site/public-content.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { STATIC_PAGE_KEYS, type GalleryDto, type GalleryItemDto, type GalleryUpdateDto, type SectionsDto, type SlotDto, type SlotUpdateDto, type StaticPageDto, type TopicDto, type SiteContactDto } from './site-cms.dto.js';
+import { articleFooterOf, type ArticleFooter } from '@trieagle/shared';
 
 /** Homepage curation, videos, photo galleries and static pages. Every change clears the public cache. */
 @Injectable()
@@ -178,6 +179,24 @@ export class SiteCmsService {
   async deleteGallery(id: string, actor: AuthenticatedUser) {
     await this.prisma.photoGallery.delete({ where: { id } });
     await this.changed('gallery.delete', actor, 'PhotoGallery', id);
+  }
+
+  // ── The block after every story ─────────────────────────────
+  async articleFooter() {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: 'site.articleFooter' } });
+    return articleFooterOf(row?.value);
+  }
+
+  async setArticleFooter(value: ArticleFooter, actor: AuthenticatedUser) {
+    const clean = articleFooterOf(value);
+    for (const l of ['en', 'hi'] as const) {
+      const all = [clean[l].disclaimer, clean[l].closing, ...Object.values(clean[l].sections)];
+      if (all.some((t) => typeof t.heading !== 'string' || typeof t.text !== 'string' || t.heading.length > 120 || t.text.length > 2000)) throw new BadRequestException({ message: 'Headings up to 120 characters, texts up to 2,000', code: 'TOO_LONG' });
+      if (Object.keys(clean[l].sections).some((k) => !/^[a-z0-9-]{1,40}$/.test(k))) throw new BadRequestException({ message: 'Unknown section', code: 'INVALID_SECTION' });
+    }
+    await this.prisma.systemSetting.upsert({ where: { key: 'site.articleFooter' }, update: { value: clean as never, updatedById: actor.id }, create: { key: 'site.articleFooter', value: clean as never, updatedById: actor.id } });
+    await this.changed('settings.article_footer.update', actor, 'SystemSetting', 'site.articleFooter', {});
+    return clean;
   }
 
   // ── Static pages ────────────────────────────────────────────

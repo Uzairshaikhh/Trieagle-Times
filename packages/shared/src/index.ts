@@ -16,3 +16,5 @@ export * from './translation.js';
 export * from './site-pages.js';
 export * from './places.js';
 export * from './fact-check.js';
+export * from './article-footer.js';
+export * from './ad-slots.js';

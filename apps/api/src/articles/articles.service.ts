@@ -41,6 +41,7 @@ const DETAIL_INCLUDE = {
   corrections: { orderBy: { createdAt: 'desc' } },
   storyGroup: { include: { articles: { select: { id: true, language: true, headline: true, status: true } } } },
   places: { include: { subcategory: { include: { translations: true, category: { select: { slug: true } } } } } },
+  photos: { include: { media: true }, orderBy: { sortOrder: 'asc' } },
   _count: { select: { versions: true } },
 } satisfies Prisma.ArticleInclude;
 
@@ -65,6 +66,7 @@ const SNAPSHOT_FIELDS = [
   'isFeatured',
   'isSponsored',
   'sponsorLabel',
+  'incidentDate',
 ] as const;
 
 const NOTIFY_ON: Partial<Record<ArticleAction, { author?: string; reviewers?: string }>> = {
@@ -130,9 +132,11 @@ export class ArticlesService {
   private async present(a: ArticleDetail, user: AuthenticatedUser) {
     const policy = await this.settings.editorialPolicy();
     const wf = { status: a.status as ArticleStatusKey, authorId: a.authorId };
-    const { featuredMedia, tags, editions, related, _count, places, ...rest } = a;
+    const { featuredMedia, tags, editions, related, _count, places, photos, ...rest } = a;
     return {
       ...rest,
+      incidentDate: a.incidentDate ? a.incidentDate.toISOString().slice(0, 10) : null,
+      photos: photos.map((p) => ({ mediaId: p.mediaId, caption: p.caption, media: this.media.view(p.media) })),
       // States and cities the story was filed under automatically (from its text).
       places: places.map((p) => ({ kind: p.subcategory.category.slug, slug: p.subcategory.slug, name: p.subcategory.translations.find((t) => t.language === 'en')?.name ?? p.subcategory.slug })),
       featuredMedia: featuredMedia ? this.media.view(featuredMedia) : null,
@@ -148,7 +152,7 @@ export class ArticlesService {
           commentRequired: Boolean(TRANSITIONS[action].commentRequired),
         })),
         canCorrect: a.status === 'PUBLISHED' && user.permissions.has('articles.correct'),
-        canDelete: user.permissions.has('articles.delete') && ['DRAFT', 'REJECTED'].includes(a.status) && !a.firstPublishedAt,
+        canDelete: user.permissions.has('roles.manage') || (user.permissions.has('articles.delete') && ['DRAFT', 'REJECTED'].includes(a.status) && !a.firstPublishedAt),
       },
       publishBlockers: this.blockers(a),
       policy,
@@ -324,7 +328,7 @@ export class ArticlesService {
       throw new ConflictException({ message: 'Someone else saved this article after you opened it. Reload to see their changes.', code: 'VERSION_CONFLICT', details: { currentVersion: a.version } });
 
     const data: Prisma.ArticleUncheckedUpdateInput = {};
-    const { expectedVersion: _v, tagIds, editionIds, relatedIds, changeSummary, body, slug, ...fields } = dto;
+    const { expectedVersion: _v, tagIds, editionIds, relatedIds, changeSummary, body, slug, photos, incidentDate, ...fields } = dto;
     // class-transformer leaves absent properties as keys holding `undefined`; drop them so
     // only fields the client actually sent are compared, saved and reported as changed.
     for (const [k, v] of Object.entries(fields)) if (v !== undefined) (data as Record<string, unknown>)[k] = v;
@@ -336,6 +340,21 @@ export class ArticlesService {
       const clean = sanitizeArticleBody(parsed.data);
       const text = bodyToPlainText(clean);
       Object.assign(data, { body: clean as Prisma.InputJsonValue, bodyText: text, wordCount: countWords(text) });
+    }
+    if (incidentDate !== undefined) {
+      if (incidentDate === null) data.incidentDate = null;
+      else {
+        const d = new Date(`${incidentDate}T00:00:00Z`);
+        const tomorrowIst = new Date(Date.now() + 330 * 60_000 + 86_400_000).toISOString().slice(0, 10);
+        if (isNaN(+d) || incidentDate > tomorrowIst) throw new BadRequestException({ message: 'The incident date must be a real date, not in the future', code: 'INVALID_DATE' });
+        data.incidentDate = d;
+      }
+    }
+    if (photos !== undefined) {
+      const ids = photos.map((p) => p.mediaId);
+      if (new Set(ids).size !== ids.length) throw new BadRequestException({ message: 'The same photo is listed twice', code: 'DUPLICATE_PHOTO' });
+      const ok = ids.length ? await this.prisma.media.count({ where: { id: { in: ids }, kind: 'IMAGE', scope: 'LIBRARY', scanStatus: { not: 'INFECTED' } } }) : 0;
+      if (ok !== ids.length) throw new BadRequestException({ message: 'Photos must be images from the media library', code: 'INVALID_MEDIA' });
     }
     if (slug !== undefined && slug !== a.slug) {
       if (a.firstPublishedAt) throw new BadRequestException({ message: 'The URL of a published article cannot change', code: 'SLUG_LOCKED' });
@@ -384,6 +403,8 @@ export class ArticlesService {
     const tagsChanged = setDiffers(tagIds, a.tags.map((t) => t.tagId));
     const editionsChanged = setDiffers(editionIds, a.editions.map((e) => e.edition.id));
     const relatedChanged = relatedIds !== undefined && !sameJson(relatedIds, a.related.map((r) => r.related.id)); // order matters
+    const photosChanged = photos !== undefined && !sameJson(photos.map((p) => [p.mediaId, p.caption ?? null]), a.photos.map((p) => [p.mediaId, p.caption ?? null]));
+    if (photosChanged) changed.push('photos');
     if (tagsChanged) changed.push('tags');
     if (editionsChanged) changed.push('editions');
     if (relatedChanged) changed.push('related');
@@ -394,6 +415,10 @@ export class ArticlesService {
       // Conditional write closes the race between the version check above and this update.
       const res = await tx.article.updateMany({ where: { id, version: a.version }, data: { ...(data as Prisma.ArticleUncheckedUpdateManyInput), version: nextVersion } });
       if (res.count !== 1) throw new ConflictException({ message: 'Someone else saved this article first. Reload to continue.', code: 'VERSION_CONFLICT' });
+      if (photosChanged && photos) {
+        await tx.articlePhoto.deleteMany({ where: { articleId: id } });
+        if (photos.length) await tx.articlePhoto.createMany({ data: photos.map((p, i) => ({ articleId: id, mediaId: p.mediaId, caption: p.caption ?? null, sortOrder: i })) });
+      }
       if (tagsChanged && tagIds) {
         await tx.articleTag.deleteMany({ where: { articleId: id } });
         await tx.articleTag.createMany({ data: tagIds.map((tagId) => ({ articleId: id, tagId })) });
@@ -643,11 +668,21 @@ export class ArticlesService {
   async remove(id: string, user: AuthenticatedUser) {
     const a = await this.prisma.article.findUnique({ where: { id } });
     if (!a) throw new NotFoundException();
-    if (!['DRAFT', 'REJECTED'].includes(a.status) || a.firstPublishedAt)
-      throw new ConflictException({ message: 'Only unpublished drafts and rejected stories can be deleted. Archive published stories instead.', code: 'NOT_DELETABLE' });
+    // Editors delete unpublished drafts and rejected stories; the Super Admin may delete any story.
+    const superAdmin = user.permissions.has('roles.manage');
+    if (!superAdmin && (!['DRAFT', 'REJECTED'].includes(a.status) || a.firstPublishedAt))
+      throw new ConflictException({ message: 'Only unpublished drafts and rejected stories can be deleted. Archive published stories instead (or ask the Super Admin).', code: 'NOT_DELETABLE' });
     if (await this.prisma.articlePlacement.count({ where: { articleId: id } }))
-      throw new ConflictException({ message: 'This story is placed in a newspaper page', code: 'ARTICLE_PLACED' });
-    await this.prisma.article.delete({ where: { id } });
+      throw new ConflictException({ message: 'This story is placed on a newspaper page. Remove it from the page first.', code: 'ARTICLE_PLACED' });
+    // Its automatic Hindi version goes with it (unless an editor has made it their own).
+    const machineCopies = await this.prisma.article.findMany({ where: { autoTranslatedFromId: id }, select: { id: true, version: true, autoWrittenVersion: true } });
+    const auto = machineCopies.filter((c) => c.autoWrittenVersion === c.version).map((c) => c.id);
+    if (auto.length && (await this.prisma.articlePlacement.count({ where: { articleId: { in: auto } } }))) throw new ConflictException({ message: 'Its Hindi version is placed on a newspaper page. Remove it from the page first.', code: 'ARTICLE_PLACED' });
+    await this.prisma.$transaction([
+      this.prisma.article.updateMany({ where: { autoTranslatedFromId: id, id: { notIn: auto } }, data: { autoTranslatedFromId: null } }),
+      this.prisma.article.deleteMany({ where: { id: { in: auto } } }),
+      this.prisma.article.delete({ where: { id } }),
+    ]);
     await this.audit.log({ action: 'article.delete', actorId: user.id, entityType: 'Article', entityId: id, metadata: { headline: a.headline, status: a.status } });
   }
 }

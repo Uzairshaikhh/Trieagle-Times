@@ -9,12 +9,13 @@ export interface ExtraPhoto {
 }
 
 /**
- * A story's other photographs for the printed page: library photos placed inside the article body
- * (not the featured photo), in story order, at most four. Stored on the story's text frame when the
+ * A story's other photographs for the printed page: its "more photos" and the library photos placed
+ * inside the article body (not the featured photo), in order, at most four. Stored on the story's text frame when the
  * story is placed; the designer's automatic layout puts them where the story leaves room.
  */
-export async function extraPhotosOf(prisma: Pick<PrismaClient, 'media'>, a: { body: unknown; featuredMediaId: string | null }): Promise<ExtraPhoto[]> {
-  const found: { mediaId: string; caption: string | null; credit: string | null }[] = [];
+export async function extraPhotosOf(prisma: Pick<PrismaClient, 'media' | 'articlePhoto'>, a: { id: string; body: unknown; featuredMediaId: string | null }): Promise<ExtraPhoto[]> {
+  // The story's "more photos" first (chosen for it), then photos inside the body.
+  const found: { mediaId: string; caption: string | null; credit: string | null }[] = (await prisma.articlePhoto.findMany({ where: { articleId: a.id }, orderBy: { sortOrder: 'asc' } })).map((p) => ({ mediaId: p.mediaId, caption: p.caption, credit: null }));
   const walk = (n: unknown) => {
     if (!n || typeof n !== 'object') return;
     const o = n as { type?: string; attrs?: Record<string, unknown>; content?: unknown[] };

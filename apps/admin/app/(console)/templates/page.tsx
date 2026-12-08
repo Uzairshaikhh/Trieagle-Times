@@ -10,6 +10,7 @@ import { TemplateWireframe } from '@/components/TemplateWireframe';
 import { useAuth } from '@/lib/auth-context';
 import { useApi } from '@/lib/use-api';
 import { CATEGORY_LABEL, TEMPLATE_STATUS } from '@/lib/templates';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface TemplateSummary {
   id: string;
@@ -43,7 +44,7 @@ export default function TemplatesPage() {
   const [q, setQ] = useState('');
   const [pageIdx, setPageIdx] = useState(0);
   const qs = new URLSearchParams({ language: lang, ...(cat ? { category: cat } : {}), ...(status ? { status } : {}), ...(origin ? { origin } : {}), ...(editionId ? { editionId } : {}), ...(q.trim() ? { q: q.trim() } : {}) });
-  const { data } = useApi<TemplateSummary[]>(`/template-library?${qs}`);
+  const { data, reload } = useApi<TemplateSummary[]>(`/template-library?${qs}`);
   const { data: editions } = useApi<Edition[]>('/editions');
   const pending = (data ?? []).filter((t) => t.status === 'PENDING_APPROVAL' || t.pendingVersions > 0).length;
   return (
@@ -138,6 +139,7 @@ export default function TemplatesPage() {
                 {t.pendingVersions > 0 && <span className="ml-1 mt-1 inline-block border border-gold px-1.5 py-0.5 text-[11px] font-semibold text-gold-ink">Change awaiting approval</span>}
                 {t.editions.length > 0 && <p className="text-[11px] text-ink-2">For: {t.editions.map((e) => e.name).join(', ')}</p>}
               </Link>
+              {!t.isSystem && can('templates.archive') && <DeleteButton type="design" id={t.id} name={t.name} onDeleted={() => void reload()} />}
             </li>
           );
         })}

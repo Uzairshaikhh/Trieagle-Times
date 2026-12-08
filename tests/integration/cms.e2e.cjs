@@ -81,7 +81,7 @@ const LONG_HI = 'दस्तावेज़ों के अनुसार ब
   const roles = (await call('/rbac/roles', { token: superToken })).json;
   const role = (k) => roles.find((r) => r.key === k).id;
   const cats = (await call('/categories', { token: superToken })).json;
-  check('15 seeded categories with Hindi names', cats.length === 15 && cats.every((c) => /[ऀ-ॿ]/.test(c.name.hi)));
+  check('16 seeded categories (incl. IPR) with Hindi names', cats.length === 16 && cats.every((c) => /[ऀ-ॿ]/.test(c.name.hi)));
   const national = cats.find((c) => c.slug === 'national');
 
   const mk = async (email, name, roleKey) => {

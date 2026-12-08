@@ -25,7 +25,7 @@ const PLACEABLE = ['APPROVED', 'SCHEDULED', 'PUBLISHED'];
 /** Which sections feed which page when auto-filling. */
 const ROLE_SECTIONS: Record<string, string[]> = {
   FRONT: [],
-  NATIONAL_STATE: ['national', 'state', 'politics', 'legal', 'investigation', 'world'],
+  NATIONAL_STATE: ['national', 'state', 'politics', 'legal', 'ipr', 'investigation', 'world'],
   CITY_REGIONAL: ['city', 'maharashtra', 'education', 'lifestyle', 'investigation'],
   BACK: ['sports', 'business', 'technology', 'entertainment'],
   INSIDE: ['world', 'business', 'technology', 'entertainment', 'lifestyle', 'education', 'national'],
@@ -39,7 +39,8 @@ const LABEL_SECTIONS: [RegExp, string[]][] = [
   [/mumbai|city|मुंबई|शहर/i, ['city', 'maharashtra']],
   [/politic|राजनीति/i, ['politics']],
   [/business|financ|econom|व्यापार|कारोबार/i, ['business']],
-  [/legal|law|court|कानून|अदालत/i, ['legal']],
+  [/legal|law|court|कानून|अदालत/i, ['legal', 'ipr']],
+  [/\bipr\b|intellectual property|trademark|copyright|patent|counterfeit|आईपीआर|ट्रेडमार्क|कॉपीराइट|पेटेंट|नकली/i, ['ipr']],
   [/investigat|अन्वेषण|पड़ताल/i, ['investigation']],
   [/tech|प्रौद्योगिकी|तकनीक/i, ['technology']],
   [/sport|खेल/i, ['sports']],
@@ -627,7 +628,9 @@ export class IssuesService {
     const zones = await this.prisma.pageBlock.findMany({ where: { type: 'AD_ZONE', page: { newspaperId: id } }, include: { page: { select: { pageNumber: true } }, adPlacement: true } });
     return {
       bookings: bookings.map((b) => ({ id: b.id, bookingNumber: b.bookingNumber, advertiser: b.advertiser.companyName, pageNumber: b.pageNumber, placement: b.placement, widthColumns: b.widthColumns, heightCm: b.heightCm ? Number(b.heightCm) : null, status: b.status, hasApprovedCreative: b.creatives.length > 0, placedIn: zones.find((z) => z.adPlacement?.bookingId === b.id)?.id ?? null })),
-      zones: zones.map((z) => ({ id: z.id, name: z.name, pageNumber: z.page.pageNumber, widthMm: z.widthMm, heightMm: z.heightMm, placement: String(contentOf(z).props?.['placement'] ?? ''), bookingId: z.adPlacement?.bookingId ?? null })),
+      zones: zones
+        .sort((a, b) => a.page.pageNumber - b.page.pageNumber)
+        .map((z) => ({ id: z.id, name: z.name, pageNumber: z.page.pageNumber, widthMm: z.widthMm, heightMm: z.heightMm, placement: String(contentOf(z).props?.['placement'] ?? ''), bookingId: z.adPlacement?.bookingId ?? null, filled: Boolean(z.mediaId), ownAd: Boolean(contentOf(z).props?.['ownAd']), advertiser: (contentOf(z).props?.['advertiser'] as string | undefined) ?? null, hidden: z.isHidden })),
     };
   }
 

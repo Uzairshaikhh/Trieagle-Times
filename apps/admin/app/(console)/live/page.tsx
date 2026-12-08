@@ -9,13 +9,14 @@ import { Drawer, LangBadge, Notice, Select } from '@/components/Kit';
 import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Blog { id: string; title: string; language: 'en' | 'hi'; status: string; isBreaking: boolean; updatedAt: string; _count: { updates: number } }
 
 export default function LiveBlogs() {
   const { can } = useAuth();
   const router = useRouter();
-  const { data } = useApi<Blog[]>('/liveblogs');
+  const { data, reload } = useApi<Blog[]>('/liveblogs');
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   async function create(e: FormEvent<HTMLFormElement>) {
@@ -42,6 +43,7 @@ export default function LiveBlogs() {
               {b.isBreaking && <Badge tone="red">Breaking</Badge>}
               <Badge tone={b.status === 'LIVE' ? 'red' : b.status === 'ENDED' ? 'neutral' : 'navy'}>{b.status === 'LIVE' ? '● Live' : b.status.toLowerCase()}</Badge>
               <LangBadge lang={b.language} />
+              {(can('liveblogs.update') || can('liveblogs.publish')) && <DeleteButton type="liveblog" id={b.id} name={b.title} warn="All its updates are deleted too." onDeleted={() => void reload()} />}
             </span>
           </li>
         ))}

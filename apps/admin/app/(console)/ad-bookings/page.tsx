@@ -11,6 +11,8 @@ import { api, getAccessToken } from '@/lib/api-client';
 import { errorMessage, fmtDate, fmtDateTime, useApi } from '@/lib/use-api';
 import { useAuth } from '@/lib/auth-context';
 import { inr, paiseToInr } from '@/lib/money';
+import { WEB_AD_SLOTS } from '@trieagle/shared';
+import { DeleteButton } from '@/components/DeleteButton';
 
 const AD_TYPES: Record<string, string> = {
   FRONT_PAGE: 'Front page',
@@ -23,7 +25,7 @@ const AD_TYPES: Record<string, string> = {
   SPECIAL_EDITION: 'Special edition',
 };
 const STATUS_TONE: Record<string, 'neutral' | 'navy' | 'gold' | 'success' | 'red'> = { ENQUIRY: 'neutral', RESERVED: 'navy', CONFIRMED: 'gold', PLACED: 'gold', PUBLISHED: 'success', CANCELLED: 'red' };
-const WEB_SLOTS = ['home-top-banner', 'home-between-sections', 'sidebar', 'in-feed', 'footer', 'article-inline', 'article-sidebar', 'category-top', 'video-page'];
+const WEB_SLOTS = WEB_AD_SLOTS.map((x) => x.key) as string[]; // shared with Advertisements → Website
 const SLOT_LABEL: Record<string, string> = { 'home-top-banner': 'Homepage: top banner', 'home-between-sections': 'Homepage: between sections', sidebar: 'Homepage: beside most-read', 'in-feed': 'Homepage: in the feed', footer: 'Homepage: above the footer', 'article-inline': 'Story pages: after the story text', 'article-sidebar': 'Story pages: sidebar', 'category-top': 'Section pages: top', 'video-page': 'Video pages: below the player' };
 
 interface Row {
@@ -308,6 +310,7 @@ function Bookings() {
             <th className={th}>Creative</th>
             <th className={th}>Status</th>
             <th className={cx(th, 'text-right')}>Total</th>
+            <th className={th}></th>
           </tr>
         </thead>
         <tbody>
@@ -324,6 +327,7 @@ function Bookings() {
                 <td className={td}>{cs.includes('APPROVED') ? <Badge tone="success">approved</Badge> : cs.includes('SUBMITTED') ? <Badge tone="warning">to review</Badge> : <span className="text-[12px] text-ink-2">none</span>}</td>
                 <td className={td}><Badge tone={STATUS_TONE[b.status]}>{b.status.toLowerCase()}</Badge></td>
                 <td className={cx(td, 'text-right tabular-nums')}>{inr(b.totalAmount)}</td>
+                <td className={td} onClick={(e) => e.stopPropagation()}>{can('ad_bookings.cancel') && <DeleteButton type="booking" id={b.id} name={b.bookingNumber} onDeleted={() => void reload()} />}</td>
               </tr>
             );
           })}

@@ -106,3 +106,9 @@ export const pageKeyPattern = new RegExp(`^(${STATIC_PAGE_KEYS.join('|')})$`);
 export class PageKeyGuard {
   @Matches(pageKeyPattern) key!: string;
 }
+
+/** Disclaimer and "stay connected" block after every story (validated in the service). */
+export class ArticleFooterDto {
+  @ApiProperty() @IsObject() en!: Record<string, unknown>;
+  @ApiProperty() @IsObject() hi!: Record<string, unknown>;
+}

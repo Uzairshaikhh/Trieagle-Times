@@ -7,7 +7,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AnalyticsService, istToday } from '../public-site/analytics.service.js';
 import { ReportsService } from '../advertising/reports.service.js';
 import { SiteCmsService } from './site-cms.service.js';
-import { GalleryDto, GalleryItemsDto, GalleryUpdateDto, SectionsDto, SlotDto, SlotUpdateDto, StaticPageDto, TopicDto, SiteContactDto } from './site-cms.dto.js';
+import { ArticleFooterDto, GalleryDto, GalleryItemsDto, GalleryUpdateDto, SectionsDto, SlotDto, SlotUpdateDto, StaticPageDto, TopicDto, SiteContactDto } from './site-cms.dto.js';
 
 const lang = (l?: string): Language | undefined => (l === 'en' || l === 'hi' ? l : undefined);
 const reqLang = (l: string): Language => {
@@ -102,6 +102,14 @@ export class SiteCmsController {
   @Get('pages/:lang/:key/draft') @RequirePermissions('pages.update')
   pageDraft(@Param('lang') l: string, @Param('key') key: string) {
     return this.svc.draft(reqLang(l), key);
+  }
+  @Get('settings/article-footer') @RequirePermissions('pages.read')
+  articleFooter() {
+    return this.svc.articleFooter();
+  }
+  @Put('settings/article-footer') @RequirePermissions('pages.publish')
+  setArticleFooter(@Body() dto: ArticleFooterDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.setArticleFooter(dto as never, u);
   }
   @Get('settings/site-contact') @RequirePermissions('pages.read')
   siteContact() {

@@ -24,6 +24,8 @@ interface Tag {
 }
 interface Article {
   places?: { kind: string; slug: string; name: string }[];
+  incidentDate?: string | null;
+  photos?: { mediaId: string; caption: string | null; media: MediaItem }[];
   aiExpansion?: AiExpansion | null;
   id: string;
   language: 'en' | 'hi';
@@ -94,7 +96,7 @@ type Draft = Pick<
   | 'isFeatured'
   | 'isSponsored'
   | 'sponsorLabel'
-> & { featuredMediaId: string | null; tagIds: string[] };
+> & { featuredMediaId: string | null; tagIds: string[]; incidentDate: string | null; photos: { mediaId: string; caption: string | null }[] };
 
 const toDraft = (a: Article): Draft => ({
   headline: a.headline,
@@ -116,6 +118,8 @@ const toDraft = (a: Article): Draft => ({
   isSponsored: a.isSponsored,
   sponsorLabel: a.sponsorLabel,
   tagIds: a.tags.map((t) => t.id),
+  incidentDate: a.incidentDate ?? null,
+  photos: (a.photos ?? []).map((p) => ({ mediaId: p.mediaId, caption: p.caption ?? null })),
 });
 
 function Panel({ title, children, defaultOpen = true }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
@@ -153,6 +157,9 @@ export default function ArticleEditorPage() {
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
+  // Thumbnails of photos picked in this session (saved ones come with the article).
+  const [photoMedia, setPhotoMedia] = useState<Record<string, MediaItem>>({});
   const [pendingAction, setPendingAction] = useState<{ action: string; label: string; commentRequired: boolean } | null>(null);
   const [comment, setComment] = useState('');
   const [scheduleAt, setScheduleAt] = useState('');
@@ -295,7 +302,8 @@ export default function ArticleEditorPage() {
   }
 
   async function remove() {
-    if (!article || !window.confirm('Delete this draft permanently? This cannot be undone.')) return;
+    const live = article?.status === 'PUBLISHED' || article?.status === 'SCHEDULED';
+    if (!article || !window.confirm(live ? 'Delete this story permanently? It disappears from the website at once (with its automatic Hindi version). This cannot be undone.' : 'Delete this story permanently? This cannot be undone.')) return;
     try {
       await api(`/articles/${article.id}`, { method: 'DELETE' });
       window.location.href = '/articles';
@@ -560,6 +568,11 @@ export default function ArticleEditorPage() {
               {article?.places?.length ? article.places.map((p) => `${p.kind === 'city' ? 'City' : 'State'} · ${p.name}`).join(', ') : 'none found yet'}
               <span className="block">Found automatically from the headline, summary and text (updated about a minute after each save).</span>
             </p>
+            <label className="block text-[13px]" data-testid="incident-date-field">
+              <span className="font-medium">Incident date</span>
+              <span className="block text-[12px] text-ink-2">The day it happened. Shown on the story instead of the publishing date.</span>
+              <input type="date" value={draft.incidentDate ?? ''} max={new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)} disabled={!editable} onChange={(e) => set('incidentDate', e.target.value || null)} className="mt-1 h-9 w-full border border-border bg-paper px-2" />
+            </label>
             <Select label="Byline" name="reporterId" value={draft.reporterId ?? ''} disabled={!editable} onChange={(e) => set('reporterId', e.target.value || null)}>
               <option value="">No byline (staff)</option>
               {reporters?.map((r) => (
@@ -609,6 +622,35 @@ export default function ArticleEditorPage() {
                 )}
               </>
             )}
+          </Panel>
+
+          <Panel title={`More photos (${draft.photos.length})`} defaultOpen={draft.photos.length > 0}>
+            <div data-testid="more-photos">
+              <p className="mb-2 text-[12.5px] text-ink-2">Shown after the story in a row readers can scroll, each opening full size. Also offered for the newspaper page.</p>
+              <ul className="space-y-2">
+                {draft.photos.map((p, i) => {
+                  const m = photoMedia[p.mediaId] ?? article.photos?.find((x) => x.mediaId === p.mediaId)?.media;
+                  const move = (to: number) => set('photos', draft.photos.map((x, j) => (j === i ? draft.photos[to]! : j === to ? draft.photos[i]! : x)));
+                  return (
+                    <li key={p.mediaId} className="flex gap-2 border border-border p-1.5">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {m?.urls.thumb ? <img src={m.urls.thumb} alt={(lang === 'hi' ? m.altTextHi : m.altTextEn) ?? ''} className="h-14 w-20 shrink-0 object-cover" /> : <span className="h-14 w-20 shrink-0 bg-neutral-100" />}
+                      <div className="min-w-0 flex-1">
+                        <input aria-label={`Caption for photo ${i + 1}`} value={p.caption ?? ''} maxLength={300} disabled={!editable} placeholder="Caption (optional)" onChange={(e) => set('photos', draft.photos.map((x, j) => (j === i ? { ...x, caption: e.target.value || null } : x)))} className="h-8 w-full border border-border px-1.5 text-[13px]" lang={lang} />
+                        {editable && (
+                          <div className="mt-1 flex gap-1 text-[12px]">
+                            <button type="button" disabled={i === 0} onClick={() => move(i - 1)} className="border border-border px-1.5 disabled:opacity-30" aria-label="Move up">↑</button>
+                            <button type="button" disabled={i === draft.photos.length - 1} onClick={() => move(i + 1)} className="border border-border px-1.5 disabled:opacity-30" aria-label="Move down">↓</button>
+                            <button type="button" onClick={() => set('photos', draft.photos.filter((_, j) => j !== i))} className="ml-auto text-danger underline">Remove</button>
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {editable && draft.photos.length < 20 && <Button size="sm" variant="secondary" className="mt-2" onClick={() => setPhotoPickerOpen(true)}>Add photo</Button>}
+            </div>
           </Panel>
 
           <Panel title="Assistant" defaultOpen={false}>
@@ -845,7 +887,7 @@ export default function ArticleEditorPage() {
           {article.permissions.canDelete && (
             <div className="pt-4">
               <Button size="sm" variant="danger" onClick={() => void remove()}>
-                Delete draft
+                {['DRAFT', 'REJECTED'].includes(article.status) ? 'Delete draft' : 'Delete story'}
               </Button>
             </div>
           )}
@@ -853,6 +895,15 @@ export default function ArticleEditorPage() {
         </aside>
       </div>
 
+      <MediaPicker
+        open={photoPickerOpen}
+        onClose={() => setPhotoPickerOpen(false)}
+        onPick={(m) => {
+          setPhotoPickerOpen(false);
+          setPhotoMedia((c) => ({ ...c, [m.id]: m }));
+          setDraft((d) => (d && !d.photos.some((x) => x.mediaId === m.id) ? { ...d, photos: [...d.photos, { mediaId: m.id, caption: (lang === 'hi' ? m.captionHi : m.captionEn) ?? null }] } : d));
+        }}
+      />
       <MediaPicker
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}

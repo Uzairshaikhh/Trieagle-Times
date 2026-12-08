@@ -10,6 +10,7 @@ import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, useApi } from '@/lib/use-api';
 import { CATEGORY_LABEL, DESIGN_STATUS } from '@/lib/templates';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Upload { id: string; name: string; category: string; language: string; status: string; version: number; sourceKind: string; pageCount: number; widthMm: number; heightMm: number; createdAt: string; uploadedBy: string | null; template: { id: string; familyKey: string; status: string } | null; cover: string | null }
 
@@ -19,7 +20,7 @@ export default function DesignLibraryPage() {
   const { can } = useAuth();
   const router = useRouter();
   const [status, setStatus] = useState('');
-  const { data, error } = useApi<Upload[]>(`/design-uploads${status ? `?status=${status}` : ''}`);
+  const { data, error, reload } = useApi<Upload[]>(`/design-uploads${status ? `?status=${status}` : ''}`);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -106,7 +107,7 @@ export default function DesignLibraryPage() {
       {data && data.length > 0 && (
         <table className="w-full border-collapse">
           <thead>
-            <tr><th className={th} /><th className={th}>Design</th><th className={th}>Pages</th><th className={th}>Language</th><th className={th}>Status</th><th className={th}>Template</th><th className={th}>Uploaded</th></tr>
+            <tr><th className={th} /><th className={th}>Design</th><th className={th}>Pages</th><th className={th}>Language</th><th className={th}>Status</th><th className={th}>Template</th><th className={th}>Uploaded</th><th className={th} /></tr>
           </thead>
           <tbody>
             {data.map((d) => (
@@ -122,6 +123,7 @@ export default function DesignLibraryPage() {
                 <td className={td}>{DESIGN_STATUS[d.status] ?? d.status}</td>
                 <td className={td}>{d.template ? <Link className="underline" href={`/templates/${d.template.id}`}>{d.template.familyKey}</Link> : '—'}</td>
                 <td className={td}>{d.uploadedBy ?? '—'}<div className="text-[12px] text-ink-2">{new Date(d.createdAt).toLocaleDateString('en-IN')}</div></td>
+                <td className={td}>{(can('templates.archive') || can('templates.create')) && <DeleteButton type="design-upload" id={d.id} name={d.name} warn="A design already made from it stays." onDeleted={() => void reload()} />}</td>
               </tr>
             ))}
           </tbody>

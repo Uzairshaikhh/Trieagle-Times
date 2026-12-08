@@ -7,6 +7,7 @@ import { Notice, Select, td, th } from '@/components/Kit';
 import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, useApi } from '@/lib/use-api';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Schedule { id: string; daysOfWeek: number[]; deadlineTime: string; effectiveFrom: string; effectiveTo: string | null; isActive: boolean; publication: { name: string; language: string }; edition: { name: string } | null; template: { familyKey: string; name: string } | null }
 interface Pub { id: string; name: string; language: 'en' | 'hi'; frequency: string; editions: { id: string; name: string; isActive: boolean }[] }
@@ -103,6 +104,7 @@ export default function SchedulesPage() {
             <th className={th}>Deadline</th>
             <th className={th}>Template</th>
             <th className={th}>From</th>
+            <th className={th} />
           </tr>
         </thead>
         <tbody>
@@ -117,6 +119,7 @@ export default function SchedulesPage() {
                 {s.effectiveFrom.slice(0, 10)}
                 {s.effectiveTo ? ` → ${s.effectiveTo.slice(0, 10)}` : ''}
               </td>
+              <td className={td}>{can('schedules.manage') && <DeleteButton type="schedule" id={s.id} name={`${s.publication.name} ${s.edition?.name ?? ''}`.trim()} warn="Issues already created stay." onDeleted={() => void reload()} />}</td>
             </tr>
           ))}
         </tbody>

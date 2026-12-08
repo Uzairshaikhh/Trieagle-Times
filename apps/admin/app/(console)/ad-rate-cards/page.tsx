@@ -8,6 +8,7 @@ import { api } from '@/lib/api-client';
 import { errorMessage, fmtDate, useApi } from '@/lib/use-api';
 import { useAuth } from '@/lib/auth-context';
 import { inr } from '@/lib/money';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Card { id: string; name: string; adType: string; colorMode: string; ratePerColumnCm: string | null; flatRate: string | null; gstRatePercent: string; effectiveFrom: string; effectiveTo: string | null; isActive: boolean; publication: { name: string }; edition: { name: string } | null }
 interface Pub { id: string; name: string; editions: { id: string; name: string }[] }
@@ -68,7 +69,10 @@ export default function RateCardsPage() {
               <td className={cx(td, 'text-right tabular-nums')}>{c.ratePerColumnCm ? `${inr(c.ratePerColumnCm)} / col-cm` : inr(c.flatRate)}</td>
               <td className={td}>{Number(c.gstRatePercent)}%</td>
               <td className={cx(td, 'whitespace-nowrap')}>{fmtDate(c.effectiveFrom)} – {c.effectiveTo ? fmtDate(c.effectiveTo) : 'open'}</td>
-              <td className={cx(td, 'text-right')}>{c.isActive && can('ad_bookings.update') && <button className="text-[13px] text-danger hover:underline" onClick={() => void retire(c)}>Retire</button>}</td>
+              <td className={cx(td, 'text-right')}>
+                {c.isActive && can('ad_bookings.update') && <button className="text-[13px] text-danger hover:underline" onClick={() => void retire(c)}>Retire</button>}
+                {can('ad_bookings.update') && <DeleteButton type="rate-card" id={c.id} name={c.name} warn="Bookings made with it keep their prices." onDeleted={() => void reload()} />}
+              </td>
             </tr>
           ))}
         </tbody>

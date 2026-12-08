@@ -107,6 +107,17 @@ export default function AdvertisersPage() {
               <td className={cx(td, 'text-right tabular-nums', x.outstandingPaise > 0 && 'font-semibold')}>{paiseToInr(x.outstandingPaise)}</td>
               <td className={cx(td, 'text-right')}>
                 {can('advertisers.update') && <button className="text-[13px] text-navy hover:underline" onClick={() => setEdit(x)}>Edit</button>}
+                {can('advertisers.delete') && (
+                  <button
+                    className="ml-3 text-[13px] text-danger hover:underline"
+                    onClick={() => {
+                      if (!window.confirm(`Delete advertiser “${x.companyName}” permanently? This cannot be undone.`)) return;
+                      void api(`/advertisers/${x.id}`, { method: 'DELETE' }).then(() => reload()).catch((e) => window.alert(errorMessage(e)));
+                    }}
+                  >
+                    Delete
+                  </button>
+                )}
               </td>
             </tr>
           ))}

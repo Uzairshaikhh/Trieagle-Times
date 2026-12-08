@@ -15,4 +15,6 @@ export const CATEGORY_SEEDS: ReadonlyArray<{ slug: string; name: { en: string; h
   { slug: 'maharashtra', name: { en: 'Maharashtra', hi: 'महाराष्ट्र' } },
   { slug: 'entertainment', name: { en: 'Entertainment', hi: 'मनोरंजन' } },
   { slug: 'education', name: { en: 'Education', hi: 'शिक्षा' } },
+  // Intellectual property rights: trademarks, copyright, patents, anti-counterfeiting (added 2026-12-08).
+  { slug: 'ipr', name: { en: 'IPR', hi: 'आईपीआर' } },
 ];

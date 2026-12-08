@@ -149,7 +149,7 @@ export function pageProblems(data: DPage, layout: Map<string, BlockLayout>, minP
       const ppi = Math.min(effectivePpi(b.media.widthPx, b.widthMm) ?? Infinity, effectivePpi(b.media.heightPx, b.heightMm) ?? Infinity);
       if (ppi < minPpi) out.push({ blockId: b.id, level: 'warning', message: `“${b.name}”: photo is only ${Math.round(ppi)} ppi at this size (minimum ${minPpi}). It will print soft.` });
     }
-    if (b.type === 'AD_ZONE' && !b.media) out.push({ blockId: b.id, level: 'warning', message: `“${b.name}”: advertisement space is empty. Add an advertisement, or hide or delete the space.` });
+    if (b.type === 'AD_ZONE' && !b.media) out.push({ blockId: b.id, level: 'warning', message: `“${b.name}”: advertisement space is empty — it prints the house ad (“Advertise here”). Add an advertisement in Advertisements → Newspaper, or keep the house ad.` });
     if (b.article?.changedSincePlacement) out.push({ blockId: b.id, level: 'warning', message: `“${b.name}”: the story was edited after it was placed. Re-place it to update the page.` });
     if (b.type === 'IMPRINT' && data.profile && (missingImprintFields(data.profile).length || !renderImprint(data.profile))) out.push({ blockId: b.id, level: 'error', message: 'Imprint incomplete: complete the publication profile (Settings) before printing.' });
     if (b.type === 'MASTHEAD' && data.profile && !data.profile.registrationVerified && (data.profile.registrationNumber || data.profile.registrationStatement)) out.push({ blockId: b.id, level: 'warning', message: 'Registration details on the masthead are not yet verified by the publisher.' });
@@ -462,10 +462,14 @@ function BlockBody({ b, l, data }: { b: DBlock; l?: BlockLayout; data: DPage }):
           </div>
         );
       return (
-        <div className="flex h-full w-full flex-col items-center justify-center border border-[#bdb8ad] text-center" style={{ background: 'repeating-linear-gradient(45deg,#faf9f6,#faf9f6 2mm,#f0eee8 2mm,#f0eee8 4mm)' }}>
-          <span style={{ fontFamily: fontStack('Inter'), fontSize: '6pt', letterSpacing: '0.2em', fontWeight: 600 }}>{String(b.content?.props?.['label'] ?? (lang === 'hi' ? 'विज्ञापन' : 'ADVERTISEMENT'))}</span>
-          <span data-designer-only style={{ fontFamily: fontStack('Inter'), fontSize: '7pt', color: '#626262', marginTop: '1mm' }}>
-            {String(b.content?.props?.['placement'] ?? '')} · {b.widthMm.toFixed(0)} × {b.heightMm.toFixed(0)} mm
+        // No advertisement booked: the space prints the newspaper's own house advertisement (never a blank box).
+        <div data-house-ad className="flex h-full w-full flex-col items-center justify-center overflow-hidden border border-[#1d2b4f] bg-white text-center" style={{ padding: '2mm', gap: `${Math.min(3, b.heightMm / 20)}mm` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/trieagle-times-logo.webp" alt="Trieagle Times" style={{ width: `${Math.min(b.widthMm * 0.7, 90)}mm`, height: 'auto', maxHeight: `${b.heightMm * 0.4}mm`, objectFit: 'contain' }} />
+          <span style={{ fontFamily: fontStack(lang === 'hi' ? 'Mukta' : 'Source Serif 4'), fontWeight: 700, fontSize: `${Math.max(9, Math.min(22, b.heightMm / 4))}pt`, color: '#C8102E', lineHeight: 1.1 }}>{lang === 'hi' ? 'यहाँ विज्ञापन दें' : 'Advertise here'}</span>
+          {b.heightMm > 30 && <span style={{ fontFamily: fontStack(lang === 'hi' ? 'Mukta' : 'Inter'), fontSize: `${Math.max(7, Math.min(11, b.heightMm / 8))}pt`, color: '#1d2b4f' }}>{lang === 'hi' ? 'Trieagle Times के पाठकों तक पहुँचें' : 'Reach the readers of Trieagle Times'} · trieagletimes.com</span>}
+          <span data-designer-only style={{ fontFamily: fontStack('Inter'), fontSize: '7pt', color: '#626262' }}>
+            Empty ad space — prints this house ad · {String(b.content?.props?.['placement'] ?? '')} · {b.widthMm.toFixed(0)} × {b.heightMm.toFixed(0)} mm
           </span>
         </div>
       );

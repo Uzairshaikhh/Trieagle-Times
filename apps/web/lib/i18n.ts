@@ -220,10 +220,10 @@ const DICT = {
 export const t = (lang: LanguageCode) => DICT[lang];
 
 /** Primary navigation (category slugs). Labels come from the CMS category names. */
-export const NAV_SLUGS = ['national', 'politics', 'maharashtra', 'world', 'business', 'legal', 'investigation', 'technology', 'sports', 'entertainment', 'lifestyle', 'education'] as const;
+export const NAV_SLUGS = ['national', 'politics', 'maharashtra', 'world', 'business', 'legal', 'ipr', 'investigation', 'technology', 'sports', 'entertainment', 'lifestyle', 'education'] as const;
 export const NAV_LABELS: Record<LanguageCode, Record<string, string>> = {
-  en: { national: 'National', politics: 'Politics', maharashtra: 'Maharashtra', world: 'World', business: 'Business', legal: 'Legal', investigation: 'Investigation', technology: 'Technology', sports: 'Sports', entertainment: 'Entertainment', lifestyle: 'Lifestyle', education: 'Education', state: 'States', city: 'City', opinion: 'Opinion' },
-  hi: { national: 'देश', politics: 'राजनीति', maharashtra: 'महाराष्ट्र', world: 'विश्व', business: 'व्यापार', legal: 'कानून', investigation: 'अन्वेषण', technology: 'तकनीक', sports: 'खेल', entertainment: 'मनोरंजन', lifestyle: 'जीवनशैली', education: 'शिक्षा', state: 'राज्य', city: 'शहर', opinion: 'विचार' },
+  en: { national: 'National', politics: 'Politics', maharashtra: 'Maharashtra', world: 'World', business: 'Business', legal: 'Legal', ipr: 'IPR', investigation: 'Investigation', technology: 'Technology', sports: 'Sports', entertainment: 'Entertainment', lifestyle: 'Lifestyle', education: 'Education', state: 'States', city: 'City', opinion: 'Opinion' },
+  hi: { national: 'देश', politics: 'राजनीति', maharashtra: 'महाराष्ट्र', world: 'विश्व', business: 'व्यापार', legal: 'कानून', ipr: 'आईपीआर', investigation: 'अन्वेषण', technology: 'तकनीक', sports: 'खेल', entertainment: 'मनोरंजन', lifestyle: 'जीवनशैली', education: 'शिक्षा', state: 'राज्य', city: 'शहर', opinion: 'विचार' },
 };
 
 export function formatDateLine(lang: LanguageCode, date = new Date()) {

@@ -156,7 +156,8 @@ export class PublicSiteController {
   @Post('analytics/ad') @HttpCode(204) @Header('Cache-Control', 'no-store')
   async adEvent(@Body() dto: AdEventDto, @Req() req: Request) {
     if (!req.headers['user-agent'] || /bot|crawl|spider|slurp|preview/i.test(String(req.headers['user-agent']))) return;
-    if (!(await this.prisma.adBooking.findFirst({ where: { id: dto.bookingId, channel: 'WEB' }, select: { id: true } }))) return; // only real website bookings
+    // Only real website ads: a booking, or an ad the newsroom placed directly.
+    if (!(await this.prisma.adBooking.findFirst({ where: { id: dto.bookingId, channel: 'WEB' }, select: { id: true } })) && !(await this.prisma.webAd.findUnique({ where: { id: dto.bookingId }, select: { id: true } }))) return;
     await countDaily(this.prisma, dto.type === 'click' ? 'AD_CLICK' : 'AD_VIEW', dto.bookingId, dto.language);
   }
 

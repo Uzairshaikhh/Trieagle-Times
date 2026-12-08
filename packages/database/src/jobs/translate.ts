@@ -477,18 +477,26 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
       isFeatured: en.isFeatured,
       isSponsored: en.isSponsored,
       sponsorLabel: en.sponsorLabel,
+      incidentDate: en.incidentDate,
       autoSourceHash: src.hash,
     };
+    // More photos: the same photos, captions translated.
+    const enPhotos = await prisma.articlePhoto.findMany({ where: { articleId: en.id }, orderBy: { sortOrder: 'asc' } });
+    const capIn = Object.fromEntries(enPhotos.flatMap((p, i) => (p.caption ? [[`c${i}`, p.caption]] : [])));
+    const capOut = Object.keys(capIn).length ? (await translateFields(cfg, capIn, sl, tl, await glossary(prisma))).fields : {};
+    const hiPhotos = (articleId: string) => enPhotos.map((p, i) => ({ articleId, mediaId: p.mediaId, sortOrder: i, caption: typeof capOut[`c${i}`] === 'string' ? (capOut[`c${i}`] as string) : p.caption }));
     const now = new Date();
     if (target.hiId) {
       const h = await prisma.article.findUnique({ where: { id: target.hiId }, select: { version: true } });
       await prisma.article.update({ where: { id: target.hiId }, data: { ...common, publishedAt: en.publishedAt ?? now, version: (h?.version ?? 0) + 1, autoWrittenVersion: (h?.version ?? 0) + 1 } });
+      await prisma.articlePhoto.deleteMany({ where: { articleId: target.hiId } });
+      if (enPhotos.length) await prisma.articlePhoto.createMany({ data: hiPhotos(target.hiId) });
     } else {
       const groupId = en.storyGroupId ?? (await prisma.storyGroup.create({ data: {} })).id;
       if (!en.storyGroupId) await prisma.article.update({ where: { id: en.id }, data: { storyGroupId: groupId, updatedAt: en.updatedAt } });
       // Hindi editions with the same address as the English story's editions.
       const hiEditions = await prisma.edition.findMany({ where: { slug: { in: en.editions.map((x) => x.edition.slug) }, publication: { language: 'hi' } }, select: { id: true } });
-      await prisma.article.create({
+      const created = await prisma.article.create({
         data: {
           ...common,
           language: 'hi',
@@ -507,6 +515,7 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
           editions: { create: hiEditions.map((e) => ({ editionId: e.id })) },
         },
       });
+      if (enPhotos.length) await prisma.articlePhoto.createMany({ data: hiPhotos(created.id) });
     }
     autoHindiFailures.delete(en.id);
   } catch (e) {

@@ -9,6 +9,7 @@ import { TranscriptPanel } from '@/components/TranscriptPanel';
 import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Episode {
   id: string;
@@ -93,6 +94,7 @@ export default function PodcastsPage() {
                 {can('podcasts.publish') && e.status !== 'PUBLISHED' && <Button size="sm" onClick={() => void status(e, 'PUBLISHED')}>Publish</Button>}
                 {can('podcasts.publish') && e.status === 'PUBLISHED' && <Button size="sm" variant="ghost" onClick={() => void status(e, 'DRAFT')}>Unpublish</Button>}
                 {can('podcasts.publish') && e.status !== 'ARCHIVED' && <Button size="sm" variant="ghost" onClick={() => void status(e, 'ARCHIVED')}>Archive</Button>}
+                {(can('podcasts.update') || can('podcasts.publish')) && <DeleteButton type="podcast" id={e.id} name={e.title} onDeleted={() => void reload()} />}
               </div>
             </div>
           </li>

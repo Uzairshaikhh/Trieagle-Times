@@ -7,6 +7,7 @@ import { Drawer, LangBadge, Notice, Select } from '@/components/Kit';
 import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
+import { DeleteButton } from '@/components/DeleteButton';
 
 interface Poll {
   id: string;
@@ -76,6 +77,7 @@ export default function PollsPage() {
               <div className="flex gap-2">
                 <Button variant="secondary" size="sm" onClick={async () => setResults(await api<Results>(`/polls/${p.id}`))}>Results</Button>
                 {manage && (p.status === 'OPEN' ? <Button variant="ghost" size="sm" onClick={() => void setStatus(p, 'CLOSED')}>Close</Button> : <Button size="sm" onClick={() => void setStatus(p, 'OPEN')}>{p.status === 'DRAFT' ? 'Open for votes' : 'Reopen'}</Button>)}
+                {manage && <DeleteButton type="poll" id={p.id} name={p.question} warn="Its votes are deleted too." onDeleted={() => void reload()} />}
               </div>
             </div>
           </li>

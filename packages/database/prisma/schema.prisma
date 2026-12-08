@@ -951,6 +951,8 @@ model Article {
   autoWrittenVersion   Int?    @map("auto_written_version")
   /// When the automatic state/city filing last read this story (compared with updatedAt).
   placesCheckedAt      DateTime? @map("places_checked_at") @db.Timestamptz(3)
+  /// The day the reported incident happened (shown on the story instead of the publishing date).
+  incidentDate         DateTime? @map("incident_date") @db.Date
   /// AI-assisted expansion: { status: PENDING_APPROVAL | APPROVED, paragraphs, model, sourceIds, byId, at, approvedById?, approvedAt? }.
   /// While PENDING_APPROVAL the story cannot be published.
   aiExpansion          Json?     @map("ai_expansion")
@@ -978,6 +980,8 @@ model Article {
   places         ArticlePlace[]
   /// Verified source material (press releases, documents, interview notes) for AI-assisted expansion.
   sources        ArticleSource[]
+  /// More photos shown after the story (scrolling strip), in order.
+  photos         ArticlePhoto[]
 
   @@unique([language, slug])
   @@index([status, publishedAt])
@@ -1122,6 +1126,8 @@ model Media {
   folder             MediaFolder?              @relation(fields: [folderId], references: [id], onDelete: SetNull)
   uploadedBy         User?                     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   featuredInArticles Article[]                 @relation("ArticleFeaturedMedia")
+  articlePhotos      ArticlePhoto[]
+  webAds             WebAd[]
   brandAssets        BrandAsset[]
   pageBlocks         PageBlock[]
   newspaperAssets    NewspaperAsset[]
@@ -2636,4 +2642,41 @@ model ArticleSource {
 
   @@index([articleId])
   @@map("article_sources")
+}
+
+/// A photo shown after a story, in the scrolling "more photos" strip (and offered to the newspaper page).
+model ArticlePhoto {
+  articleId String  @map("article_id") @db.Uuid
+  mediaId   String  @map("media_id") @db.Uuid
+  caption   String?
+  sortOrder Int     @default(0) @map("sort_order")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  media   Media   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, mediaId])
+  @@index([articleId, sortOrder])
+  @@map("article_photos")
+}
+
+/// An advertisement on the website, placed by the newsroom directly (without a commercial booking).
+/// Shown in every place listed in `slots`, in the listed languages, between the optional dates.
+model WebAd {
+  id          String    @id @default(uuid()) @db.Uuid
+  title       String
+  mediaId     String    @map("media_id") @db.Uuid
+  clickUrl    String?   @map("click_url")
+  slots       String[]
+  languages   String[]
+  startAt     DateTime? @map("start_at") @db.Timestamptz(3)
+  endAt       DateTime? @map("end_at") @db.Timestamptz(3)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdById String    @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@index([isActive])
+  @@map("web_ads")
 }
