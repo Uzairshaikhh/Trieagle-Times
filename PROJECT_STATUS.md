@@ -2,6 +2,12 @@
 
 _Last updated: 2026-12-06 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Logo and favicon from the publisher's high-resolution logo (2026-12-08): done, live
+- New master `brand/masters/trieagle-times-logo.hires.master.png` (2172 × 724, supplied by the publisher). Old 851 px master kept untouched.
+- `infrastructure/scripts/derive-brand-logos.cjs` rebuilds every derived logo (transparent PNG 2101 × 395 for designer/print, website WebP 1000 px, white-background PNG for search results/sharing); aspect ratio is now 2101 : 395.
+- Favicon, browser icon and Apple icon show the whole logo (not just the eagle), scaled evenly and centred on white.
+- Verified live: favicon and logo files served match the built files.
+
 ## Phase overview
 | # | Phase | Status |
 |---|---|---|
