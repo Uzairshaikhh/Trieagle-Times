@@ -190,7 +190,7 @@ export class SiteCmsService {
   async setArticleFooter(value: ArticleFooter, actor: AuthenticatedUser) {
     const clean = articleFooterOf(value);
     for (const l of ['en', 'hi'] as const) {
-      const all = [clean[l].disclaimer, clean[l].closing, ...Object.values(clean[l].sections)];
+      const all = [clean[l].advisory, clean[l].disclaimer, clean[l].closing, ...Object.values(clean[l].sections)];
       if (all.some((t) => typeof t.heading !== 'string' || typeof t.text !== 'string' || t.heading.length > 120 || t.text.length > 2000)) throw new BadRequestException({ message: 'Headings up to 120 characters, texts up to 2,000', code: 'TOO_LONG' });
       if (Object.keys(clean[l].sections).some((k) => !/^[a-z0-9-]{1,40}$/.test(k))) throw new BadRequestException({ message: 'Unknown section', code: 'INVALID_SECTION' });
     }

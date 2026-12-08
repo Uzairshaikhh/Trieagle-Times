@@ -594,7 +594,7 @@ export class PublicContentService {
       /** More photos after the story (scrolling strip). */
       photos: a.photos.map((p) => ({ image: this.image(p.media, language), caption: p.caption })).filter((p) => p.image),
       /** Disclaimer and "stay connected" block after the story (edited in Pages & policies). */
-      footer: f.enabled ? { disclaimer: f.disclaimer, section: f.sections[a.category.slug] ?? null, closing: f.closing, email: contact['org.email'] ?? null } : null,
+      footer: f.enabled ? { disclaimer: f.disclaimer, section: f.sections[a.category.slug] ?? (f.advisory.text.trim() ? f.advisory : null), closing: f.closing, email: contact['org.email'] ?? null } : null,
       language,
       slug: a.slug,
       path: `/${language}/${a.category.slug}/${encodeURIComponent(a.slug)}`,

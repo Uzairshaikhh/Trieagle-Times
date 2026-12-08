@@ -90,7 +90,14 @@ const until = async (fn, ms = 90000) => { const end = Date.now() + ms; while (Da
   const foot = page.locator('[data-testid="story-footer"]');
   const ft = await foot.innerText();
   check('disclaimer after the story', ft.includes('Disclaimer') && ft.includes('does not endorse'));
-  check('IPR stories also get the consumer advisory', ft.includes('Consumer advisory') && ft.includes('authorised dealers'));
+  check('the consumer advisory is there', ft.includes('Consumer advisory') && ft.includes('authorised dealers'));
+  {
+    let o = (await call('/articles', { method: 'POST', token: sa, body: { language: 'en', headline: 'Council approves revised budget after debate', categoryId: cats.national } })).json;
+    o = (await call(`/articles/${o.id}`, { method: 'PATCH', token: sa, body: { expectedVersion: o.version, summary: 'The revised budget passed after a long debate in the council.', body: doc(P, P, P) } })).json;
+    for (const action of ['submit', 'start_review', 'approve', 'publish']) await call(`/articles/${o.id}/transitions`, { method: 'POST', token: sa, body: { action } });
+    const other = await fresh(`${W}/en/national/${encodeURIComponent(o.slug)}`);
+    check('…on every story, not only IPR (a National story has it too)', other.includes('Consumer advisory') && other.includes('authorised dealers') && other.includes('data-testid="story-footer"'));
+  }
   check('“Stay informed. Stay alert.” and the website address', ft.includes('Stay informed. Stay alert.') && ft.includes('Website'));
   await page.screenshot({ path: path.join(OUT, 'story-extras.png'), fullPage: true });
 

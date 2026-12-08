@@ -94,17 +94,21 @@ function StoryFooterEditor({ canEdit }: { canEdit: boolean }) {
   const box = 'w-full border border-border px-2 py-1.5 text-[14px]';
   return (
     <div className="max-w-4xl space-y-6" data-testid="story-footer-editor">
-      <p className="text-[13.5px] text-ink-2">Printed after every story on the website: a note for the story’s section (optional, e.g. a consumer advisory for IPR), the disclaimer, and “stay connected” with the website address and your general email (from Contact details). The wording below is a starting draft — change it to your own; have the disclaimer checked by your legal adviser.</p>
+      <p className="text-[13.5px] text-ink-2">Printed after every story on the website: the advisory (or a section’s own note), the disclaimer, and “stay connected” with the website address and your general email (from Contact details). The wording below is a starting draft — change it to your own; have the disclaimer checked by your legal adviser.</p>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {(['en', 'hi'] as const).map((l) => (
         <fieldset key={l} className="space-y-2 border border-border bg-paper p-4" lang={l}>
           <legend className="px-1 text-[13px] font-semibold uppercase tracking-wider">{l === 'en' ? 'English' : 'Hindi'}</legend>
           <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={f[l].enabled} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, enabled: e.target.checked }))} /> Show after every {l === 'en' ? 'English' : 'Hindi'} story</label>
+          <p className="pt-1 text-[13px] font-semibold">Advisory — after every story (leave the text empty for none)</p>
+          <input aria-label={`Advisory heading (${l})`} className={box} value={f[l].advisory.heading} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, advisory: { ...x.advisory, heading: e.target.value } }))} />
+          <textarea aria-label={`Advisory text (${l})`} className={box} rows={3} value={f[l].advisory.text} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, advisory: { ...x.advisory, text: e.target.value } }))} />
+          <p className="pt-1 text-[13px] font-semibold">Disclaimer</p>
           <input aria-label={`Disclaimer heading (${l})`} className={box} value={f[l].disclaimer.heading} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, disclaimer: { ...x.disclaimer, heading: e.target.value } }))} />
           <textarea aria-label={`Disclaimer text (${l})`} className={box} rows={5} value={f[l].disclaimer.text} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, disclaimer: { ...x.disclaimer, text: e.target.value } }))} />
           <input aria-label={`Closing heading (${l})`} className={box} value={f[l].closing.heading} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, closing: { ...x.closing, heading: e.target.value } }))} />
           <input aria-label={`Closing line (${l})`} className={box} value={f[l].closing.text} disabled={!canEdit} onChange={(e) => upd(l, (x) => ({ ...x, closing: { ...x.closing, text: e.target.value } }))} />
-          <p className="pt-2 text-[13px] font-semibold">Notes for one section only</p>
+          <p className="pt-2 text-[13px] font-semibold">A different note for one section (replaces the advisory there)</p>
           {Object.entries(f[l].sections).map(([slug, t]) => (
             <div key={slug} className="space-y-1 border-l-[3px] border-border pl-3">
               <div className="flex items-center justify-between text-[12.5px] text-ink-2"><span>Section: <strong>{slug}</strong></span>{canEdit && <button type="button" className="text-danger underline" onClick={() => upd(l, (x) => ({ ...x, sections: Object.fromEntries(Object.entries(x.sections).filter(([k]) => k !== slug)) }))}>Remove</button>}</div>
