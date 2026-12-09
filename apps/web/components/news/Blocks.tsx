@@ -67,8 +67,9 @@ export function AdSlot({ ad, lang, className }: { ad?: Ad; lang: LanguageCode; c
   // Banners stay modest (at most 130 px tall and 728 px wide on a computer, smaller on phones); only the side-column
   // places allow a tall ad (300 × 600). The ad is scaled evenly, never stretched or cropped.
   const side = ad.slot === 'sidebar' || ad.slot === 'article-sidebar';
-  const size = side ? 'max-h-[600px] max-w-[300px]' : 'max-h-[90px] max-w-full sm:max-h-[110px] sm:max-w-[600px] lg:max-h-[130px] lg:max-w-[728px]';
-  const img = <img src={ad.image} srcSet={ad.srcset ?? undefined} sizes={side ? '300px' : '(min-width:1024px) 728px, (min-width:640px) 600px, 100vw'} alt={`${t(lang).ui.advertisement}: ${ad.advertiser}`} width={ad.width ?? undefined} height={ad.height ?? undefined} loading="lazy" className={cx('block h-auto w-auto rounded-[6px] object-contain', size)} />;
+  const beside = ad.slot === 'home-top-left' || ad.slot === 'home-top-right';
+  const size = side ? 'max-h-[600px] max-w-[300px]' : beside ? 'max-h-[130px] max-w-[240px]' : 'max-h-[90px] max-w-full sm:max-h-[110px] sm:max-w-[600px] lg:max-h-[130px] lg:max-w-[728px]';
+  const img = <img src={ad.image} srcSet={ad.srcset ?? undefined} sizes={side ? '300px' : beside ? '240px' : '(min-width:1024px) 728px, (min-width:640px) 600px, 100vw'} alt={`${t(lang).ui.advertisement}: ${ad.advertiser}`} width={ad.width ?? undefined} height={ad.height ?? undefined} loading="lazy" className={cx('block h-auto w-auto rounded-[6px] object-contain', size)} />;
   return (
     // No full-width band: the ad sits as a compact framed card exactly its own size, centred, with a
     // small label under its corner, so the page around it stays open and clean.

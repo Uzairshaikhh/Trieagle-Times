@@ -4,6 +4,8 @@
  */
 export const WEB_AD_SLOTS = [
   { key: 'home-top-banner', label: 'Homepage — top banner', hint: 'Under the menu. Shown small: at most 728 × 130 px (smaller on phones). Best size: 728 × 90.' },
+  { key: 'home-top-left', label: 'Homepage — left of the top banner', hint: 'Beside the top banner, on computers only. Shown at most 240 × 130 px. Best size: 240 × 130.' },
+  { key: 'home-top-right', label: 'Homepage — right of the top banner', hint: 'Beside the top banner, on computers only. Shown at most 240 × 130 px. Best size: 240 × 130.' },
   { key: 'home-between-sections', label: 'Homepage — between sections', hint: 'After every third section of the homepage; several ads take turns.' },
   { key: 'in-feed', label: 'Homepage — in the news feed', hint: 'Inside the list of latest stories. Best size: 728 × 90 or 970 × 90.' },
   { key: 'sidebar', label: 'Homepage — side column', hint: 'Beside the top stories. Best size: 300 × 250 or 300 × 600.' },

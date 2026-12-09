@@ -70,7 +70,14 @@ export default async function HomePage({ params, searchParams }: { params: Promi
           }),
         }}
       />
-      <AdSlot ad={adAt(ads('home-top-banner'), 0)} lang={lang} className="mt-4" />
+      {/* Top banner with optional ads beside it (computers only). Places without an ad take no space. */}
+      {(ads('home-top-banner').length > 0 || ads('home-top-left').length > 0 || ads('home-top-right').length > 0) && (
+        <div className={cx('mt-4 items-center justify-center gap-6', ads('home-top-banner').length ? 'flex' : 'hidden lg:flex')}>
+          <AdSlot ad={adAt(ads('home-top-left'), 0)} lang={lang} className="hidden lg:flex" />
+          <AdSlot ad={adAt(ads('home-top-banner'), 0)} lang={lang} className="min-w-0" />
+          <AdSlot ad={adAt(ads('home-top-right'), 0)} lang={lang} className="hidden lg:flex" />
+        </div>
+      )}
 
       <LiveStrip home={home} lang={lang} />
       {(home.breaking.length > 0 || home.latest.length > 0 || home.trending.length > 0) && (
