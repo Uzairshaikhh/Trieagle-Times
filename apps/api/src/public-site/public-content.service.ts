@@ -214,11 +214,13 @@ export class PublicContentService {
       .filter((b) => b.creatives[0]?.media && b.webSlot)
       .map((b) => {
         const m = b.creatives[0]!.media;
-        const r = (m.renditions ?? {}) as { web?: { width: number; height: number } };
+        const r = (m.renditions ?? {}) as { web?: { width: number; height: number }; thumb?: { width?: number } };
         return {
           slot: b.webSlot!,
           bookingId: b.id,
           image: r.web ? this.storage.signFilePath(m.id, 'web', PUBLIC_URL_TTL) : null,
+          // Same resized copies as story photos: the browser downloads only the size the ad is shown at.
+          srcset: r.web ? this.srcset(m.id, r.web.width, r.thumb?.width) : null,
           width: r.web?.width ?? null,
           height: r.web?.height ?? null,
           clickUrl: b.clickUrl,
@@ -234,9 +236,10 @@ export class PublicContentService {
     const now = new Date();
     const rows = await this.prisma.webAd.findMany({ where: { isActive: true, languages: { has: language }, AND: [{ OR: [{ startAt: null }, { startAt: { lte: now } }] }, { OR: [{ endAt: null }, { endAt: { gt: now } }] }], media: { scanStatus: { not: 'INFECTED' } } }, include: { media: true }, orderBy: { createdAt: 'desc' } });
     return rows.flatMap((w) => {
-      const r = (w.media.renditions ?? {}) as { web?: { width: number; height: number } };
+      const r = (w.media.renditions ?? {}) as { web?: { width: number; height: number }; thumb?: { width?: number } };
       if (!r.web) return [];
-      return w.slots.map((slot) => ({ slot, bookingId: w.id, image: this.storage.signFilePath(w.mediaId, 'web', PUBLIC_URL_TTL) as string | null, width: r.web?.width ?? null, height: r.web?.height ?? null, clickUrl: w.clickUrl, advertiser: w.title }));
+      const srcset = this.srcset(w.mediaId, r.web.width, r.thumb?.width);
+      return w.slots.map((slot) => ({ slot, bookingId: w.id, image: this.storage.signFilePath(w.mediaId, 'web', PUBLIC_URL_TTL) as string | null, srcset, width: r.web?.width ?? null, height: r.web?.height ?? null, clickUrl: w.clickUrl, advertiser: w.title }));
     });
   }
 

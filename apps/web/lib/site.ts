@@ -93,6 +93,8 @@ export interface Ad {
   slot: string;
   bookingId: string;
   image: string;
+  /** Resized copies (same as story photos), so phones never download the full-size ad. */
+  srcset?: string | null;
   width: number | null;
   height: number | null;
   clickUrl: string | null;

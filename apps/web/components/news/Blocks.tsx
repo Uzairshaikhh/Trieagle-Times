@@ -68,7 +68,7 @@ export function AdSlot({ ad, lang, className }: { ad?: Ad; lang: LanguageCode; c
   // places allow a tall ad (300 × 600). The ad is scaled evenly, never stretched or cropped.
   const side = ad.slot === 'sidebar' || ad.slot === 'article-sidebar';
   const size = side ? 'max-h-[600px] max-w-[300px]' : 'max-h-[90px] max-w-full sm:max-h-[110px] sm:max-w-[600px] lg:max-h-[130px] lg:max-w-[728px]';
-  const img = <img src={ad.image} alt={`${t(lang).ui.advertisement}: ${ad.advertiser}`} width={ad.width ?? undefined} height={ad.height ?? undefined} loading="lazy" className={cx('mx-auto h-auto w-auto object-contain', size)} />;
+  const img = <img src={ad.image} srcSet={ad.srcset ?? undefined} sizes={side ? '300px' : '(min-width:1024px) 728px, (min-width:640px) 600px, 100vw'} alt={`${t(lang).ui.advertisement}: ${ad.advertiser}`} width={ad.width ?? undefined} height={ad.height ?? undefined} loading="lazy" className={cx('mx-auto h-auto w-auto object-contain', size)} />;
   return (
     <aside aria-label={t(lang).ui.advertisement} className={cx('border-y border-border bg-warm py-2 text-center', className)} data-ad-slot={ad.slot}>
       <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-2">{t(lang).ui.advertisement}</p>
