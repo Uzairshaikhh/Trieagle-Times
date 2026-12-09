@@ -68,19 +68,27 @@ export function AdSlot({ ad, lang, className }: { ad?: Ad; lang: LanguageCode; c
   // places allow a tall ad (300 × 600). The ad is scaled evenly, never stretched or cropped.
   const side = ad.slot === 'sidebar' || ad.slot === 'article-sidebar';
   const size = side ? 'max-h-[600px] max-w-[300px]' : 'max-h-[90px] max-w-full sm:max-h-[110px] sm:max-w-[600px] lg:max-h-[130px] lg:max-w-[728px]';
-  const img = <img src={ad.image} srcSet={ad.srcset ?? undefined} sizes={side ? '300px' : '(min-width:1024px) 728px, (min-width:640px) 600px, 100vw'} alt={`${t(lang).ui.advertisement}: ${ad.advertiser}`} width={ad.width ?? undefined} height={ad.height ?? undefined} loading="lazy" className={cx('mx-auto h-auto w-auto object-contain', size)} />;
+  const img = <img src={ad.image} srcSet={ad.srcset ?? undefined} sizes={side ? '300px' : '(min-width:1024px) 728px, (min-width:640px) 600px, 100vw'} alt={`${t(lang).ui.advertisement}: ${ad.advertiser}`} width={ad.width ?? undefined} height={ad.height ?? undefined} loading="lazy" className={cx('block h-auto w-auto rounded-[6px] object-contain', size)} />;
   return (
-    <aside aria-label={t(lang).ui.advertisement} className={cx('border-y border-border bg-warm py-2 text-center', className)} data-ad-slot={ad.slot}>
-      <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-2">{t(lang).ui.advertisement}</p>
-      <AdTrack bookingId={ad.bookingId} lang={lang}>
-        {ad.clickUrl ? (
-          <a href={ad.clickUrl} target="_blank" rel="sponsored noopener noreferrer">
-            {img}
-          </a>
-        ) : (
-          img
-        )}
-      </AdTrack>
+    // No full-width band: the ad sits as a compact framed card exactly its own size, centred, with a
+    // small label under its corner, so the page around it stays open and clean.
+    <aside aria-label={t(lang).ui.advertisement} className={cx('flex justify-center', className)} data-ad-slot={ad.slot}>
+      <figure className="inline-block max-w-full">
+        <AdTrack bookingId={ad.bookingId} lang={lang}>
+          <span className="block overflow-hidden rounded-[8px] bg-white p-1 shadow-[0_1px_3px_rgba(1,28,52,0.08),0_6px_18px_-8px_rgba(1,28,52,0.18)] ring-1 ring-border transition-shadow hover:shadow-[0_2px_6px_rgba(1,28,52,0.1),0_10px_24px_-8px_rgba(1,28,52,0.25)]">
+            {ad.clickUrl ? (
+              <a href={ad.clickUrl} target="_blank" rel="sponsored noopener noreferrer">
+                {img}
+              </a>
+            ) : (
+              img
+            )}
+          </span>
+        </AdTrack>
+        <figcaption className="mt-1 text-right text-[9.5px] font-semibold uppercase tracking-[0.16em] text-ink-2/80">
+          {t(lang).ui.advertisement}
+        </figcaption>
+      </figure>
     </aside>
   );
 }

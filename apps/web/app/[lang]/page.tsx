@@ -70,7 +70,7 @@ export default async function HomePage({ params, searchParams }: { params: Promi
           }),
         }}
       />
-      <AdSlot ad={adAt(ads('home-top-banner'), 0)} lang={lang} className="-mx-4 mt-4 lg:mx-0" />
+      <AdSlot ad={adAt(ads('home-top-banner'), 0)} lang={lang} className="mt-4" />
 
       <LiveStrip home={home} lang={lang} />
       {(home.breaking.length > 0 || home.latest.length > 0 || home.trending.length > 0) && (
