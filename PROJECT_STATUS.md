@@ -2,6 +2,12 @@
 
 _Last updated: 2026-12-06 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Website ads: smaller, framed, resized copies, beside-banner places (2026-12-09): done, live
+- Banners at most 728 × 130 px on computers (600 × 110 tablets, 90 px tall phones); side-column ads up to 300 × 600. Scaled evenly, never cropped.
+- No full-width grey band: each ad is a compact framed card its own size, label "Advertisement" under the corner.
+- Ads use the same resized copies as story photos (srcset: thumb/640/1024/1400/web), so phones download small files.
+- New places "Homepage — left/right of the top banner" (240 × 130, computers only). The row only renders when an ad exists.
+
 ## Logo and favicon from the publisher's high-resolution logo (2026-12-08): done, live
 - New master `brand/masters/trieagle-times-logo.hires.master.png` (2172 × 724, supplied by the publisher). Old 851 px master kept untouched.
 - `infrastructure/scripts/derive-brand-logos.cjs` rebuilds every derived logo (transparent PNG 2101 × 395 for designer/print, website WebP 1000 px, white-background PNG for search results/sharing); aspect ratio is now 2101 : 395.
