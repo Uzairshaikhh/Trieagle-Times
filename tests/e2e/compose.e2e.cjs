@@ -1,0 +1,252 @@
+/**
+ * Page composition on the publisher's selected design (TT-TRI-001 "Kalash"), front page:
+ * the designer composes the page BY ITSELF when it is opened (Auto mode) — lead story complete
+ * with its text beside and under the photo, then the best approved stories that fit completely
+ * in the remaining spaces — and the PDF (print engine) matches. Scenarios:
+ *  1 long lead + small photo, 2 long lead + large photo, 3 short lead (room filled with more
+ *  stories), 4 many stories filling the page, 5 nothing else fits (no story cut), 6 Hindi.
+ * Screenshots: designer page and the exported PDF front page.
+ * Needs API (:4000), admin (:3001), media worker, on a FRESHLY SEEDED database.
+ */
+const path = require('node:path');
+const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { createRequire } = require('node:module');
+const { chromium } = require('playwright-core');
+const ROOT = path.resolve(__dirname, '../..');
+const apiRequire = createRequire(path.join(ROOT, 'apps/api/package.json'));
+const { authenticator } = apiRequire('otplib');
+const sharp = apiRequire('sharp');
+const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+const B = 'http://localhost:4000/api/v1';
+const ADMIN = 'http://localhost:3001';
+const OUT = process.env.SHOTS_DIR ?? path.join(ROOT, 'tests/out/compose');
+fs.mkdirSync(OUT, { recursive: true });
+let pass = 0, fail = 0;
+const check = (n, c, x = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${x ? '  — ' + x : ''}`); };
+const section = (t) => console.log(`\n── ${t}`);
+async function call(p, { method = 'GET', body, token, form } = {}) {
+  const r = await fetch(B + p, { method, headers: { 'x-tt-csrf': '1', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: form ?? (body ? JSON.stringify(body) : undefined) });
+  const buf = Buffer.from(await r.arrayBuffer());
+  let json = null;
+  try { json = JSON.parse(buf.toString()); } catch {}
+  return { status: r.status, json, buf, headers: r.headers };
+}
+const doc = (...ps) => ({ type: 'doc', content: ps.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) });
+const EN = [
+  'The municipal corporation approved its revised budget on Friday after a four-hour debate in which councillors from all parties raised questions about road repairs, drainage and water supply before the monsoon.',
+  'The allocation for road repairs has been raised by twelve per cent, while an additional forty crore rupees has been set aside for storm-water drains in the low-lying wards that flooded last year.',
+  'Opposition members briefly walked out of the house, alleging that the administration had not explained how the work would be completed on time, but returned for the final vote.',
+  'Officials said tenders for the first set of road projects would be issued within three weeks and that contractors would be penalised for delays and poor-quality work.',
+  'Residents of the eastern suburbs, where several roads were badly damaged during the last monsoon, said they hoped the repairs would begin before the rains.',
+  'The commissioner said detailed ward-wise plans would be published within a fortnight and that residents could track the progress of each project online.',
+  'A separate allocation was approved for school buildings, health posts and the replacement of old water pipelines in the island city.',
+  'The standing committee chairman said the corporation would also review property-tax collection, which fell short of its target in the last financial year.',
+];
+const HI = [
+  'नगर निगम ने शुक्रवार को चार घंटे की बहस के बाद संशोधित बजट को मंज़ूरी दे दी, जिसमें सभी दलों के पार्षदों ने मानसून से पहले सड़कों की मरम्मत, नालों और जलापूर्ति पर सवाल उठाए।',
+  'सड़क मरम्मत के लिए आवंटन में बारह प्रतिशत की बढ़ोतरी की गई है, जबकि बरसाती नालों के लिए चालीस करोड़ रुपये अतिरिक्त दिए गए हैं।',
+  'विपक्ष के सदस्यों ने समय-सीमा पर स्पष्टता न होने का आरोप लगाते हुए कुछ देर के लिए सदन से बहिर्गमन किया, लेकिन अंतिम मतदान के लिए लौट आए।',
+  'अधिकारियों ने कहा कि सड़क परियोजनाओं की पहली निविदाएं तीन सप्ताह में जारी की जाएंगी और देरी करने वाले ठेकेदारों पर जुर्माना लगाया जाएगा।',
+];
+const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length]);
+const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.max(a.xMm, b.xMm) > 0.6 && Math.min(a.yMm + a.heightMm, b.yMm + b.heightMm) - Math.max(a.yMm, b.yMm) > 0.6;
+
+(async () => {
+  let t = (await call('/auth/login', { method: 'POST', body: { email: env.SEED_SUPERADMIN_EMAIL, password: env.SEED_SUPERADMIN_PASSWORD } })).json.accessToken;
+  const S = (await call('/auth/mfa/setup', { method: 'POST', token: t })).json.secret;
+  const sa = (await call('/auth/mfa/enable', { method: 'POST', token: t, body: { code: authenticator.generate(S) } })).json.accessToken;
+  await call('/settings/editorial', { method: 'PUT', token: sa, body: { allowSelfApproval: true } });
+  const pubs = (await call('/publications', { token: sa })).json;
+  const en = pubs.find((p) => p.slug === 'trieagle-times-en-daily');
+  const hi = pubs.find((p) => p.slug === 'trieagle-times-hi-daily');
+  for (const pub of [en, hi])
+    await call(`/settings/publications/${pub.id}/profile`, { method: 'PATCH', token: sa, body: { ownerName: 'Owner (test)', publisherName: 'Publisher (test)', printerName: 'Printer (test)', printingPress: 'Press (test)', placeOfPrinting: 'Mumbai', placeOfPublication: 'Mumbai', editorName: 'Editor (test)', imprintTemplate: 'Printed and published by {{publisherName}} on behalf of {{ownerName}} at {{printingPress}}, {{placeOfPrinting}}. Editor: {{editorName}}.' } });
+  const ed = (await call('/editions', { method: 'POST', token: sa, body: { publicationId: en.id, slug: 'mumbai', name: 'Mumbai', type: 'CITY' } })).json;
+  const edHi = (await call('/editions', { method: 'POST', token: sa, body: { publicationId: hi.id, slug: 'mumbai', name: 'मुंबई', type: 'CITY' } })).json;
+  const tpl = (await call('/templates', { token: sa })).json.find((x) => x.familyKey === 'TT-TRI-001');
+  check('the publisher’s design TT-TRI-001 “Kalash” is available', Boolean(tpl));
+  const cats = Object.fromEntries((await call('/categories', { token: sa })).json.map((c) => [c.slug, c.id]));
+  async function upload(w, h, name, hue) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${hue}"/><circle cx="${w * 0.62}" cy="${h * 0.42}" r="${Math.min(w, h) * 0.22}" fill="#e7e2d6"/><rect x="${w * 0.1}" y="${h * 0.7}" width="${w * 0.8}" height="${h * 0.12}" fill="#c9b27c"/></svg>`;
+    const fd = new FormData();
+    fd.append('file', new Blob([await sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer()], { type: 'image/jpeg' }), `${name}.jpg`);
+    fd.append('altTextEn', 'Councillors in the corporation hall');
+    fd.append('altTextHi', 'सभागार में पार्षद');
+    fd.append('credit', 'Trieagle Team');
+    const m = (await call('/media', { method: 'POST', token: sa, form: fd })).json.media;
+    for (let i = 0; i < 120 && (await call(`/media/${m.id}`, { token: sa })).json?.processingStatus !== 'COMPLETED'; i++) await new Promise((ok) => setTimeout(ok, 500));
+    return m;
+  }
+  const small = await upload(1600, 900, 'small', '#2d4a6b');
+  const large = await upload(6000, 4000, 'large', '#5a3d2b');
+  const portrait = await upload(1500, 2000, 'portrait', '#3b5b3b');
+  const wide = await upload(2400, 1200, 'wide', '#4b3b5b');
+  async function story(lang, headline, paras, media, featured = false) {
+    let a = (await call('/articles', { method: 'POST', token: sa, body: { language: lang, headline, categoryId: cats.national } })).json;
+    a = (await call(`/articles/${a.id}`, { method: 'PATCH', token: sa, body: { expectedVersion: a.version, summary: null, isFeatured: featured, body: doc(...paras), ...(media ? { featuredMediaId: media.id, featuredCaption: lang === 'hi' ? 'बहस के दौरान पार्षद' : 'Councillors during the debate', featuredCredit: 'Trieagle Team' } : {}) } })).json;
+    for (const action of ['submit', 'start_review', 'approve']) await call(`/articles/${a.id}/transitions`, { method: 'POST', token: sa, body: { action } });
+    return { ...a, paras };
+  }
+
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome', headless: true });
+  const page = await (await browser.newContext({ viewport: { width: 1700, height: 1300 } })).newPage();
+  await page.goto(ADMIN + '/login');
+  await page.fill('input[name=email]', env.SEED_SUPERADMIN_EMAIL);
+  await page.fill('input[name=password]', env.SEED_SUPERADMIN_PASSWORD);
+  await page.click('button[type=submit]');
+  await page.getByText('Two-factor verification').waitFor();
+  await new Promise((ok) => setTimeout(ok, 31_000 - (Date.now() % 30_000)));
+  await page.fill('input[name=code]', authenticator.generate(S));
+  await page.click('button[type=submit]');
+  await page.waitForURL((u) => !u.pathname.startsWith('/login'));
+  const debugLog = [];
+  if (process.env.COMPOSE_DEBUG) {
+    await page.addInitScript(() => { window.__composeDebug = true; });
+    page.on('console', (m) => { if (m.text().startsWith('COMPOSE')) debugLog.push(m.text()); });
+  }
+  const only = process.env.SCENARIOS ? process.env.SCENARIOS.split(',') : null;
+  const errorsInChecks = async () => page.locator('aside[aria-label="Inspector"] li button.text-danger').allInnerTexts();
+
+  /** Creates an issue, lets the designer compose page 1 by itself, checks it, exports the PDF. */
+  async function scenario(name, lang, stories, expect) {
+    section(name);
+    if (only && !only.includes(name[0])) return { issue: null, pg: null };
+    const pub = lang === 'hi' ? hi : en;
+    const edition = lang === 'hi' ? edHi : ed;
+    const issue = (await call('/newspapers', { method: 'POST', token: sa, body: { publicationId: pub.id, editionId: edition.id, issueDate: '2026-12-16', periodEnd: '2026-12-31', templateId: tpl.id, pageCount: 4 } })).json;
+    // The editor chooses the lead; everything else is composed by itself when the page is opened.
+    const before = (await call(`/newspapers/${issue.id}/pages/1`, { token: sa })).json;
+    const leadGroup = before.blocks.find((b) => b.content?.slot?.kind === 'lead')?.content.slot.group;
+    await call(`/newspapers/${issue.id}/pages/1/place`, { method: 'POST', token: sa, body: { group: leadGroup, articleId: stories[0].id, expectedRevision: before.page.revision } });
+    await page.goto(`${ADMIN}/issues/${issue.id}/pages/1`);
+    await page.locator('[data-block="masthead"]').waitFor({ timeout: 60000 });
+    // Composed by itself on opening (Auto mode) — no button pressed.
+    await page.getByText(/Page composed:/).waitFor({ timeout: 180000 });
+    await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+    await page.waitForTimeout(2500);
+    const statusText = await page.locator('[data-testid="designer-status"]').innerText().catch(() => '');
+    const pg = (await call(`/newspapers/${issue.id}/pages/1`, { token: sa })).json;
+    if (process.env.COMPOSE_DEBUG) fs.writeFileSync(path.join(OUT, `debug-${name[0]}-page.json`), JSON.stringify(pg.blocks.map((b) => ({ id: b.id, name: b.name, type: b.type, x: b.xMm, y: b.yMm, w: b.widthMm, h: b.heightMm, hidden: b.isHidden, next: b.nextBlockId, art: b.articleId, paras: b.content?.paragraphs?.length ?? null, props: b.content?.props, style: b.style })), null, 1));
+    const visible = pg.blocks.filter((b) => !b.isHidden && b.type !== 'RULE');
+    const placedIds = [...new Set(pg.blocks.filter((b) => !b.isHidden && b.articleId).map((b) => b.articleId))];
+    const errs = await errorsInChecks();
+    const overset = errs.filter((e) => /overset/i.test(e));
+    const overlaps = [];
+    for (let i = 0; i < visible.length; i++) for (let j = i + 1; j < visible.length; j++) if (overlap(visible[i], visible[j])) overlaps.push(`${visible[i].name} × ${visible[j].name}`);
+    check(`${name}: composed automatically on opening`, /Page composed:/.test(statusText), statusText.slice(0, 200));
+    check(`${name}: nothing overlaps`, overlaps.length === 0, overlaps.join(', '));
+    if (expect.leadContinues) check(`${name}: the over-long lead is reported for continuation, not cut`, /Continue article/.test(statusText) && overset.length >= 1, statusText.slice(0, 200));
+    else check(`${name}: no story is overset (every placed story complete)`, overset.length === 0, overset.join(' | '));
+    check(`${name}: ${expect.minStories}+ stories on the page`, placedIds.length >= expect.minStories, `${placedIds.length} placed`);
+    // Every placed story carries its complete text.
+    const full = placedIds.every((id) => {
+      const s = stories.find((x) => x.id === id);
+      const head = pg.blocks.find((b) => b.articleId === id && b.type === 'TEXT_FLOW' && (b.content?.paragraphs?.length ?? 0) > 0);
+      return s && head && head.content.paragraphs.length === s.paras.length;
+    });
+    check(`${name}: every placed story keeps all its paragraphs`, full);
+    const lead = stories[0];
+    const leadBlocks = pg.blocks.filter((b) => b.articleId === lead.id && !b.isHidden);
+    const img = leadBlocks.find((b) => b.type === 'IMAGE');
+    const frames = leadBlocks.filter((b) => b.type === 'TEXT_FLOW');
+    if (expect.underPhoto) {
+      const beside = frames.find((f) => img && f.xMm >= img.xMm + img.widthMm - 0.5);
+      const under = frames.find((f) => img && f.yMm >= img.yMm + img.heightMm - 0.5 && f.widthMm > img.widthMm);
+      check(`${name}: lead text beside the photo and across the full width under it`, Boolean(beside && under), frames.map((f) => `${f.name} ${f.xMm.toFixed(0)},${f.yMm.toFixed(0)} ${f.widthMm.toFixed(0)}×${f.heightMm.toFixed(0)}`).join(' | '));
+    }
+    if (img && lead.photoAspect) {
+      const fitMode = img.content?.props?.imageFit;
+      const natural = img.widthMm * lead.photoAspect;
+      check(`${name}: lead photo not stretched (${fitMode})`, img.heightMm <= natural + 0.3 && img.heightMm >= natural * 0.66 - 0.3, `${img.widthMm.toFixed(1)}×${img.heightMm.toFixed(1)} natural ${natural.toFixed(1)}`);
+    }
+    // Blank space: in each column, how much of the story area (under the masthead, above the advert) is used.
+    const top = Math.min(...pg.blocks.filter((b) => b.content?.slot?.group && !b.isHidden && b.content.slot.kind !== 'ad').map((b) => b.yMm));
+    const adTop = Math.min(...pg.blocks.filter((b) => b.type === 'AD_ZONE').map((b) => b.yMm));
+    const used = [];
+    for (let c = 0; c < 6; c++) {
+      const x = 10 + c * 43.92 + 20;
+      const ys = visible.filter((b) => b.xMm <= x && b.xMm + b.widthMm >= x && (b.content?.slot?.group || b.content?.props?.composeFiller)).map((b) => b.yMm + b.heightMm);
+      used.push(Math.max(top, ...ys));
+    }
+    const blank = used.map((u) => Math.max(0, adTop - 3 - u));
+    if (expect.maxBlankMm !== undefined) check(`${name}: little blank space at the foot of the columns (max ${expect.maxBlankMm} mm)`, Math.max(...blank) <= expect.maxBlankMm, blank.map((b) => b.toFixed(0)).join(', ') + ' mm');
+    if (expect.notes) check(`${name}: ${expect.notes.label}`, expect.notes.re.test(statusText), statusText.slice(0, 240));
+    // Composing again changes nothing (stable).
+    await page.getByTestId('compose-page').click();
+    await page.locator('[data-testid="designer-status"]').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+    await page.locator('[data-testid="designer-status"]').waitFor({ timeout: 120000 });
+    await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+    const again = await page.locator('[data-testid="designer-status"]').innerText();
+    check(`${name}: composing again changes nothing`, /already composed/.test(again), again.slice(0, 200));
+    if (process.env.COMPOSE_DEBUG) fs.writeFileSync(path.join(OUT, `debug-${name[0]}-log.txt`), debugLog.splice(0).join('\n'));
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    await page.locator('.border.border-border.bg-white').first().screenshot({ path: path.join(OUT, `${slug}-designer.png`) }).catch(() => page.screenshot({ path: path.join(OUT, `${slug}-designer.png`), fullPage: true }));
+    // PDF: the print engine lays the page out again; preflight reports any overset there.
+    const pf = await call(`/newspapers/${issue.id}/preflight`, { method: 'POST', token: sa });
+    const items = pf.json?.results?.items ?? [];
+    const p1over = items.filter((i) => i.code === 'PRINT-NO-OVERFLOW' && i.page === 1);
+    if (!expect.leadContinues) check(`${name}: PDF (print engine) has no overset text on page 1 — matches the editor`, pf.status === 201 && p1over.length === 0, JSON.stringify(p1over).slice(0, 300));
+    const ex = (await call(`/newspapers/${issue.id}/exports`, { token: sa })).json;
+    const proof = ex.find((e) => e.kind === 'PROOF' && e.status === 'SUCCEEDED');
+    if (proof) {
+      const dl = await call(`/exports/${proof.id}/download`, { token: sa });
+      const pdfPath = path.join(OUT, `${slug}.pdf`);
+      fs.writeFileSync(pdfPath, dl.buf);
+      check(`${name}: PDF exported`, dl.buf.subarray(0, 5).toString() === '%PDF-');
+      try { execFileSync('qlmanage', ['-t', '-s', '1800', '-o', OUT, pdfPath], { stdio: 'ignore' }); } catch {}
+    } else check(`${name}: PDF exported`, false, JSON.stringify(ex).slice(0, 200));
+    return { issue, pg };
+  }
+  const aspect = (m) => m.heightPx / m.widthPx;
+  const withAspect = (s, m) => ({ ...s, photoAspect: m ? aspect(m) : null });
+
+  // 1. Long lead with a small photo + a mix of stories.
+  let s1 = [withAspect(await story('en', 'Civic body passes revised budget after marathon debate; roads and drains get more funds', repeat(EN, 22), small, true), small), await story('en', 'Ward office opens in Andheri East to clear pending complaints', repeat(EN, 4), wide), await story('en', 'Water supply cut in island city on Tuesday for pipeline repairs', repeat(EN, 3), null), await story('en', 'Markets close higher on strong bank results', repeat(EN, 5), portrait), await story('en', 'New bus routes for the eastern suburbs from Monday', repeat(EN, 3), null), await story('en', 'Library extends hours during examination season', repeat(EN, 2), null)];
+  let r = await scenario('1 Long lead, small photo', 'en', s1, { underPhoto: true, minStories: 3, maxBlankMm: 25 });
+  await cleanup(r.issue, s1);
+
+  // 2. Long lead with a large photo.
+  s1 = [withAspect(await story('en', 'Metro line opens to commuters after years of delay', repeat(EN, 18), large, true), large), await story('en', 'Hospital adds fifty beds to its emergency ward', repeat(EN, 4), small), await story('en', 'Traffic diversions announced for the weekend marathon', repeat(EN, 3), null), await story('en', 'Schools to reopen after the winter break on January 4', repeat(EN, 2), null), await story('en', 'Police launch helpline for senior citizens', repeat(EN, 3), wide)];
+  r = await scenario('2 Long lead, large photo', 'en', s1, { underPhoto: true, minStories: 3, maxBlankMm: 25 });
+  await cleanup(r.issue, s1);
+
+  // 3. Short lead: substantial room remains and is filled with more stories.
+  s1 = [withAspect(await story('en', 'Ward office opens in Andheri East', repeat(EN, 2), small, true), small), ...(await Promise.all([[5, wide], [3, null], [4, portrait], [2, null], [3, null], [4, small], [2, null]].map(([n, m], i) => story('en', `City story ${i + 1}: ${['Bus depot to get electric chargers', 'Lake levels rise after rain', 'Night market to return to Colaba', 'Bridge repair finished ahead of schedule', 'New fire station for Powai', 'Heritage walk draws hundreds', 'Cycle lanes planned along the seafront'][i]}`, repeat(EN.slice(i % 4), n), m))))];
+  // A one-column space may end early when every remaining story is too long for it (never cut).
+  r = await scenario('3 Short lead, room filled with more stories', 'en', s1, { minStories: 5, maxBlankMm: 25 });
+  await cleanup(r.issue, s1);
+
+  // 4. Many stories, multiple on the page, page completely filled.
+  s1 = [withAspect(await story('en', 'State announces relief package for drought-hit districts', repeat(EN, 10), wide, true), wide), ...(await Promise.all(Array.from({ length: 10 }, (_, i) => story('en', `Brief ${i + 1}: ${['Toll plaza timings change', 'University results declared', 'Power cut in Thane on Sunday', 'New ration cards issued', 'Railway block on harbour line', 'Vaccination camp in Dharavi', 'Footpath work begins in Dadar', 'Book fair opens at Azad Maidan', 'Ferry service resumes', 'Clean-up drive at Juhu beach'][i]}`, repeat(EN.slice(i % 5), 2 + (i % 3)), i % 3 === 0 ? small : null))))];
+  r = await scenario('4 Many stories fill the page', 'en', s1, { minStories: 5, maxBlankMm: 25 });
+  await cleanup(r.issue, s1);
+
+  // 5. Nothing else fits: only very long stories remain — none is cut.
+  s1 = [withAspect(await story('en', 'Civic body passes revised budget after marathon debate', repeat(EN, 16), small, true), small), await story('en', 'Very long investigation part one', repeat(EN, 70), null), await story('en', 'Very long investigation part two', repeat(EN, 80), wide)];
+  r = await scenario('5 Nothing else fits — never cut', 'en', s1, { minStories: 1, notes: { label: 'the empty space is explained (no story fits completely)', re: /No remaining story fits completely|not needed|joined/ } });
+  await cleanup(r.issue, s1);
+
+  // 6. A lead longer than the whole page: reported for continuation (never dropped).
+  s1 = [withAspect(await story('en', 'The full text of the commission report', repeat(EN, 150), small, true), small)];
+  r = await scenario('6 Lead longer than the page', 'en', s1, { minStories: 1, leadContinues: true });
+  await cleanup(r.issue, s1);
+
+  // 7. Hindi (Devanagari measured by the browser).
+  s1 = [withAspect(await story('hi', 'लंबी बहस के बाद नगर निगम का संशोधित बजट पास, सड़कों और नालों को ज़्यादा पैसा', repeat(HI, 18), small, true), small), await story('hi', 'अंधेरी पूर्व में नया वार्ड कार्यालय खुला', repeat(HI, 4), wide), await story('hi', 'मंगलवार को शहर में पानी की आपूर्ति बंद रहेगी', repeat(HI, 3), null), await story('hi', 'पूर्वी उपनगरों के लिए नए बस मार्ग', repeat(HI, 3), null)];
+  r = await scenario('7 Hindi front page', 'hi', s1, { underPhoto: true, minStories: 3, maxBlankMm: 25 });
+  await cleanup(r.issue, s1);
+
+  async function cleanup(issue, stories) {
+    if (!issue) return;
+    await call(`/delete/issue/${issue.id}`, { method: 'DELETE', token: sa });
+    for (const s of stories) await call(`/articles/${s.id}`, { method: 'DELETE', token: sa });
+  }
+  await browser.close();
+  console.log(`\nScreenshots and PDFs: ${OUT}`);
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

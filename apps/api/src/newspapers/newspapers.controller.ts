@@ -202,6 +202,11 @@ export class NewspapersController {
   setPrintSettings(@Body() dto: PrintSettingsDto, @CurrentUser() u: AuthenticatedUser) {
     return this.issues.setPrintSettings(dto, u);
   }
+  /** Candidate stories (full text, photo sizes) for composing a page in the designer. */
+  @Get('newspapers/:id/pages/:n/compose-pool') @RequirePermissions('designer.use')
+  composePool(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number) {
+    return this.issues.composePool(id, n);
+  }
   @Post('newspapers/:id/autofill') @RequirePermissions('designer.use', 'issues.update')
   autofill(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthenticatedUser) {
     return this.issues.autofill(id, u);

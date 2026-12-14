@@ -221,6 +221,12 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
   check('manual mode is saved for the page', p4.page.autoLayout === false);
   const h4 = p4.blocks.find((b) => b.type === 'HEADLINE' && b.content.slot.group === 'biz');
   await page.locator(`[data-block="${h4.name}"]`).click();
+  // The page may have been composed (Auto mode) before it was switched to manual: empty this space first.
+  if (await page.getByRole('button', { name: 'Remove story' }).isVisible().catch(() => false)) {
+    await page.getByRole('button', { name: 'Remove story' }).click();
+    await settle();
+    await page.locator(`[data-block="${h4.name}"]`).click();
+  }
   await page.getByRole('button', { name: 'Or use a story from Articles' }).click();
   await page.getByRole('button', { name: new RegExp(enShort.headline.slice(0, 20)) }).click();
   await page.getByText(/Story placed|also on page/).first().waitFor();

@@ -8,6 +8,7 @@ import { Drawer, Notice, StatusBadge } from '@/components/Kit';
 import { PageCanvas, pageProblems, usePageLayout, type BlockLayout } from '@/components/designer/PageCanvas';
 import { DomMeasurer } from '@trieagle/layout-engine';
 import { backupOf, fitPage, fitStory, hasStory, loadDesignFonts, resetOps, sameJson, storyGroups } from '@/lib/auto-layout';
+import { applyComposition, restFits } from '@/lib/compose-page';
 import { api, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { BLOCK_LABEL, PX_PER_MM, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
@@ -134,6 +135,14 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
       adopt(d);
       if (d.page.autoLayout === false) return { d, fits: [], manual: true };
       const m = await measurerFor(d);
+      // Auto mode: the page is composed (a continuation arriving here takes its place among the stories).
+      const composed = await applyComposition(id, d, m, api);
+      if (composed.plan) {
+        adopt(composed.page);
+        // Continuation chains read the fits: composed stories (incl. continued parts) and the rest.
+        const composedFits = storyGroups(composed.page).filter((g) => hasStory(g) && composed.plan!.result.stories.some((x) => x.group === g.name)).map((g) => fitStory(composed.page, g, m, { extraPhotos: 'none' }));
+        return { d: composed.page, fits: [...composedFits, ...restFits(composed.page, composed.plan, m)], manual: false };
+      }
       const r = fitPage(d, m);
       if (!r.ops.length) return { d, fits: r.fits, manual: false };
       await backup(d);
@@ -361,14 +370,85 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
     }
   }, [fitOtherPage, continueChain, load]);
 
-  /** Automatic mode: fit a story as soon as it is placed or written. */
+  /**
+   * Compose the whole page: the lead story complete (text beside and under its photo), then the
+   * remaining spaces with the best approved stories that fit completely. Runs by itself in Auto
+   * mode (page opened, story placed or removed); `quiet` = no message when nothing changed.
+   * Returns null when the page has no spaces the composer arranges (then single-story fitting applies).
+   */
+  const composing = useRef(false);
+  const composeJob = useCallback(
+    async (quiet: boolean): Promise<boolean | null> => {
+      if (composing.current) return false;
+      const d = dataRef.current;
+      if (!d || !d.issue.editable) return false;
+      composing.current = true;
+      if (!quiet) setStatus(null);
+      setAutoBusy('Composing the page…');
+      try {
+        const m = await measurerFor(d);
+        const r = await applyComposition(id, d, m, api, Boolean((window as unknown as { __composeDebug?: boolean }).__composeDebug));
+        const plan = r.plan;
+        if (!plan) {
+          if (!quiet) setStatus({ tone: 'info', text: 'This page has no story spaces that are arranged automatically (fixed or continued stories only).' });
+          return null;
+        }
+        if (!r.changed) {
+          if (!quiet) setStatus({ tone: 'success', text: ['The page is already composed.', ...plan.result.notes].join(' ') });
+          return false;
+        }
+        const cur = r.page;
+        setData(cur);
+        dataRef.current = cur;
+        undo.current = [];
+        redo.current = [];
+        const n = plan.result.stories.length;
+        const cont = plan.result.stories.some((x) => x.overflowLines > 0);
+        setStatus({ tone: cont ? 'info' : 'success', text: [`Page composed: ${n} stor${n === 1 ? 'y' : 'ies'} placed in full.`, ...plan.result.notes].join(' ') });
+        return true;
+      } catch (e) {
+        setStatus({ tone: 'error', text: errorMessage(e) });
+        await load();
+        return false;
+      } finally {
+        composing.current = false;
+        setAutoBusy(null);
+      }
+    },
+    [id, measurerFor, backup, load],
+  );
+  const composeNow = useCallback(
+    (quiet = false): Promise<boolean | null> => {
+      // Runs in the same queue as the editor's own changes: edits made meanwhile wait, never clash.
+      const job = queue.current.then(() => composeJob(quiet));
+      queue.current = job.catch(() => {});
+      return job;
+    },
+    [composeJob],
+  );
+
+  /** Automatic mode: compose the page as soon as a story is placed, written or removed. */
   const afterStoryChange = useCallback(
     (groupName: string, d: DPage) => {
       if (d.page.autoLayout === false) return;
-      void autoFit(groupName, d, true);
+      dataRef.current = d;
+      void composeNow(true).then((r) => {
+        if (r === null) void autoFit(groupName, d, true);
+      });
     },
-    [autoFit],
+    [autoFit, composeNow],
   );
+
+  // Automatic mode: a page with at least one story is composed by itself when it is opened (nothing
+  // changes if it already is). An empty page waits for the editor's first story.
+  const composedOnOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!data || !ready || !editable || data.page.autoLayout === false) return;
+    if (composedOnOpen.current === data.page.id) return;
+    composedOnOpen.current = data.page.id;
+    if (!data.blocks.some((b) => b.articleId && !b.isHidden)) return;
+    void composeNow(true);
+  }, [data, ready, editable, composeNow]);
 
   // A continued story's split always follows this page's layout (also after manual edits).
   const lastSync = useRef('');
@@ -572,7 +652,8 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
             <label className="mr-1 flex items-center gap-1" title="Automatic: a story is fitted as soon as it is placed or written. Manual: only when you click a button.">
               <input type="checkbox" data-testid="auto-mode" checked={data.page.autoLayout !== false} onChange={(e) => void setAutoMode(e.target.checked)} /> Auto mode
             </label>
-            <Button size="sm" disabled={Boolean(autoBusy)} onClick={() => void autoLayoutPage()} title="Fit every story on this page into its space">Auto layout page</Button>
+            <Button size="sm" disabled={Boolean(autoBusy)} onClick={() => void composeNow()} data-testid="compose-page" title="Arrange the whole page again: lead story complete, then the best stories that fit in full">Compose page</Button>
+            <Button size="sm" variant="secondary" disabled={Boolean(autoBusy)} onClick={() => void autoLayoutPage()} title="Fit every story into its own space without rearranging the page">Auto layout page</Button>
             <Button size="sm" variant="secondary" disabled={Boolean(autoBusy)} onClick={() => void balance()} title="Every page: fit all stories, continue the ones that do not fit">Balance newspaper</Button>
             <Button size="sm" variant="ghost" disabled={!data.page.autoBackup || Boolean(autoBusy)} onClick={() => void resetAuto()} title="Restore the layout from before the last automatic layout">Reset auto layout</Button>
           </div>
@@ -828,8 +909,10 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
   }
   async function unplace() {
     try {
-      onReplace(await api<DPage>(`/newspapers/${issueId}/pages/${pageNo}/unplace`, { method: 'POST', body: JSON.stringify({ group, expectedRevision: data.page.revision }) }));
+      const res = await api<DPage>(`/newspapers/${issueId}/pages/${pageNo}/unplace`, { method: 'POST', body: JSON.stringify({ group, expectedRevision: data.page.revision }) });
+      onReplace(res);
       setStatus({ tone: 'success', text: 'Story removed from the page.' });
+      if (group) auto.afterStoryChange(group, res);
     } catch (e) {
       setStatus({ tone: 'error', text: errorMessage(e) });
     }

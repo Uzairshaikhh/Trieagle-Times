@@ -519,6 +519,62 @@ export class IssuesService {
   }
 
   /**
+   * Stories for "Compose page": those already on this page first (in the order of their spaces),
+   * then approved stories in the page's language that are not on another page of this issue —
+   * front page: featured, breaking and this edition's stories first; section pages: stories of
+   * the page's sections. Each comes with its full text and photo size so the designer can measure
+   * it exactly before anything is placed.
+   */
+  async composePool(id: string, pageNumber: number) {
+    const n = await this.issue(id);
+    const page = await this.prisma.newspaperPage.findFirst({ where: { newspaperId: id, pageNumber }, include: { blocks: true } });
+    if (!page) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
+    const lang = page.language ?? n.language;
+    const since = new Date(Math.min(n.issueDate.getTime(), Date.now()) - 3 * 86_400_000);
+    const until = n.periodEnd ? new Date(n.periodEnd.getTime() + 86_400_000) : null;
+    const here = new Map<string, { group: string; priority: number }>();
+    for (const b of page.blocks) {
+      const sl = contentOf(b).slot;
+      if (b.articleId && sl?.group && !here.has(b.articleId)) here.set(b.articleId, { group: sl.group, priority: sl.priority ?? 9 });
+    }
+    const elsewhere = new Set((await this.prisma.articlePlacement.findMany({ where: { newspaperId: id, pageBlock: { pageId: { not: page.id } } }, select: { articleId: true } })).map((p) => p.articleId));
+    const include = { category: { include: { translations: true } }, reporter: true, editions: { select: { editionId: true } }, featuredMedia: { select: { id: true, widthPx: true, heightPx: true } } } as const;
+    const recent = await this.prisma.article.findMany({
+      where: { language: lang, status: { in: ['APPROVED', 'SCHEDULED', 'PUBLISHED'] }, isSponsored: false, OR: [{ publishedAt: null }, { publishedAt: { gte: since, ...(until ? { lt: until } : {}) } }] },
+      orderBy: [{ isBreaking: 'desc' }, { isFeatured: 'desc' }, { publishedAt: 'desc' }],
+      include,
+      take: 200,
+    });
+    // A story that is also on another page is continued there (or from there): it is not a fresh
+    // candidate for this page — its continued part stays where it is.
+    const placed = here.size ? await this.prisma.article.findMany({ where: { id: { in: [...here.keys()].filter((x) => !elsewhere.has(x)) } }, include }) : [];
+    const sections = (page.label && labelSections(page.label)) || (ROLE_SECTIONS[page.role] ?? []);
+    const local = (a: (typeof recent)[number]) => a.editions.some((e) => e.editionId === n.editionId);
+    const relevance = (a: (typeof recent)[number]) => (page.role === 'FRONT' ? (a.isFeatured ? 6 : 0) + (a.isBreaking ? 4 : 0) + (local(a) ? 1 : 0) : (sections.includes(a.category.slug) ? 3 : 0) + (page.role === 'CITY_REGIONAL' && local(a) ? 3 : 0));
+    let others = recent.filter((a) => !here.has(a.id) && !elsewhere.has(a.id));
+    const relevant = others.filter((a) => page.role === 'FRONT' || relevance(a) > 0);
+    if (relevant.length) others = relevant;
+    others.sort((a, b) => relevance(b) - relevance(a) + ((b.featuredMediaId ? 1 : 0) - (a.featuredMediaId ? 1 : 0)) * 0.5);
+    const ordered = [...placed.sort((a, b) => here.get(a.id)!.priority - here.get(b.id)!.priority), ...others].slice(0, 40);
+    return {
+      language: lang,
+      stories: ordered.map((a) => ({
+        id: a.id,
+        headline: a.headline,
+        deck: a.subheadline ?? a.summary ?? null,
+        kicker: a.category.translations.find((t) => t.language === a.language)?.name ?? a.category.slug,
+        byline: a.reporter ? ((a.language === 'hi' ? a.reporter.displayNameHi : null) ?? a.reporter.displayNameEn) : null,
+        caption: [a.featuredCaption, a.featuredCredit ? `(${a.featuredCredit})` : null].filter(Boolean).join(' ') || null,
+        photo: a.featuredMedia?.widthPx && a.featuredMedia.heightPx ? { mediaId: a.featuredMedia.id, widthPx: a.featuredMedia.widthPx, heightPx: a.featuredMedia.heightPx } : null,
+        paragraphs: bodyToParagraphs(a.body),
+        placedGroup: here.get(a.id)?.group ?? null,
+        isFeatured: a.isFeatured,
+        isBreaking: a.isBreaking,
+      })),
+    };
+  }
+
+  /**
    * Fills EMPTY story slots with approved stories in the issue's language. Front page:
    * featured / breaking first. Inside pages: sections matching the page role. Stories
    * tagged for the issue's edition rank first; slots with a photo prefer stories with one.
