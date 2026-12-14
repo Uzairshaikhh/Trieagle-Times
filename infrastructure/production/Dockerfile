@@ -28,6 +28,8 @@ RUN rm -f /app/apps/api/dist/scripts/demo-seed.js /app/apps/api/dist/scripts/dem
 RUN npx --no-install playwright-core install --with-deps chromium \
  && ln -s "$(node -e "console.log(require('playwright-core').chromium.executablePath())")" /usr/local/bin/tt-chromium \
  && rm -rf /var/lib/apt/lists/*
+# Chromium needs a writable home folder (its crash-report database), or print PDFs fail to start.
+ENV HOME=/tmp
 ENV PDF_CHROMIUM_PATH=/usr/local/bin/tt-chromium FFMPEG_PATH=/usr/bin/ffmpeg FFPROBE_PATH=/usr/bin/ffprobe UPLOAD_TMP_DIR=/app/uploads MEDIA_TMP_DIR=/app/media-tmp
 RUN useradd --system --uid 10001 --home /app tt && mkdir -p /app/storage /app/uploads /app/media-tmp && chown -R tt /app/storage /app/uploads /app/media-tmp /ms-playwright
 # Next.js writes its page/data cache at run time: give the app user that folder (only that folder).
