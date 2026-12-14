@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-06 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Import stories (admin) and newsroom feed (2026-12-14): done, live
+- Admin → Editorial → **Import stories** (/story-import, permission articles.create): load a prepared story file (JSON); each story is created as a DRAFT under the signed-in user with section, summary, sub-heading, body (headings/lists), tags (created if missing), SEO fields, incident date, featured/breaking flags and internal editorial notes. Headlines already in the newsroom are skipped (re-import is safe). Nothing is published.
+- Newsroom feed batches (researched, multi-source, verification notes, internal sources) are kept locally in newsroom-feed/ (git-ignored). Batch 1 (National/Politics/Maharashtra, 10) and Batch 2 (World/Business/Legal, 9) are combined in newsroom-feed/drafts-batch-1-2.json.
+- Test: tests/e2e/story-import.e2e.cjs (8 checks; also run with the real 19-story file: all drafts correct).
+
 ## Newspaper issues cover a date range (2026-12-14): done, live
 - Trieagle Times is published twice a month. Each issue has "covers from" (issue_date) and "covers to" (new period_end); default 1–15 or 16–end of month, any range up to two months allowed.
 - Masthead, blue folio and folio print "1–15 December 2026" (Hindi: "1–15 दिसंबर 2026"); single-day issues (period_end null) print as before.

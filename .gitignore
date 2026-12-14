@@ -23,3 +23,6 @@ infrastructure/office-backup/office-backup.conf
 *.log
 test-results/
 playwright-report/
+
+# Prepared news batches for the desk (local only)
+newsroom-feed/

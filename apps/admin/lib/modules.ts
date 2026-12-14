@@ -18,6 +18,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   { label: 'Dashboard', href: '/', permission: 'dashboard.read', phase: 1, group: 'Overview' },
   { label: 'Articles', href: '/articles', permission: 'articles.read', phase: 2, group: 'Editorial' },
   { label: 'My Stories', href: '/articles/mine', permission: 'articles.read_own', phase: 2, group: 'Editorial' },
+  { label: 'Import stories', href: '/story-import', permission: 'articles.create', phase: 2, group: 'Editorial' },
   { label: 'Categories', href: '/categories', permission: 'categories.read', phase: 2, group: 'Editorial' },
   { label: 'Tags', href: '/tags', permission: 'tags.read', phase: 2, group: 'Editorial' },
   { label: 'Reporters', href: '/reporters', permission: 'reporters.read', phase: 2, group: 'Editorial' },
