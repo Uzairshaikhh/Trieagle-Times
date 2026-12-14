@@ -626,6 +626,8 @@ model PublicationSchedule {
   editionId     String?              @map("edition_id") @db.Uuid
   frequency     PublicationFrequency
   daysOfWeek    Int[]                @map("days_of_week") // ISO 1=Mon … 7=Sun
+  /// Twice a month: issues on the 1st (covering 1–15) and the 16th (16–end of month); daysOfWeek is ignored.
+  halfMonthly   Boolean              @default(false) @map("half_monthly")
   deadlineTime  String               @map("deadline_time") // "HH:mm" local time
   timezone      String               @default("Asia/Kolkata")
   pageCount     Int                  @default(4) @map("page_count")
@@ -1822,6 +1824,8 @@ model Newspaper {
   language           Language // must equal publication.language (enforced in service + check)
   frequency          PublicationFrequency
   issueDate          DateTime             @map("issue_date") @db.Date
+  /// Last date the issue covers (issueDate = first). Null = a single-day issue.
+  periodEnd          DateTime?            @map("period_end") @db.Date
   issueNumber        Int                  @map("issue_number")
   volumeNumber       Int?                 @map("volume_number")
   title              String? // for special editions
@@ -2145,6 +2149,8 @@ model EpaperArchive {
   language      Language
   frequency     PublicationFrequency
   issueDate     DateTime             @map("issue_date") @db.Date
+  /// Last date the issue covers (issueDate = first). Null = a single-day issue.
+  periodEnd     DateTime?            @map("period_end") @db.Date
   issueNumber   Int                  @map("issue_number")
   volumeNumber  Int?                 @map("volume_number")
   pageCount     Int                  @map("page_count")

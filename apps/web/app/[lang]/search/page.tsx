@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { periodLabel } from '@trieagle/shared';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cx } from '@trieagle/ui';
@@ -14,7 +15,7 @@ export const metadata: Metadata = { robots: { index: false, follow: true } };
 
 interface Gallery { slug: string; path: string; title: string; summary: string | null; count: number; cover: string | null }
 interface Live { slug: string; path: string; title: string; summary: string | null; isLive: boolean; updatedAt: string }
-interface Epaper { path: string; edition: string; issueDate: string; pageNumber: number; snippet: string; thumb: string }
+interface Epaper { path: string; edition: string; issueDate: string; periodEnd?: string | null; pageNumber: number; snippet: string; thumb: string }
 interface Result {
   q: string;
   type: string;
@@ -170,7 +171,7 @@ function EpaperList({ items, lang }: { items: Epaper[]; lang: 'en' | 'hi' }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={p.thumb} alt="" loading="lazy" className="h-28 w-20 shrink-0 border border-border object-cover object-top" />
             <span className="min-w-0">
-              <span className="block text-[12.5px] font-semibold text-brand-red-fg">{p.edition} · {new Date(`${p.issueDate}T00:00:00Z`).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} · {lang === 'hi' ? 'पृष्ठ' : 'page'} {p.pageNumber}</span>
+              <span className="block text-[12.5px] font-semibold text-brand-red-fg">{p.edition} · {periodLabel(p.issueDate, p.periodEnd, lang === 'hi' ? 'hi' : 'en')} · {lang === 'hi' ? 'पृष्ठ' : 'page'} {p.pageNumber}</span>
               <span className="mt-1 line-clamp-3 block text-[14px] text-ink-2">{p.snippet}</span>
             </span>
           </Link>

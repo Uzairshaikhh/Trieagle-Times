@@ -1,5 +1,6 @@
 'use client';
 
+import { periodLabel } from '@trieagle/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Badge, Button, cx } from '@trieagle/ui';
@@ -22,7 +23,7 @@ export interface Workflow {
   checks: { level: 'error' | 'warning'; code: string; message: string; page?: number }[];
 }
 
-interface IssueInfo { id: string; title?: string | null; edition: { name: string }; language: string; issueDate: string; issueNumber: number; pageCount: number }
+interface IssueInfo { id: string; title?: string | null; edition: { name: string }; language: string; issueDate: string; periodEnd?: string | null; issueNumber: number; pageCount: number }
 
 const PATH = [
   ['DRAFT', 'Draft'],
@@ -85,7 +86,7 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
             <dt className="text-ink-2">Issue</dt><dd>{issue.title ?? `${issue.edition.name} — No. ${issue.issueNumber}`}</dd>
             <dt className="text-ink-2">Edition</dt><dd>{issue.edition.name}</dd>
             <dt className="text-ink-2">Language</dt><dd>{issue.language === 'hi' ? 'Hindi' : 'English'}</dd>
-            <dt className="text-ink-2">Publication date</dt><dd>{new Date(issue.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</dd>
+            <dt className="text-ink-2">Covers</dt><dd>{periodLabel(issue.issueDate, issue.periodEnd, 'en')}</dd>
             <dt className="text-ink-2">Submitted</dt><dd>{fmtDateTime(receipt.at)}{receipt.by ? ` by ${receipt.by}` : ''}</dd>
             <dt className="text-ink-2">Status</dt><dd>Pending Super Admin approval</dd>
             <dt className="text-ink-2">Reference</dt><dd className="font-mono">{receipt.reference}</dd>

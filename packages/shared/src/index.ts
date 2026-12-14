@@ -18,3 +18,4 @@ export * from './places.js';
 export * from './fact-check.js';
 export * from './article-footer.js';
 export * from './ad-slots.js';
+export * from './issue-period.js';

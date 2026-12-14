@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { generateScheduledIssues, type Prisma } from '@trieagle/database';
-import { ISSUE_MAX_PAGES, canEditIssue, checkIssueTransition, issueActionsFor, type IssueStatusKey } from '@trieagle/shared';
+import { ISSUE_MAX_PAGES, canEditIssue, checkIssueTransition, issueActionsFor, periodLabel, type IssueStatusKey } from '@trieagle/shared';
 import { nextDocumentNumber } from '../commercial/sequence.js';
 import { materializePage, variantSpecSchema, type MaterializedPage } from '@trieagle/template-schema';
 import { blankPage } from './page-tools.js';
@@ -170,9 +170,10 @@ export class IssuesService {
     return next;
   }
 
-  private printBookings(n: { editionId: string; issueDate: Date }) {
+  private printBookings(n: { editionId: string; issueDate: Date; periodEnd?: Date | null }) {
     return this.prisma.adBooking.findMany({
-      where: { channel: 'PRINT', editionId: n.editionId, publishDate: n.issueDate, status: { in: ['CONFIRMED', 'PLACED'] } },
+      // Ads booked for any date the issue covers (e.g. 1–15 December).
+      where: { channel: 'PRINT', editionId: n.editionId, publishDate: n.periodEnd ? { gte: n.issueDate, lte: n.periodEnd } : n.issueDate, status: { in: ['CONFIRMED', 'PLACED'] } },
       include: { advertiser: { select: { companyName: true } }, creatives: { where: { status: 'APPROVED' }, orderBy: { version: 'desc' }, take: 1 }, placements: true },
       orderBy: { bookingNumber: 'asc' },
     });
@@ -231,7 +232,7 @@ export class IssuesService {
     });
     await this.audit.log({ action: `issue.${action}`, actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { from: n.status, to: t.to, comment: comment ?? null, pages, reference, roles: u.roles.map((r) => r.key) } });
 
-    const name = `${n.edition.name} No. ${n.issueNumber} (${n.issueDate.toISOString().slice(0, 10)}, ${n.language === 'hi' ? 'Hindi' : 'English'})`;
+    const name = `${n.edition.name} No. ${n.issueNumber} (${periodLabel(n.issueDate, n.periodEnd, 'en')}, ${n.language === 'hi' ? 'Hindi' : 'English'})`;
     if (action === 'submit') {
       // The approval queue is the source of truth; the notification is a convenience.
       await this.notifications.toPermission('issues.approve', { type: 'issue-submitted', title: `New newspaper for approval: ${name}`, body: reference ? `Reference ${reference}` : undefined, link: `/super-admin/approvals` }, u.id);
@@ -283,6 +284,7 @@ export class IssuesService {
         edition: n.edition.name,
         language: n.language,
         issueDate: n.issueDate,
+        periodEnd: n.periodEnd,
         pageCount: n.pageCount,
         template: n.templateVersion ? `${n.templateVersion.template.familyKey} ${n.templateVersion.template.name}` : null,
         status: n.status,
@@ -527,10 +529,12 @@ export class IssuesService {
     this.assertEditable(n, u);
     // Recent stories: three days back from today or the issue date, whichever is earlier.
     const since = new Date(Math.min(n.issueDate.getTime(), Date.now()) - 3 * 86_400_000);
+    // …and nothing published after the last day the issue covers.
+    const until = n.periodEnd ? new Date(n.periodEnd.getTime() + 86_400_000) : null;
     // Pages may be in another language than the issue (e.g. Hindi pages in an English issue).
     const langs = [...new Set([n.language, ...(await this.prisma.newspaperPage.findMany({ where: { newspaperId: id, language: { not: null } }, select: { language: true } })).map((p) => p.language!)])];
     const pool = await this.prisma.article.findMany({
-      where: { language: { in: langs }, status: { in: ['APPROVED', 'SCHEDULED', 'PUBLISHED'] }, OR: [{ publishedAt: null }, { publishedAt: { gte: since } }], isSponsored: false },
+      where: { language: { in: langs }, status: { in: ['APPROVED', 'SCHEDULED', 'PUBLISHED'] }, OR: [{ publishedAt: null }, { publishedAt: { gte: since, ...(until ? { lt: until } : {}) } }], isSponsored: false },
       orderBy: [{ isBreaking: 'desc' }, { isFeatured: 'desc' }, { publishedAt: 'desc' }],
       include: { category: { include: { translations: true } }, reporter: true, editions: { select: { editionId: true } } },
       take: 400,

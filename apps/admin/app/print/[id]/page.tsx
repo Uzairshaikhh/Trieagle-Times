@@ -6,6 +6,7 @@
  * optional crop marks and a slug line, runs preflight in-page, then signals readiness.
  * Authorised by a short-lived render token issued by the API.
  */
+import { periodLabel } from '@trieagle/shared';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageCanvas, flowThreads, pageProblems, usePageLayout, type Problem } from '@/components/designer/PageCanvas';
 import { DomMeasurer } from '@trieagle/layout-engine';
@@ -63,7 +64,7 @@ interface PrintData {
   cropMarks: boolean;
   slugMm: number;
   minPpi: number;
-  issue: { id: string; edition: string; publication: string; language: 'en' | 'hi'; issueNumber: number; issueDate: string; version: number };
+  issue: { id: string; edition: string; publication: string; language: 'en' | 'hi'; issueNumber: number; issueDate: string; periodEnd?: string | null; version: number };
   pages: DPage[];
 }
 interface Item {
@@ -190,7 +191,7 @@ function Sheet({ data, page, index, onReport }: { data: PrintData; page: DPage; 
         <>
           <CropMarks w={W} h={H} bleed={B} slug={S} />
           <span style={{ position: 'absolute', left: `${S + B + 4}mm`, bottom: `${2}mm`, fontFamily: "Inter, Arial, sans-serif", fontSize: '6pt', color: '#000', whiteSpace: 'nowrap' }}>
-            Trieagle Times · {data.issue.edition} · No. {data.issue.issueNumber} · {new Date(data.issue.issueDate).toISOString().slice(0, 10)} · page {page.page.pageNumber}/{data.pages.length} · version {data.issue.version} · {data.mode === 'proof' ? 'PROOF' : 'PRINT'}
+            Trieagle Times · {data.issue.edition} · No. {data.issue.issueNumber} · {periodLabel(data.issue.issueDate, data.issue.periodEnd, 'en')} · page {page.page.pageNumber}/{data.pages.length} · version {data.issue.version} · {data.mode === 'proof' ? 'PROOF' : 'PRINT'}
           </span>
         </>
       )}

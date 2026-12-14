@@ -32,8 +32,8 @@ export class EpaperController {
     return { allowPdfDownload: (s?.value as { allowPdfDownload?: boolean } | null)?.allowPdfDownload ?? true };
   }
 
-  private card(a: { id: string; issueDate: Date; issueNumber: number; volumeNumber: number | null; pageCount: number; language: Language; edition: { slug: string; name: string }; publishedAt: Date | null }) {
-    return { id: a.id, issueDate: a.issueDate.toISOString().slice(0, 10), issueNumber: a.issueNumber, volumeNumber: a.volumeNumber, pageCount: a.pageCount, language: a.language, edition: a.edition, publishedAt: a.publishedAt, cover: `/api/v1/public/epaper-page/${a.id}/1/thumb`, path: `/${a.language}/epaper/${a.id}` };
+  private card(a: { id: string; issueDate: Date; periodEnd: Date | null; issueNumber: number; volumeNumber: number | null; pageCount: number; language: Language; edition: { slug: string; name: string }; publishedAt: Date | null }) {
+    return { id: a.id, issueDate: a.issueDate.toISOString().slice(0, 10), periodEnd: a.periodEnd?.toISOString().slice(0, 10) ?? null, issueNumber: a.issueNumber, volumeNumber: a.volumeNumber, pageCount: a.pageCount, language: a.language, edition: a.edition, publishedAt: a.publishedAt, cover: `/api/v1/public/epaper-page/${a.id}/1/thumb`, path: `/${a.language}/epaper/${a.id}` };
   }
 
   @Public() @Get('epaper/:lang')
@@ -44,9 +44,10 @@ export class EpaperController {
       status: 'PUBLISHED' as const,
       language,
       ...(edition ? { edition: { slug: edition.slice(0, 60) } } : {}),
-      ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { issueDate: new Date(`${date}T00:00:00Z`) } : {}),
+      // A date finds the issue that covers it (e.g. 9 December → the 1–15 December issue).
+      ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { issueDate: { lte: new Date(`${date}T00:00:00Z`) }, OR: [{ issueDate: new Date(`${date}T00:00:00Z`) }, { periodEnd: { gte: new Date(`${date}T00:00:00Z`) } }] } : {}),
     };
-    const sel = { id: true, issueDate: true, issueNumber: true, volumeNumber: true, pageCount: true, language: true, publishedAt: true, edition: { select: { slug: true, name: true } } } as const;
+    const sel = { id: true, issueDate: true, periodEnd: true, issueNumber: true, volumeNumber: true, pageCount: true, language: true, publishedAt: true, edition: { select: { slug: true, name: true } } } as const;
     const [items, total, editions, latestRows] = await Promise.all([
       this.prisma.epaperArchive.findMany({ where, orderBy: [{ issueDate: 'desc' }, { issueNumber: 'desc' }], take: 24, skip: (p - 1) * 24, select: sel }),
       this.prisma.epaperArchive.count({ where }),
@@ -65,13 +66,13 @@ export class EpaperController {
     if (!a) throw new NotFoundException();
     void this.prisma.epaperArchive.update({ where: { id }, data: { viewCount: { increment: 1 } } }).catch(() => undefined);
     const { allowPdfDownload } = await this.policy();
-    const other = await this.prisma.epaperArchive.findMany({ where: { status: 'PUBLISHED', editionId: a.editionId, id: { not: a.id } }, orderBy: { issueDate: 'desc' }, take: 8, select: { id: true, issueDate: true, issueNumber: true } });
+    const other = await this.prisma.epaperArchive.findMany({ where: { status: 'PUBLISHED', editionId: a.editionId, id: { not: a.id } }, orderBy: { issueDate: 'desc' }, take: 8, select: { id: true, issueDate: true, periodEnd: true, issueNumber: true } });
     return {
       ...this.card(a),
       publication: a.publication.name,
       pages: a.pages.map((pg) => ({ pageNumber: pg.pageNumber, image: `/api/v1/public/epaper-page/${a.id}/${pg.pageNumber}/full`, thumb: `/api/v1/public/epaper-page/${a.id}/${pg.pageNumber}/thumb`, width: pg.image?.widthPx ?? null, height: pg.image?.heightPx ?? null })),
       pdf: allowPdfDownload && a.pdfMediaId ? `/api/v1/public/epaper-pdf/${a.id}` : null,
-      previous: other.map((o) => ({ id: o.id, issueDate: o.issueDate.toISOString().slice(0, 10), issueNumber: o.issueNumber })),
+      previous: other.map((o) => ({ id: o.id, issueDate: o.issueDate.toISOString().slice(0, 10), periodEnd: o.periodEnd?.toISOString().slice(0, 10) ?? null, issueNumber: o.issueNumber })),
     };
   }
 
@@ -102,7 +103,7 @@ export class EpaperController {
     await this.prisma.epaperArchive.update({ where: { id }, data: { downloadCount: { increment: 1 } } });
     await countEpaperDownload(this.prisma, id, a.language);
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="trieagle-times-${a.edition.slug}-${a.issueDate.toISOString().slice(0, 10)}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="trieagle-times-${a.edition.slug}-${a.issueDate.toISOString().slice(0, 10)}${a.periodEnd && +a.periodEnd !== +a.issueDate ? `_to_${a.periodEnd.toISOString().slice(0, 10)}` : ''}.pdf"`);
     res.setHeader('Cache-Control', 'public, max-age=3600');
     return new StreamableFile(await this.storage.get('media', a.pdf.storageKey));
   }

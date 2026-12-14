@@ -1,5 +1,6 @@
 'use client';
 
+import { periodLabel } from '@trieagle/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Badge, SectionLabel } from '@trieagle/ui';
@@ -30,7 +31,7 @@ export default function SuperAdminDashboard() {
   const { data: admins } = useApi<Admin[]>(isSuper ? '/admin-accounts' : null);
   const { data: roles } = useApi<{ id: string; isSystem: boolean }[]>(isSuper ? '/rbac/roles' : null);
   const { data: audit } = useApi<{ items: AuditRow[] }>(isSuper ? '/audit?pageSize=12' : null);
-  const { data: queue } = useApi<{ status: string; issueDate: string; title: string; id: string; submittedAt: string | null; language: string }[]>(isSuper ? '/newspapers-approvals' : null);
+  const { data: queue } = useApi<{ status: string; issueDate: string; periodEnd?: string | null; title: string; id: string; submittedAt: string | null; language: string }[]>(isSuper ? '/newspapers-approvals' : null);
   const [health, setHealth] = useState<{ status: string; database: string } | null>(null);
   useEffect(() => {
     if (!isSuper) return;
@@ -59,7 +60,7 @@ export default function SuperAdminDashboard() {
           <ul className="mt-1 space-y-0.5">
             {queue.filter((q) => q.status === 'PENDING_APPROVAL').slice(0, 5).map((q) => (
               <li key={q.id}>
-                <Link href={`/issues/${q.id}`} className="text-navy hover:underline">{q.title}</Link> · {q.language === 'hi' ? 'Hindi' : 'English'} · for {new Date(q.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+                <Link href={`/issues/${q.id}`} className="text-navy hover:underline">{q.title}</Link> · {q.language === 'hi' ? 'Hindi' : 'English'} · for {periodLabel(q.issueDate, q.periodEnd, 'en')}
                 {q.submittedAt ? ` · submitted ${fmtDateTime(q.submittedAt)}` : ''}
               </li>
             ))}

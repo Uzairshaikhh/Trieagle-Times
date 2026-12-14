@@ -1,5 +1,6 @@
 'use client';
 
+import { periodLabel } from '@trieagle/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@trieagle/ui';
@@ -15,6 +16,7 @@ interface Archive {
   id: string;
   language: 'en' | 'hi';
   issueDate: string;
+  periodEnd?: string | null;
   issueNumber: number;
   pageCount: number;
   status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
@@ -87,7 +89,7 @@ export default function EpaperArchivePage() {
               {data.items.map((a) => (
                 <tr key={a.id}>
                   <td className={td}><LangBadge lang={a.language} /> {a.edition.name}<div className="text-[12px] text-ink-2">{a.publication.name}</div></td>
-                  <td className={td}>{a.issueDate.slice(0, 10)}</td>
+                  <td className={td}>{periodLabel(a.issueDate, a.periodEnd, 'en')}</td>
                   <td className={td}>{a.newspaper ? <Link href={`/issues/${a.newspaper.id}`} className="hover:text-brand-red-fg">No. {a.issueNumber}</Link> : `No. ${a.issueNumber}`}</td>
                   <td className={td}>{a.pageCount}</td>
                   <td className={td}>{a.status === 'PUBLISHED' ? <span className="font-semibold text-success">Live</span> : <span className="text-ink-2">Not public</span>}</td>

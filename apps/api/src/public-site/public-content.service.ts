@@ -509,7 +509,7 @@ export class PublicContentService {
         const text = p.textContent ?? '';
         const i = text.toLowerCase().indexOf(term.toLowerCase());
         const snippet = i >= 0 ? `${i > 60 ? '…' : ''}${text.slice(Math.max(0, i - 60), i + term.length + 90).replace(/^## /gm, '').replace(/\s+/g, ' ').trim()}…` : '';
-        return { path: `/${language}/epaper/${p.archiveId}#page=${p.pageNumber}`, edition: p.archive.edition.name, issueDate: p.archive.issueDate.toISOString().slice(0, 10), pageNumber: p.pageNumber, snippet, thumb: `/api/v1/public/epaper-page/${p.archiveId}/${p.pageNumber}/thumb` };
+        return { path: `/${language}/epaper/${p.archiveId}#page=${p.pageNumber}`, edition: p.archive.edition.name, issueDate: p.archive.issueDate.toISOString().slice(0, 10), periodEnd: p.archive.periodEnd?.toISOString().slice(0, 10) ?? null, pageNumber: p.pageNumber, snippet, thumb: `/api/v1/public/epaper-page/${p.archiveId}/${p.pageNumber}/thumb` };
       });
 
     switch (opts.type) {

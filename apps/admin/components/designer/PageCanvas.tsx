@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
 import { DomMeasurer, type Measurer, fontStack, paragraphStyle, checkBlock, dropCapCss, dropCapParts, fitHeadline, flowText, runCss, runText, textCss, type FlowResult, type PlacedColumn, type TextStyleLike } from '@trieagle/layout-engine';
 import { renderImprint, missingImprintFields } from '@trieagle/ui';
-import { BLOCK_LABEL, MIN_PPI, PX_PER_MM, dateLine, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
+import { periodLabel } from '@trieagle/shared';
+import { BLOCK_LABEL, MIN_PPI, PX_PER_MM, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
 import { JUMP_MM, sameJson } from '@/lib/auto-layout';
 
 /** Per-block layout result used for rendering and for the page's problem list. */
@@ -270,7 +271,6 @@ function FlowBlock({ b, l, data }: { b: DBlock; l: Extract<BlockLayout, { kind: 
 
 const BLUE = '#2459A8';
 const RED = '#C8102E';
-const longDate = (iso: string, lang: 'en' | 'hi') => new Date(iso).toLocaleDateString(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const cityOf = (data: DPage) => data.issue.edition?.city || data.issue.edition?.name?.replace(/\s*\(.*\)$/, '') || '';
 
 /**
@@ -288,7 +288,7 @@ function OfficialMasthead({ b, data }: { b: DBlock; data: DPage }) {
   const items = [
     data.issue.volumeNumber ? (hi ? `वर्ष ${data.issue.volumeNumber}` : `Vol-${data.issue.volumeNumber}`) : null,
     hi ? `अंक ${data.issue.issueNumber}` : `Issue ${data.issue.issueNumber}`,
-    [cityOf(data), longDate(data.issue.issueDate, lang)].filter(Boolean).join(', '),
+    [cityOf(data), periodLabel(data.issue.issueDate, data.issue.periodEnd, lang)].filter(Boolean).join(', '),
     hi ? `कुल पृष्ठ ${data.issue.pageCount}` : `Pages ${data.issue.pageCount}`, // total pages in the issue, as Indian mastheads print it
     p?.coverPrice ? `${hi ? 'मूल्य' : 'Price'} ${p.coverPrice}` : null,
   ].filter(Boolean);
@@ -340,7 +340,7 @@ function BlueFolio({ data }: { data: DPage }) {
   const lang = data.issue.language;
   const n = data.page.pageNumber;
   const even = n % 2 === 0;
-  const label = [cityOf(data), longDate(data.issue.issueDate, lang)].filter(Boolean).join(', ');
+  const label = [cityOf(data), periodLabel(data.issue.issueDate, data.issue.periodEnd, lang)].filter(Boolean).join(', ');
   const bar = (
     <div className="flex h-full flex-1 items-center" style={{ background: BLUE, color: '#fff', padding: '0 3mm', fontFamily: fontStack(lang === 'hi' ? 'Mukta' : 'Arimo'), fontWeight: 700, fontSize: '11pt', justifyContent: even ? 'flex-start' : 'flex-end', gap: '2mm', whiteSpace: 'nowrap' }}>
       {even ? (
@@ -392,7 +392,7 @@ function Masthead({ b, data }: { b: DBlock; data: DPage }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/trieagle-times-logo.png" alt="Trieagle Times" draggable={false} style={{ height: `${Math.min(h * 0.55, 34)}mm`, width: 'auto', maxWidth: `${b.widthMm * 0.62}mm`, objectFit: 'contain' }} />
         <div style={{ textAlign: 'right', fontFamily: fontStack('Inter'), fontSize: '6.5pt', lineHeight: '8.5pt' }}>
-          <div style={{ fontWeight: 600 }}>{dateLine(data.issue.issueDate, lang)}</div>
+          <div style={{ fontWeight: 600 }}>{periodLabel(data.issue.issueDate, data.issue.periodEnd, lang, { weekday: true })}</div>
           <div>
             {data.issue.volumeNumber ? `${lang === 'hi' ? 'वर्ष' : 'Vol.'} ${data.issue.volumeNumber} • ` : ''}
             {lang === 'hi' ? 'अंक' : 'No.'} {data.issue.issueNumber} • {data.issue.pageCount} {lang === 'hi' ? 'पृष्ठ' : 'pages'}
@@ -479,7 +479,7 @@ function BlockBody({ b, l, data }: { b: DBlock; l?: BlockLayout; data: DPage }):
         <div className="flex h-full w-full items-center justify-between" style={{ borderBottom: '0.25mm solid #171717', fontFamily: fontStack('Inter'), fontSize: '6.5pt' }} lang={lang}>
           <span style={{ fontWeight: 700 }}>{data.page.pageNumber}</span>
           <span style={{ fontWeight: 600, letterSpacing: lang === 'en' ? '0.12em' : 0 }}>{String(b.content?.props?.['section'] ?? '')}</span>
-          <span>{dateLine(data.issue.issueDate, lang)}</span>
+          <span>{periodLabel(data.issue.issueDate, data.issue.periodEnd, lang, { weekday: true })}</span>
         </div>
       );
     case 'IMPRINT': {

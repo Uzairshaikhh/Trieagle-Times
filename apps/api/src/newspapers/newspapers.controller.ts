@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, RequireAnyPermission, RequirePermissions } from '../common/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { NewspapersService } from './newspapers.service.js';
-import { AutoBackupDto, AutoModeDto, ContinueStoryDto, AssignIssueDto, CreateIssueDto, GenerateDto, IssueTransitionDto, OwnAdDto, PageCountDto, PageMetaDto, MoveBlockDto, PrintSettingsDto, PageEditDto, PlaceAdDto, PlaceStoryDto, ScheduleDto, UnplaceAdDto, UnplaceStoryDto, WriteStoryDto } from './newspapers.dto.js';
+import { AutoBackupDto, AutoModeDto, ContinueStoryDto, AssignIssueDto, CreateIssueDto, GenerateDto, IssuePeriodDto, IssueTransitionDto, OwnAdDto, PageCountDto, PageMetaDto, MoveBlockDto, PrintSettingsDto, PageEditDto, PlaceAdDto, PlaceStoryDto, ScheduleDto, UnplaceAdDto, UnplaceStoryDto, WriteStoryDto } from './newspapers.dto.js';
 import { IssuesService } from './issues.service.js';
 import { PageDesignService } from './page-design.service.js';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
@@ -27,6 +27,7 @@ class SaveDesignDto {
   @IsOptional() @IsString() @MaxLength(1000) description?: string;
 }
 import { PrismaService } from '../prisma/prisma.service.js';
+import { periodProblem } from '@trieagle/shared';
 import { AuditService } from '../audit/audit.service.js';
 
 /** Newspaper issues and the page designer (Phase 6). Workflow and versions: Phase 8. */
@@ -151,6 +152,20 @@ export class NewspapersController {
   assign(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignIssueDto, @CurrentUser() u: AuthenticatedUser) {
     return this.issues.assign(id, dto, u);
   }
+  /** Change the dates an issue covers (e.g. 16–31 December). Not once it is published. */
+  @Put('newspapers/:id/period') @RequirePermissions('issues.update')
+  async setPeriod(@Param('id', ParseUUIDPipe) id: string, @Body() dto: IssuePeriodDto, @CurrentUser() u: AuthenticatedUser) {
+    const bad = periodProblem(dto.issueDate, dto.periodEnd);
+    if (bad) throw new BadRequestException({ message: bad, code: 'INVALID_PERIOD' });
+    const n = await this.prisma.newspaper.findUnique({ where: { id }, select: { status: true } });
+    if (!n) throw new NotFoundException();
+    if (n.status === 'PUBLISHED' || n.status === 'ARCHIVED') throw new BadRequestException({ message: 'A published issue keeps its dates', code: 'PUBLISHED' });
+    const data = { issueDate: new Date(`${dto.issueDate}T00:00:00Z`), periodEnd: new Date(`${dto.periodEnd}T00:00:00Z`) };
+    await this.prisma.newspaper.update({ where: { id }, data });
+    await this.prisma.epaperArchive.updateMany({ where: { newspaperId: id }, data });
+    await this.audit.log({ action: 'issue.period', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: dto as unknown as Record<string, string> });
+    return { ok: true, issueDate: dto.issueDate, periodEnd: dto.periodEnd };
+  }
   @Get('newspapers/:id/versions/:v') @RequirePermissions('issues.read')
   version(@Param('id', ParseUUIDPipe) id: string, @Param('v', ParseIntPipe) v: number) {
     return this.issues.version(id, v);
@@ -221,7 +236,7 @@ export class NewspapersController {
     const from = new Date(`${dto.effectiveFrom}T00:00:00Z`);
     const to = dto.effectiveTo ? new Date(`${dto.effectiveTo}T00:00:00Z`) : null;
     if (to && to < from) throw new BadRequestException({ message: 'End date is before start date', code: 'INVALID_WINDOW' });
-    return { publicationId: pub.id, editionId: dto.editionId, templateId: dto.templateId, frequency: pub.frequency, daysOfWeek: [...new Set(dto.daysOfWeek)].sort(), deadlineTime: dto.deadlineTime, effectiveFrom: from, effectiveTo: to, isActive: dto.isActive ?? true };
+    return { publicationId: pub.id, editionId: dto.editionId, templateId: dto.templateId, frequency: pub.frequency, daysOfWeek: [...new Set(dto.daysOfWeek)].sort(), halfMonthly: dto.halfMonthly ?? false, deadlineTime: dto.deadlineTime, effectiveFrom: from, effectiveTo: to, isActive: dto.isActive ?? true };
   }
   @Post('schedules') @RequirePermissions('schedules.manage')
   async createSchedule(@Body() dto: ScheduleDto, @CurrentUser() u: AuthenticatedUser) {

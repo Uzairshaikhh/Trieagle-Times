@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { periodLabel } from '@trieagle/shared';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Shell } from '@/components/news/Shell';
@@ -10,14 +11,14 @@ export const dynamic = 'force-dynamic';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const load = (id: string) => (UUID.test(id) ? getPublic<EpaperIssue>(`/epaper-issue/${id}`) : Promise.resolve(null));
-const dateLabel = (d: string, lang: 'en' | 'hi') => new Intl.DateTimeFormat(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
+const dateLabel = (e: { issueDate: string; periodEnd?: string | null }, lang: 'en' | 'hi') => periodLabel(e.issueDate, e.periodEnd, lang);
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string; id: string }> }): Promise<Metadata> {
   const { lang: l, id } = await params;
   const lang = parseLang(l);
   const e = lang ? await load(id) : null;
   if (!lang || !e) return {};
-  const title = `${t(lang).ui.epaper}: ${e.edition.name}, ${dateLabel(e.issueDate, lang)}`;
+  const title = `${t(lang).ui.epaper}: ${e.edition.name}, ${dateLabel(e, lang)}`;
   return { title, openGraph: { title, images: [e.cover] }, alternates: { canonical: `/${lang}/epaper/${e.id}` } };
 }
 
@@ -28,7 +29,7 @@ export default async function EpaperIssuePage({ params }: { params: Promise<{ la
   const e = await load(id);
   if (!e || e.language !== lang) notFound();
   const hi = lang === 'hi';
-  const title = `${e.publication} — ${e.edition.name}, ${dateLabel(e.issueDate, lang)}`;
+  const title = `${e.publication} — ${e.edition.name}, ${dateLabel(e, lang)}`;
   return (
     <Shell lang={lang}>
       <div className="py-6">
@@ -39,13 +40,13 @@ export default async function EpaperIssuePage({ params }: { params: Promise<{ la
             <Link href={`/${hi ? 'en' : 'hi'}/epaper`} lang={hi ? 'en' : 'hi'} className="font-semibold hover:text-brand-red-fg">{hi ? 'English E-Paper' : 'हिंदी ई-पेपर'}</Link>
           </div>
         </div>
-        <h1 className="font-serif text-[26px] font-bold leading-tight sm:text-[30px]">{e.edition.name} · {dateLabel(e.issueDate, lang)}</h1>
+        <h1 className="font-serif text-[26px] font-bold leading-tight sm:text-[30px]">{e.edition.name} · {dateLabel(e, lang)}</h1>
         <p className="mb-4 text-[14px] text-ink-2">{hi ? `अंक ${e.issueNumber}${e.volumeNumber ? ` · खंड ${e.volumeNumber}` : ''} · ${e.pageCount} पृष्ठ · निःशुल्क` : `Issue ${e.issueNumber}${e.volumeNumber ? ` · Volume ${e.volumeNumber}` : ''} · ${e.pageCount} pages · free to read`}</p>
         <EpaperReader issue={e} lang={lang} title={title} />
         {e.previous.length > 0 && (
           <section className="mt-8" aria-labelledby="ep-prev">
             <h2 id="ep-prev" className="mb-3 font-serif text-[20px] font-bold">{hi ? 'इस संस्करण के पिछले अंक' : 'Earlier issues of this edition'}</h2>
-            <ul className="flex flex-wrap gap-2">{e.previous.map((p) => <li key={p.id}><Link href={`/${lang}/epaper/${p.id}`} className="inline-block border border-border px-3 py-1.5 text-[14px] hover:border-brand-red hover:text-brand-red-fg">{dateLabel(p.issueDate, lang)}</Link></li>)}</ul>
+            <ul className="flex flex-wrap gap-2">{e.previous.map((p) => <li key={p.id}><Link href={`/${lang}/epaper/${p.id}`} className="inline-block border border-border px-3 py-1.5 text-[14px] hover:border-brand-red hover:text-brand-red-fg">{dateLabel(p, lang)}</Link></li>)}</ul>
           </section>
         )}
       </div>

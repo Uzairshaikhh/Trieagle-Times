@@ -86,7 +86,8 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   const items = rep?.results?.items ?? [];
   const errs = items.filter((i) => i.level === 'error');
   check('preflight passes for a clean issue', rep?.passed === true, `${secs}s · ${errs.map((e) => e.message).join(' | ').slice(0, 400)}`);
-  check('low-resolution masthead logo reported (851 px master)', items.some((i) => i.code === 'LOGO-RESOLUTION' && i.level === 'warning'), JSON.stringify(items.find((i) => i.code === 'LOGO-RESOLUTION')));
+  // The publisher's high-resolution logo (2101 px wide) is sharp enough at masthead size: no warning.
+  check('high-resolution masthead logo: no low-resolution warning', !items.some((i) => i.code === 'LOGO-RESOLUTION' && i.level === 'warning'), JSON.stringify(items.find((i) => i.code === 'LOGO-RESOLUTION')));
   check('empty frames reported as warnings', items.some((i) => i.code === 'EMPTY-FRAME' && i.level === 'warning'));
   check('colour output stated honestly (RGB, not PDF/X)', items.some((i) => i.code === 'COLOUR_RGB' && /not described as PDF\/X/.test(i.message)));
   check('report records PDF facts', rep?.results?.pdf?.pages === 4 && rep.results.pdf.allFontsEmbedded === true, JSON.stringify(rep?.results?.pdf?.fonts));

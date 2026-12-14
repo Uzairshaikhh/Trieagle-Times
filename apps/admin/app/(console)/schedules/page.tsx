@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth-context';
 import { errorMessage, useApi } from '@/lib/use-api';
 import { DeleteButton } from '@/components/DeleteButton';
 
-interface Schedule { id: string; daysOfWeek: number[]; deadlineTime: string; effectiveFrom: string; effectiveTo: string | null; isActive: boolean; publication: { name: string; language: string }; edition: { name: string } | null; template: { familyKey: string; name: string } | null }
+interface Schedule { id: string; daysOfWeek: number[]; halfMonthly?: boolean; deadlineTime: string; effectiveFrom: string; effectiveTo: string | null; isActive: boolean; publication: { name: string; language: string }; edition: { name: string } | null; template: { familyKey: string; name: string } | null }
 interface Pub { id: string; name: string; language: 'en' | 'hi'; frequency: string; editions: { id: string; name: string; isActive: boolean }[] }
 interface Tpl { id: string; familyKey: string; name: string; variants: { language: string }[] }
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -22,6 +22,8 @@ export default function SchedulesPage() {
   const { data: tpls } = useApi<Tpl[]>(manage ? '/templates' : null);
   const [pubId, setPubId] = useState('');
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5, 6, 7]);
+  // Trieagle Times is published twice a month (1–15 and 16–end), so that is the default.
+  const [half, setHalf] = useState(true);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const pub = pubs?.find((p) => p.id === pubId);
 
@@ -29,7 +31,7 @@ export default function SchedulesPage() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     try {
-      await api('/schedules', { method: 'POST', body: JSON.stringify({ publicationId: pubId, editionId: f.get('editionId'), templateId: f.get('templateId'), daysOfWeek: days, deadlineTime: f.get('deadlineTime'), effectiveFrom: f.get('effectiveFrom'), effectiveTo: f.get('effectiveTo') || null }) });
+      await api('/schedules', { method: 'POST', body: JSON.stringify({ publicationId: pubId, editionId: f.get('editionId'), templateId: f.get('templateId'), daysOfWeek: half ? [] : days, halfMonthly: half, deadlineTime: f.get('deadlineTime'), effectiveFrom: f.get('effectiveFrom'), effectiveTo: f.get('effectiveTo') || null }) });
       setMsg({ tone: 'success', text: 'Schedule saved. Issues are created automatically every morning for the next seven publishing days.' });
       await reload();
     } catch (err) {
@@ -38,8 +40,8 @@ export default function SchedulesPage() {
   }
   async function generate() {
     try {
-      const r = await api<{ created: string[] }>('/schedules/generate', { method: 'POST', body: JSON.stringify({ days: 7 }) });
-      setMsg({ tone: 'success', text: r.created.length ? `${r.created.length} issue(s) created for the coming week.` : 'All scheduled issues for the coming week already exist.' });
+      const r = await api<{ created: string[] }>('/schedules/generate', { method: 'POST', body: JSON.stringify({ days: 16 }) });
+      setMsg({ tone: 'success', text: r.created.length ? `${r.created.length} issue(s) created for the coming two weeks.` : 'All scheduled issues for the coming two weeks already exist.' });
     } catch (err) {
       setMsg({ tone: 'error', text: errorMessage(err) });
     }
@@ -47,7 +49,7 @@ export default function SchedulesPage() {
 
   return (
     <>
-      <PageHeader kicker="Newspaper" title="Publication schedules" description="Which editions publish on which days, with which template and page deadline. Draft issues are created automatically for the next seven publishing days." actions={manage && can('issues.create') && <Button variant="secondary" onClick={() => void generate()}>Create next week’s issues now</Button>} />
+      <PageHeader kicker="Newspaper" title="Publication schedules" description="Which editions publish when (twice a month: 1–15 and 16–end, or on chosen weekdays), with which template and page deadline. Draft issues are created automatically a week ahead." actions={manage && can('issues.create') && <Button variant="secondary" onClick={() => void generate()}>Create the coming issues now</Button>} />
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {manage && (
         <form onSubmit={create} className="mb-8 grid max-w-3xl gap-4 border border-border bg-warm p-5 md:grid-cols-2">
@@ -79,17 +81,21 @@ export default function SchedulesPage() {
           <Field label="Starts" name="effectiveFrom" type="date" required />
           <Field label="Ends (optional)" name="effectiveTo" type="date" />
           <fieldset className="md:col-span-2">
-            <legend className="mb-1 text-[13px] font-medium">Publishing days</legend>
-            <div className="flex flex-wrap gap-3 text-[13px]">
+            <legend className="mb-1 text-[13px] font-medium">How often</legend>
+            <div className="mb-2 flex flex-wrap gap-4 text-[13px]">
+              <label className="flex items-center gap-1.5"><input type="radio" name="cadence" checked={half} onChange={() => setHalf(true)} data-testid="cadence-half" /> Twice a month: 1–15 and 16–end of the month</label>
+              <label className="flex items-center gap-1.5"><input type="radio" name="cadence" checked={!half} onChange={() => setHalf(false)} /> On chosen days of the week</label>
+            </div>
+            {!half && <div className="flex flex-wrap gap-3 text-[13px]">
               {DAYS.map((d, i) => (
                 <label key={d} className="flex items-center gap-1">
                   <input type="checkbox" checked={days.includes(i + 1)} onChange={(e) => setDays((cur) => (e.target.checked ? [...cur, i + 1] : cur.filter((x) => x !== i + 1)))} /> {d}
                 </label>
               ))}
-            </div>
+            </div>}
           </fieldset>
           <div className="md:col-span-2">
-            <Button type="submit" disabled={!pubId || !days.length}>
+            <Button type="submit" disabled={!pubId || (!half && !days.length)}>
               Save schedule
             </Button>
           </div>
@@ -112,7 +118,7 @@ export default function SchedulesPage() {
             <tr key={s.id}>
               <td className={td}>{s.publication.name}</td>
               <td className={td}>{s.edition?.name ?? '—'}</td>
-              <td className={td}>{s.daysOfWeek.map((d) => DAYS[d - 1]).join(', ')}</td>
+              <td className={td}>{s.halfMonthly ? 'Twice a month (1–15, 16–end)' : s.daysOfWeek.map((d) => DAYS[d - 1]).join(', ')}</td>
               <td className={td}>{s.deadlineTime}</td>
               <td className={td}>{s.template ? `${s.template.familyKey} ${s.template.name}` : '—'}</td>
               <td className={td}>

@@ -27,8 +27,11 @@ export async function generateScheduledIssues(prisma: PrismaClient, days: number
     for (let d = 1; d <= days; d++) {
       const date = new Date(today.getTime() + d * 86_400_000);
       const iso = ((date.getUTCDay() + 6) % 7) + 1;
-      if (!s.daysOfWeek.includes(iso) || date < s.effectiveFrom || (s.effectiveTo && date > s.effectiveTo)) continue;
-      if (await prisma.newspaper.findFirst({ where: { editionId: s.editionId!, issueDate: date } })) continue;
+      // Twice a month: the 1st (covers 1–15) and the 16th (covers 16–end of month).
+      const runs = s.halfMonthly ? date.getUTCDate() === 1 || date.getUTCDate() === 16 : s.daysOfWeek.includes(iso);
+      if (!runs || date < s.effectiveFrom || (s.effectiveTo && date > s.effectiveTo)) continue;
+      if (await prisma.newspaper.findFirst({ where: { editionId: s.editionId!, language: s.publication.language, issueDate: { lte: date }, OR: [{ issueDate: date }, { periodEnd: { gte: date } }] } })) continue;
+      const periodEnd = s.halfMonthly ? new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + (date.getUTCDate() === 1 ? 0 : 1), date.getUTCDate() === 1 ? 15 : 0)) : null;
       const tv = await prisma.templateVersion.findFirst({ where: { templateId: s.templateId!, language: s.publication.language, isCurrent: true }, include: { pages: { orderBy: { pageIndex: 'asc' } } } });
       if (!tv) continue;
       const variant = variantSpecSchema.parse(tv.spec);
@@ -36,7 +39,7 @@ export async function generateScheduledIssues(prisma: PrismaClient, days: number
       const deadlineAt = new Date(date.getTime() - 86_400_000 + ((hh ?? 22) * 60 + (mm ?? 0) - 330) * 60_000);
       const id = await prisma.$transaction(async (tx) => {
         const issueNumber = ((await tx.newspaper.aggregate({ where: { editionId: s.editionId! }, _max: { issueNumber: true } }))._max.issueNumber ?? 0) + 1;
-        const n = await tx.newspaper.create({ data: { publicationId: s.publicationId, editionId: s.editionId!, language: s.publication.language, frequency: s.publication.frequency, issueDate: date, issueNumber, pageCount: variant.pages.length, templateVersionId: tv.id, deadlineAt, createdById: actorId } });
+        const n = await tx.newspaper.create({ data: { publicationId: s.publicationId, editionId: s.editionId!, language: s.publication.language, frequency: s.publication.frequency, issueDate: date, periodEnd, issueNumber, pageCount: variant.pages.length, templateVersionId: tv.id, deadlineAt, createdById: actorId } });
         await writeIssuePages(tx, n.id, variant, tv.pages.map((p) => p.id));
         await tx.auditLog.create({ data: { action: 'issue.create.scheduled', actorId, entityType: 'Newspaper', entityId: n.id, metadata: { date: date.toISOString().slice(0, 10) } } });
         return n.id;

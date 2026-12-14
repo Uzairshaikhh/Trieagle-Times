@@ -144,6 +144,8 @@ export interface Paged<T> {
 export interface EpaperCard {
   id: string;
   issueDate: string;
+  /** Last date the issue covers (e.g. 1–15 December); null for single-day issues. */
+  periodEnd?: string | null;
   issueNumber: number;
   volumeNumber: number | null;
   pageCount: number;
@@ -165,7 +167,7 @@ export interface EpaperIssue extends EpaperCard {
   publication: string;
   pages: { pageNumber: number; image: string; thumb: string; width: number | null; height: number | null }[];
   pdf: string | null;
-  previous: { id: string; issueDate: string; issueNumber: number }[];
+  previous: { id: string; issueDate: string; periodEnd?: string | null; issueNumber: number }[];
 }
 
 /** Running website ads for some slots; never breaks the page if ads cannot be loaded. */

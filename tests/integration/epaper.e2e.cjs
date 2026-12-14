@@ -116,7 +116,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   check('page image is the rendered page (not blank)', st.channels[0].stdev > 25 && st.channels[0].min < 40, `stdev ${st.channels[0].stdev.toFixed(1)}, min ${st.channels[0].min}`);
   const pdf = await call(iss.pdf.replace('/api/v1', ''));
   const facts = await inspectPdf(pdf.buf);
-  check('free reader PDF downloads (4 pages, fonts embedded)', pdf.status === 200 && facts.pages === 4 && facts.allFontsEmbedded && new RegExp(`attachment; filename="trieagle-times-thane-${ISSUE_DATE}\\.pdf"`).test(pdf.headers.get('content-disposition') ?? ''));
+  check('free reader PDF downloads (4 pages, fonts embedded)', pdf.status === 200 && facts.pages === 4 && facts.allFontsEmbedded && new RegExp(`attachment; filename="trieagle-times-thane-${ISSUE_DATE}(_to_\\d{4}-\\d{2}-\\d{2})?\\.pdf"`).test(pdf.headers.get('content-disposition') ?? ''));
   const arch = (await call('/epaper-archives', { token: sa })).json.items.find((a) => a.id === AID);
   check('views and downloads are counted', arch.downloadCount === 1 && arch.viewCount >= 1, `${arch.viewCount}/${arch.downloadCount}`);
   check('operations admin can see the archive list', (await call('/epaper-archives', { token: na })).status === 200);

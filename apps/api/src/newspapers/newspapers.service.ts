@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@trieagle/database';
 import { materializePage, variantSpecSchema, type VariantSpec } from '@trieagle/template-schema';
 import { bodyToParagraphs } from '@trieagle/validation';
-import { canEditIssue } from '@trieagle/shared';
+import { canEditIssue, defaultPeriodEnd, periodProblem } from '@trieagle/shared';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -103,6 +103,9 @@ export class NewspapersService {
     if (variant.language !== pub.language) throw new BadRequestException({ message: 'Template language does not match the publication', code: 'LANGUAGE_MISMATCH' });
     const issueDate = new Date(`${dto.issueDate}T00:00:00Z`);
     if (isNaN(+issueDate)) throw new BadRequestException({ message: 'Invalid issue date', code: 'INVALID_DATE' });
+    const periodEndIso = dto.periodEnd ?? defaultPeriodEnd(dto.issueDate);
+    const bad = periodProblem(dto.issueDate, periodEndIso);
+    if (bad) throw new BadRequestException({ message: bad, code: 'INVALID_PERIOD' });
     const issueNumber = dto.issueNumber ?? ((await this.prisma.newspaper.aggregate({ where: { editionId: edition.id }, _max: { issueNumber: true } }))._max.issueNumber ?? 0) + 1;
     if (await this.prisma.newspaper.findUnique({ where: { editionId_issueNumber: { editionId: edition.id, issueNumber } } }))
       throw new ConflictException({ message: `Issue No. ${issueNumber} already exists for ${edition.name}`, code: 'DUPLICATE_ISSUE_NUMBER' });
@@ -132,6 +135,7 @@ export class NewspapersService {
           language: pub.language,
           frequency: pub.frequency,
           issueDate,
+          periodEnd: new Date(`${periodEndIso}T00:00:00Z`),
           issueNumber,
           volumeNumber: dto.volumeNumber ?? null,
           title: dto.title ?? null,
@@ -204,7 +208,7 @@ export class NewspapersService {
     const pub = await this.prisma.publicationProfile.findFirst({ where: { publicationId: n.publicationId } }).catch(() => null);
     const cont = await this.continuationInfo(n.id, blocks);
     return {
-      issue: { id: n.id, language, issueLanguage: n.language, edition: edition ?? null, status: n.status, issueDate: n.issueDate, issueNumber: n.issueNumber, volumeNumber: n.volumeNumber, editable: u ? canEditIssue(n.status, u.permissions) : false, pageCount: n.pageCount, editionId: n.editionId, publicationId: n.publicationId },
+      issue: { id: n.id, language, issueLanguage: n.language, edition: edition ?? null, status: n.status, issueDate: n.issueDate, periodEnd: n.periodEnd, issueNumber: n.issueNumber, volumeNumber: n.volumeNumber, editable: u ? canEditIssue(n.status, u.permissions) : false, pageCount: n.pageCount, editionId: n.editionId, publicationId: n.publicationId },
       page: { id: p.id, pageNumber: p.pageNumber, role: p.role, label: p.label, language, templateVersionId: source?.id ?? null, widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid, background: p.background, revision: p.revision, autoLayout: p.autoLayout, autoBackup: rendition === 'web' ? p.autoLayoutBackup : null },
       palette: variant?.palette ?? {},
       typography: variant?.typography ?? {},

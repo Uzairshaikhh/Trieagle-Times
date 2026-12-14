@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { periodLabel } from '@trieagle/shared';
 import { notFound } from 'next/navigation';
 import { cx } from '@trieagle/ui';
 import { Shell, Pager } from '@/components/news/Shell';
@@ -10,7 +11,8 @@ import type { LanguageCode } from '@trieagle/shared';
 
 export const dynamic = 'force-dynamic';
 
-const longDate = (d: string, lang: LanguageCode) => new Intl.DateTimeFormat(lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
+// "1–15 December 2026" for an issue covering a range; the full date (with weekday) for a single day.
+const longDate = (e: { issueDate: string; periodEnd?: string | null }, lang: LanguageCode) => periodLabel(e.issueDate, e.periodEnd, lang === 'hi' ? 'hi' : 'en', { weekday: true });
 
 /** Today's date in India (YYYY-MM-DD): an issue is “today's paper” only on its own date. */
 const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -20,11 +22,11 @@ function Cover({ e, lang, big }: { e: EpaperCard; lang: LanguageCode; big?: bool
     <Link href={e.path} className="group block">
       <div className="overflow-hidden border border-border bg-white shadow-sm transition group-hover:shadow-md">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={e.cover} alt={`${e.edition.name} — ${longDate(e.issueDate, lang)}, ${lang === 'hi' ? 'पहला पृष्ठ' : 'front page'}`} loading="lazy" className="aspect-[1/1.42] w-full object-cover object-top" />
+        <img src={e.cover} alt={`${e.edition.name} — ${longDate(e, lang)}, ${lang === 'hi' ? 'पहला पृष्ठ' : 'front page'}`} loading="lazy" className="aspect-[1/1.42] w-full object-cover object-top" />
       </div>
       <div className={cx('mt-2', big ? 'text-[17px]' : 'text-[14px]')}>
         <div className="font-semibold group-hover:text-brand-red-fg">{e.edition.name}</div>
-        <div className="text-ink-2">{longDate(e.issueDate, lang)}</div>
+        <div className="text-ink-2">{longDate(e, lang)}</div>
         <div className="text-[12px] text-ink-3">{lang === 'hi' ? `अंक ${e.issueNumber} · ${e.pageCount} पृष्ठ` : `Issue ${e.issueNumber} · ${e.pageCount} pages`}</div>
       </div>
     </Link>
@@ -62,7 +64,7 @@ export default async function EpaperPage({ params, searchParams }: { params: Pro
           <>
             {!filtered && page === 1 && data.latest.length > 0 && (
               <section aria-labelledby="ep-latest" className="mb-10">
-                <h2 id="ep-latest" className="mb-4 font-serif text-[22px] font-bold">{data.latest.every((e) => e.issueDate.slice(0, 10) === todayIst()) ? (hi ? 'आज का अख़बार' : "Today's paper") : hi ? 'ताज़ा अंक' : 'Latest edition'}</h2>
+                <h2 id="ep-latest" className="mb-4 font-serif text-[22px] font-bold">{data.latest.every((e) => e.issueDate.slice(0, 10) <= todayIst() && (e.periodEnd ?? e.issueDate).slice(0, 10) >= todayIst()) ? (hi ? 'मौजूदा अंक' : 'Current issue') : hi ? 'ताज़ा अंक' : 'Latest edition'}</h2>
                 <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">{data.latest.map((e) => <Cover key={e.id} e={e} lang={lang} big />)}</div>
               </section>
             )}

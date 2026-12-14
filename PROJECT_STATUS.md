@@ -2,6 +2,15 @@
 
 _Last updated: 2026-12-06 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Newspaper issues cover a date range (2026-12-14): done, live
+- Trieagle Times is published twice a month. Each issue has "covers from" (issue_date) and "covers to" (new period_end); default 1–15 or 16–end of month, any range up to two months allowed.
+- Masthead, blue folio and folio print "1–15 December 2026" (Hindi: "1–15 दिसंबर 2026"); single-day issues (period_end null) print as before.
+- New issue form: from/to dates with quick 1–15 / 16–end buttons and a preview of the printed text. Issue page: "Change dates" until published (PUT /newspapers/:id/period).
+- Schedules: "Twice a month" (half_monthly) creates issues on the 1st and 16th; the default in the form.
+- Auto-fill only takes stories published up to the last covered day; print ad bookings for any covered date are offered; e-paper list/search/viewer show the range; a date search finds the issue covering it; PDF names carry the range.
+- Tests: tests/integration/issue-periods.e2e.cjs (15) + packages/shared issue-period.test.ts (5); newspaper suites re-run green.
+- Live note: the one existing issue (Mumbai, 7 Dec, in design) keeps its single date until the newsroom uses "Change dates".
+
 ## Website ads: smaller, framed, resized copies, beside-banner places (2026-12-09): done, live
 - Banners at most 728 × 130 px on computers (600 × 110 tablets, 90 px tall phones); side-column ads up to 300 × 600. Scaled evenly, never cropped.
 - No full-width grey band: each ad is a compact framed card its own size, label "Advertisement" under the corner.

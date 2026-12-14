@@ -10,7 +10,10 @@ const trimNull = ({ value }: { value: unknown }) => (typeof value === 'string' ?
 export class CreateIssueDto {
   @ApiProperty() @IsUUID('4') publicationId!: string;
   @ApiProperty() @IsUUID('4') editionId!: string;
-  @ApiProperty({ example: '2026-11-28' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) issueDate!: string;
+  /** First date the issue covers. */
+  @ApiProperty({ example: '2026-12-01' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) issueDate!: string;
+  /** Last date the issue covers; default = the 15th or the month's last day (1–15, 16–end). */
+  @ApiPropertyOptional({ example: '2026-12-15' }) @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) periodEnd?: string;
   @ApiProperty() @IsUUID('4') templateId!: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(999999) issueNumber?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(999) volumeNumber?: number;
@@ -18,6 +21,12 @@ export class CreateIssueDto {
   /** Any page count from 1 to ISSUE_MAX_PAGES; default = the template's own pages. */
   @ApiPropertyOptional({ example: 12 }) @IsOptional() @IsInt() @Min(1) @Max(ISSUE_MAX_PAGES) pageCount?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isSpecialEdition?: boolean;
+}
+
+/** Change the dates an issue covers (from–to). */
+export class IssuePeriodDto {
+  @ApiProperty({ example: '2026-12-16' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) issueDate!: string;
+  @ApiProperty({ example: '2026-12-31' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) periodEnd!: string;
 }
 
 export class PageEditDto {
@@ -175,6 +184,8 @@ export class ScheduleDto {
   @ApiProperty({ example: '2026-12-01' }) @Matches(/^\d{4}-\d{2}-\d{2}$/) effectiveFrom!: string;
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) effectiveTo?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+  /** Twice a month: issues on the 1st (1–15) and the 16th (16–end); the days of the week are not used. */
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() halfMonthly?: boolean;
 }
 export class GenerateDto {
   @ApiProperty({ example: 7 }) @IsInt() @Min(1) @Max(31) days!: number;

@@ -10,12 +10,12 @@ import { PageDesignPanel } from '@/components/PageDesignPanel';
 import { Notice, Select, StatusBadge } from '@/components/Kit';
 import { PageCanvas, pageProblems, usePageLayout } from '@/components/designer/PageCanvas';
 import { ApiError, api } from '@/lib/api-client';
-import { ISSUE_MAX_PAGES, PAGE_PURPOSES } from '@trieagle/shared';
+import { ISSUE_MAX_PAGES, PAGE_PURPOSES, defaultPeriodEnd, periodLabel } from '@trieagle/shared';
 import { useAuth } from '@/lib/auth-context';
 import type { DPage } from '@/lib/designer';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 
-interface Issue { id: string; editionId?: string; language: string; issueDate: string; issueNumber: number; status: string; editable: boolean; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; pages: { pageNumber: number; role: string; label?: string | null; revision: number }[] }
+interface Issue { id: string; editionId?: string; language: string; issueDate: string; periodEnd?: string | null; issueNumber: number; status: string; editable: boolean; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; pages: { pageNumber: number; role: string; label?: string | null; revision: number }[] }
 interface Ads { bookings: { id: string; bookingNumber: string; advertiser: string; pageNumber: number | null; placement: string | null; widthColumns: number | null; heightCm: number | null; status: string; hasApprovedCreative: boolean; placedIn: string | null }[]; zones: { id: string; name: string; pageNumber: number; widthMm: number; heightMm: number; placement: string; bookingId: string | null }[] }
 interface UserLite { id: string; displayName: string; status: string; roles: { key: string }[] }
 
@@ -94,7 +94,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
         title={`${data.edition.name} — No. ${data.issueNumber}`}
         description={
           <span>
-            {new Date(data.issueDate).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })} · {data.publication.name} · {data.templateVersion ? `${data.templateVersion.template.familyKey} ${data.templateVersion.template.name} v${data.templateVersion.version}` : 'no template'} · {data.pageCount} pages · <StatusBadge status={data.status} />
+            <IssueDates issue={data} onChanged={reload} /> · {data.publication.name} · {data.templateVersion ? `${data.templateVersion.template.familyKey} ${data.templateVersion.template.name} v${data.templateVersion.version}` : 'no template'} · {data.pageCount} pages · <StatusBadge status={data.status} />
             {wf?.deadlineAt && <> · deadline {fmtDateTime(wf.deadlineAt)}</>}
           </span>
         }
@@ -279,5 +279,41 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
       </section>
       <PrintPanel key={`${data.status}-${tick}`} issueId={id} status={data.status} currentVersion={wf?.currentVersion ?? 1} onChange={() => void reloadWf()} />
     </>
+  );
+}
+
+/** The dates the issue covers (e.g. 1–15 December 2026), with "Change dates" until it is published. */
+function IssueDates({ issue, onChanged }: { issue: Issue; onChanged: () => unknown }) {
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState(issue.issueDate.slice(0, 10));
+  const [to, setTo] = useState((issue.periodEnd ?? issue.issueDate).slice(0, 10));
+  const [err, setErr] = useState<string | null>(null);
+  const locked = issue.status === 'PUBLISHED' || issue.status === 'ARCHIVED';
+  return (
+    <span data-testid="issue-dates">
+      <strong>{periodLabel(issue.issueDate, issue.periodEnd, 'en')}</strong>
+      {!locked && issue.editable && !open && (
+        <button type="button" className="ml-2 text-navy underline" onClick={() => setOpen(true)}>Change dates</button>
+      )}
+      {open && (
+        <span className="ml-2 inline-flex flex-wrap items-center gap-2">
+          <input type="date" aria-label="Covers from" value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value) setTo(defaultPeriodEnd(e.target.value)); }} className="h-8 border border-border px-2" />
+          to
+          <input type="date" aria-label="Covers to" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="h-8 border border-border px-2" />
+          <Button size="sm" onClick={async () => {
+            setErr(null);
+            try {
+              await api(`/newspapers/${issue.id}/period`, { method: 'PUT', body: JSON.stringify({ issueDate: from, periodEnd: to }) });
+              setOpen(false);
+              await onChanged();
+            } catch (e) {
+              setErr(errorMessage(e));
+            }
+          }}>Save</Button>
+          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          {err && <span role="alert" className="text-danger">{err}</span>}
+        </span>
+      )}
+    </span>
   );
 }

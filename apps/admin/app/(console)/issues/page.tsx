@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState, type FormEvent } from 'react';
 import { Button, Field } from '@trieagle/ui';
-import { ISSUE_MAX_PAGES } from '@trieagle/shared';
+import { ISSUE_MAX_PAGES, defaultPeriodEnd, halfMonthOf, periodLabel } from '@trieagle/shared';
 import { PageHeader } from '@/components/PageHeader';
 import { LangBadge, Notice, Select, StatusBadge, td, th } from '@/components/Kit';
 import { api } from '@/lib/api-client';
@@ -14,7 +14,7 @@ import { DeleteButton } from '@/components/DeleteButton';
 
 interface Pub { id: string; name: string; language: 'en' | 'hi'; frequency: string; editions: { id: string; name: string; isActive: boolean }[] }
 interface Tpl { id: string; familyKey: string; name: string; category: string; description: string; pageCount?: number; page?: { widthMm: number; heightMm: number } | null; variants: { id: string; language: string; version: number }[] }
-interface Issue { id: string; language: string; issueDate: string; issueNumber: number; status: string; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; updatedAt: string }
+interface Issue { id: string; language: string; issueDate: string; periodEnd?: string | null; issueNumber: number; status: string; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; updatedAt: string }
 
 const tomorrow = () => new Date(Date.now() + 86400000 + 330 * 60000).toISOString().slice(0, 10);
 
@@ -33,6 +33,9 @@ function Issues() {
   const { data: issues, reload: reloadIssues } = useApi<Issue[]>('/newspapers');
   const [tplId, setTplId] = useState('');
   const [special, setSpecial] = useState(false);
+  // Each issue covers a range of dates: by default the half-month (1–15 or 16–end) around tomorrow.
+  const [from, setFrom] = useState(() => halfMonthOf(tomorrow()).start);
+  const [to, setTo] = useState(() => halfMonthOf(tomorrow()).end);
   const { data: pubs, reload: reloadPubs } = useApi<Pub[]>(can('issues.create') ? '/publications' : null);
   const { data: tpls } = useApi<Tpl[]>(can('issues.create') ? '/templates' : null);
   const [creating, setCreating] = useState(Boolean(preset));
@@ -67,7 +70,7 @@ function Issues() {
     try {
       const n = await api<{ id: string }>('/newspapers', {
         method: 'POST',
-        body: JSON.stringify({ publicationId: pubId, editionId: f.get('editionId'), issueDate: f.get('issueDate'), templateId: f.get('templateId'), pageCount: Number(f.get('pageCount')) || undefined, isSpecialEdition: f.get('special') === 'on', title: f.get('special') === 'on' ? String(f.get('title') || '') || null : null, ...(f.get('issueNumber') ? { issueNumber: Number(f.get('issueNumber')) } : {}), ...(f.get('volumeNumber') ? { volumeNumber: Number(f.get('volumeNumber')) } : {}) }),
+        body: JSON.stringify({ publicationId: pubId, editionId: f.get('editionId'), issueDate: from, periodEnd: to, templateId: f.get('templateId'), pageCount: Number(f.get('pageCount')) || undefined, isSpecialEdition: f.get('special') === 'on', title: f.get('special') === 'on' ? String(f.get('title') || '') || null : null, ...(f.get('issueNumber') ? { issueNumber: Number(f.get('issueNumber')) } : {}), ...(f.get('volumeNumber') ? { volumeNumber: Number(f.get('volumeNumber')) } : {}) }),
       });
       router.push(`/issues/${n.id}`);
     } catch (err) {
@@ -80,7 +83,7 @@ function Issues() {
       <PageHeader
         kicker="Newspaper"
         title="Issues"
-        description="Each issue is one edition on one date, built from a template in the publication's language. Open an issue to design its pages."
+        description="Each issue is one edition for a range of dates (usually 1–15 or 16–end of the month), built from a template in the publication's language. Open an issue to design its pages."
         actions={can('issues.create') && <Button onClick={() => setCreating((v) => !v)}>{creating ? 'Close' : 'New issue'}</Button>}
       />
       {creating && (
@@ -101,7 +104,24 @@ function Issues() {
               </option>
             ))}
           </Select>
-          <Field label="Issue date" name="issueDate" type="date" defaultValue={tomorrow()} required />
+          <div className="md:col-span-2" data-testid="issue-period">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label="Covers from" name="issueDate" type="date" value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value) setTo(defaultPeriodEnd(e.target.value)); }} required />
+              <Field label="Covers to" name="periodEnd" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} required />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+              <span className="text-ink-2">Quick choice:</span>
+              {from && [1, 16].map((d) => {
+                const start = `${from.slice(0, 8)}${d === 1 ? '01' : '16'}`;
+                return (
+                  <button key={d} type="button" className="rounded border border-border bg-white px-2 py-1 hover:border-navy" onClick={() => { setFrom(start); setTo(defaultPeriodEnd(start)); }}>
+                    {periodLabel(start, defaultPeriodEnd(start), 'en')}
+                  </button>
+                );
+              })}
+              {from && to && <span className="ml-auto font-medium">Printed on the paper as: {periodLabel(from, to, 'en')}</span>}
+            </div>
+          </div>
           <p className="self-end pb-2 text-[13px] md:col-span-2" data-testid="issue-language">
             Language: <strong>{pub ? (pub.language === 'hi' ? 'Hindi (हिंदी)' : 'English') : '—'}</strong> <span className="text-ink-2">· E-newspapers are made in English or Hindi only; each language has its own issues, pages and PDF.</span>
           </p>
@@ -170,7 +190,7 @@ function Issues() {
         <tbody>
           {issues?.map((n) => (
             <tr key={n.id}>
-              <td className={td}>{new Date(n.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</td>
+              <td className={td}>{periodLabel(n.issueDate, n.periodEnd, 'en')}</td>
               <td className={td}>
                 {n.edition.name} <LangBadge lang={n.language} />
                 <div className="text-[12px] text-ink-2">{n.publication.name}</div>
@@ -184,7 +204,7 @@ function Issues() {
                 <Link className="font-medium text-navy hover:underline" href={`/issues/${n.id}`}>
                   Open
                 </Link>{' '}
-                {(can('issues.archive') || can('issues.approve')) && <DeleteButton type="issue" id={n.id} name={`${n.edition.name} — ${new Date(n.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`} warn="All its pages, versions and PDFs are deleted too." onDeleted={() => void reloadIssues()} />}
+                {(can('issues.archive') || can('issues.approve')) && <DeleteButton type="issue" id={n.id} name={`${n.edition.name} — ${periodLabel(n.issueDate, n.periodEnd, 'en')}`} warn="All its pages, versions and PDFs are deleted too." onDeleted={() => void reloadIssues()} />}
               </td>
             </tr>
           ))}

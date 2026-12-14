@@ -1,5 +1,6 @@
 'use client';
 
+import { periodLabel } from '@trieagle/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Badge, Button, cx } from '@trieagle/ui';
@@ -9,7 +10,7 @@ import { useAuth } from '@/lib/auth-context';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 import { api } from '@/lib/api-client';
 
-interface Row { id: string; title: string; edition: string; language: string; issueDate: string; pageCount: number; template: string | null; status: string; version: number; reference: string | null; submittedBy: string | null; submittedAt: string | null; resubmission: boolean; updatedAt: string; priority: 'urgent' | 'high' | 'normal' | null; lastReview: { action: string; notes: string | null } | null }
+interface Row { id: string; title: string; edition: string; language: string; issueDate: string; periodEnd?: string | null; pageCount: number; template: string | null; status: string; version: number; reference: string | null; submittedBy: string | null; submittedAt: string | null; resubmission: boolean; updatedAt: string; priority: 'urgent' | 'high' | 'normal' | null; lastReview: { action: string; notes: string | null } | null }
 interface Pub { language: string; editions: { id: string; name: string }[] }
 
 const TABS = [
@@ -238,7 +239,7 @@ function NewspaperApprovals() {
                 </span>
               </td>
               <td className={td}>
-                {new Date(r.issueDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}
+                {periodLabel(r.issueDate, r.periodEnd, 'en')}
                 {r.priority && r.priority !== 'normal' && <Badge tone="red">{r.priority === 'urgent' ? 'due today' : 'due tomorrow'}</Badge>}
               </td>
               <td className={td}>

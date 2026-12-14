@@ -1,3 +1,4 @@
+import { periodLabel } from '@trieagle/shared';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Prisma } from '@trieagle/database';
@@ -10,6 +11,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { NewspapersService } from '../newspapers/newspapers.service.js';
 import { IssuesService } from '../newspapers/issues.service.js';
+
+/** '2026-12-01_to_2026-12-15' for a range, '2026-12-01' for a single day (file names). */
+const fileDates = (a: Date, b: Date | null) => (b && +b !== +a ? `${a.toISOString().slice(0, 10)}_to_${b.toISOString().slice(0, 10)}` : a.toISOString().slice(0, 10));
 
 export type PrintMode = 'proof' | 'print' | 'epaper';
 interface TokenPayload {
@@ -65,7 +69,7 @@ export class PrintService {
     if (!n) throw new NotFoundException();
     const pages = [];
     for (let i = 1; i <= n.pageCount; i++) pages.push(await this.papers.page(issueId, i, 'print'));
-    return { mode: t.m, cropMarks: t.c, slugMm: t.c ? SLUG_MM : 0, minPpi: this.env.PRINT_MIN_PPI, issue: { id: n.id, edition: n.edition.name, publication: n.publication.name, language: n.language, issueNumber: n.issueNumber, issueDate: n.issueDate, version: n.currentVersion }, pages };
+    return { mode: t.m, cropMarks: t.c, slugMm: t.c ? SLUG_MM : 0, minPpi: this.env.PRINT_MIN_PPI, issue: { id: n.id, edition: n.edition.name, publication: n.publication.name, language: n.language, issueNumber: n.issueNumber, issueDate: n.issueDate, periodEnd: n.periodEnd, version: n.currentVersion }, pages };
   }
 
   private async render(issueId: string, mode: PrintMode, cropMarks: boolean) {
@@ -75,7 +79,7 @@ export class PrintService {
     if (!first) throw new BadRequestException({ message: 'The issue has no pages', code: 'NO_PAGES' });
     const token = this.sign({ i: issueId, m: mode, c: cropMarks, v: n.currentVersion });
     const url = `${this.env.ADMIN_INTERNAL_URL.replace(/\/$/, '')}/print/${issueId}?token=${encodeURIComponent(token)}`;
-    const title = `${n.edition.name} — No. ${n.issueNumber} — ${n.issueDate.toISOString().slice(0, 10)}${mode === 'proof' ? ' — PROOF' : ''}`;
+    const title = `${n.edition.name} — No. ${n.issueNumber} — ${periodLabel(n.issueDate, n.periodEnd, 'en')}${mode === 'proof' ? ' — PROOF' : ''}`;
     const result = await exclusive(() =>
       renderPrintPdf({ url, title, subject: `Trieagle Times issue (version ${n.currentVersion})`, expectedPages: n.pageCount, geometry: { trimWidthMm: first.widthMm, trimHeightMm: first.heightMm, bleedMm: first.bleedMm, slugMm: cropMarks ? SLUG_MM : 0 } }),
     );
@@ -180,7 +184,7 @@ export class PrintService {
     const token = this.sign({ i: issueId, m: 'epaper', c: false, v: n.currentVersion });
     const url = `${this.env.ADMIN_INTERNAL_URL.replace(/\/$/, '')}/print/${issueId}?token=${encodeURIComponent(token)}`;
     const { images } = await exclusive(() => renderPageImages({ url, expectedPages: n.pageCount, widthPx: 1800, trimWidthMm: first.widthMm, bleedMm: first.bleedMm }));
-    const title = `${n.edition.name} — No. ${n.issueNumber} — ${n.issueDate.toISOString().slice(0, 10)} — e-paper`;
+    const title = `${n.edition.name} — No. ${n.issueNumber} — ${periodLabel(n.issueDate, n.periodEnd, 'en')} — e-paper`;
     const { result } = { result: await exclusive(() => renderPrintPdf({ url, title, subject: 'Trieagle Times e-paper (free)', expectedPages: n.pageCount, geometry: { trimWidthMm: first.widthMm, trimHeightMm: first.heightMm, bleedMm: first.bleedMm, slugMm: 0 } })) };
     const store = async (buf: Buffer, key: string, mime: string, kind: 'IMAGE' | 'PDF', w?: number, h?: number) => {
       await this.storage.put('media', key, buf, mime);
@@ -212,11 +216,11 @@ export class PrintService {
         textContent: text,
       });
     }
-    const pdfMediaId = await store(result.pdf, `${base}/${n.edition.slug}-${n.issueDate.toISOString().slice(0, 10)}.pdf`, 'application/pdf', 'PDF');
+    const pdfMediaId = await store(result.pdf, `${base}/${n.edition.slug}-${fileDates(n.issueDate, n.periodEnd)}.pdf`, 'application/pdf', 'PDF');
     const archive = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.epaperArchive.findUnique({ where: { newspaperId: issueId } });
       if (existing) await tx.epaperPage.deleteMany({ where: { archiveId: existing.id } });
-      const data = { publicationId: n.publicationId, editionId: n.editionId, language: n.language, frequency: n.frequency, issueDate: n.issueDate, issueNumber: n.issueNumber, volumeNumber: n.volumeNumber, pageCount: n.pageCount, pdfMediaId, coverMediaId: pages[0]!.thumbMediaId, status: 'DRAFT' as const, fileVersion: (existing?.fileVersion ?? 0) + 1 };
+      const data = { publicationId: n.publicationId, editionId: n.editionId, language: n.language, frequency: n.frequency, issueDate: n.issueDate, periodEnd: n.periodEnd, issueNumber: n.issueNumber, volumeNumber: n.volumeNumber, pageCount: n.pageCount, pdfMediaId, coverMediaId: pages[0]!.thumbMediaId, status: 'DRAFT' as const, fileVersion: (existing?.fileVersion ?? 0) + 1 };
       const a = existing ? await tx.epaperArchive.update({ where: { id: existing.id }, data }) : await tx.epaperArchive.create({ data: { ...data, newspaperId: issueId } });
       await tx.epaperPage.createMany({ data: pages.map((p) => ({ ...p, archiveId: a.id })) });
       return a;
@@ -269,7 +273,7 @@ export class PrintService {
     if (!e?.media) throw new NotFoundException();
     if (e.kind === 'PRINT' && !u.permissions.has('issues.export_print')) throw new ForbiddenException({ message: 'You cannot download print files', code: 'FORBIDDEN' });
     await this.audit.log({ action: 'issue.export.download', actorId: u.id, entityType: 'NewspaperExport', entityId: exportId, metadata: { kind: e.kind } });
-    const name = `${e.newspaper.edition.slug}-${e.newspaper.issueDate.toISOString().slice(0, 10)}-no${e.newspaper.issueNumber}-v${e.newspaperVersion}-${e.kind.toLowerCase()}.pdf`;
+    const name = `${e.newspaper.edition.slug}-${fileDates(e.newspaper.issueDate, e.newspaper.periodEnd)}-no${e.newspaper.issueNumber}-v${e.newspaperVersion}-${e.kind.toLowerCase()}.pdf`;
     return { stream: await this.storage.get('print', e.media.storageKey), name, size: Number(e.media.sizeBytes) };
   }
 }

@@ -56,7 +56,7 @@ export interface Profile {
 }
 
 export interface DPage {
-  issue: { id: string; language: Lang; issueLanguage?: Lang; edition?: { name: string; city: string | null } | null; status: string; issueDate: string; issueNumber: number; volumeNumber: number | null; editable: boolean; pageCount: number; editionId: string; publicationId: string };
+  issue: { id: string; language: Lang; issueLanguage?: Lang; edition?: { name: string; city: string | null } | null; status: string; issueDate: string; periodEnd?: string | null; issueNumber: number; volumeNumber: number | null; editable: boolean; pageCount: number; editionId: string; publicationId: string };
   page: { id: string; pageNumber: number; role: string; label?: string | null; language?: Lang; templateVersionId?: string | null; widthMm: number; heightMm: number; bleedMm: number; grid: { columns: number; gutterMm: number; rows: number; rowGutterMm: number; margins: { top: number; right: number; bottom: number; left: number } }; background: string | null; revision: number; autoLayout?: boolean; autoBackup?: { at: string; revision: number; blocks: AutoBackupBlock[] } | null };
   palette: Record<string, string>;
   typography: Record<string, TextStyleLike>;
