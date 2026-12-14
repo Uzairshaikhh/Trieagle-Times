@@ -2,6 +2,15 @@
 
 _Last updated: 2026-12-06 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Automatic page composition (2026-12-14): live
+- Designer composes a page by itself in Auto mode (page with at least one story opened; story placed/removed; continuation arriving). "Compose page" button re-runs it. Manual mode (Auto mode off) leaves a page alone.
+- Engine `packages/layout-engine/src/compose.ts` (`composePage`): keeps the selected design (grid, styles, masthead, adverts, each space's arrangement — photo beside / photo on top / headline-photo-text / text). Lead story complete first (text beside the photo, then across the full width under it; long headline across the top). Remaining spaces start where the space above ended; each gets the best approved story that fits COMPLETELY (never cut; editor's placed story kept if it fits; stable on re-run). Spare room → bigger photos (≤ natural size, ≤ ⅓ cropped), more open setting (≤ +18 % leading, paragraph space), pull quote (a sentence of the story); holes ≥ 15 mm → paper's own house ad (AD_ZONE `composeFiller`). Widow control under photos. Empty narrow spaces are merged into a neighbour.
+- Admin `apps/admin/lib/compose-page.ts` (planCompose/applyComposition, remembers each space's design in `props.composeDesign`); API `GET /newspapers/:id/pages/:n/compose-pool` (candidates with full text and photo sizes; stories continued to/from another page excluded).
+- Tests: compose.test.ts (8, Kalash p.1 geometry), tests/e2e/compose.e2e.cjs (72 checks: long lead small/large photo, short lead, many stories, nothing else fits, lead longer than page, Hindi; PDF via preflight has no overset).
+- Known limit: a story continued over 3+ pages can leave a few lines overset on its last part after the middle page is reopened (auto-layout.e2e: 3 checks) — one more "Continue article" fixes it; to be fixed.
+- Live fix same day: production image HOME=/tmp (Chromium print/e-paper PDFs failed to start).
+- Deploys now swap api/admin with no downtime (/root/swap-deploy.sh on the server).
+
 ## Import stories (admin) and newsroom feed (2026-12-14): done, live
 - Admin → Editorial → **Import stories** (/story-import, permission articles.create): load a prepared story file (JSON); each story is created as a DRAFT under the signed-in user with section, summary, sub-heading, body (headings/lists), tags (created if missing), SEO fields, incident date, featured/breaking flags and internal editorial notes. Headlines already in the newsroom are skipped (re-import is safe). Nothing is published.
 - Newsroom feed batches (researched, multi-source, verification notes, internal sources) are kept locally in newsroom-feed/ (git-ignored). Batch 1 (National/Politics/Maharashtra, 10) and Batch 2 (World/Business/Legal, 9) are combined in newsroom-feed/drafts-batch-1-2.json.
