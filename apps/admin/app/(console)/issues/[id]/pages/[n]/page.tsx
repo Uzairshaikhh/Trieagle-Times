@@ -113,7 +113,8 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
   // ── Automatic layout ──
   const measurerRef = useRef<DomMeasurer | null>(null);
   const [autoBusy, setAutoBusy] = useState<string | null>(null);
-  const [needPage, setNeedPage] = useState<string | null>(null);
+  /** A continuation chain that ran out of free story spaces: the page and space it stopped at. */
+  const [needPage, setNeedPage] = useState<{ page: number; group: string; label: string } | null>(null);
   const measurerFor = useCallback(async (d: DPage) => {
     await loadDesignFonts(d);
     measurerRef.current ??= new DomMeasurer(document, d.palette);
@@ -241,7 +242,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         try {
           res = await api<{ page: DPage; targetPage: number }>(`/newspapers/${id}/pages/${from}/continue`, { method: 'POST', body: JSON.stringify({ group, expectedRevision: rev, paragraph: f.result.split.paragraph, offset: f.result.split.offset, ...(want ? { targetPage: want } : {}) }) });
         } catch (e) {
-          if (e instanceof ApiError && e.code === 'NO_FREE_SPACE') return { hops, noRoom: true };
+          if (e instanceof ApiError && e.code === 'NO_FREE_SPACE') return { hops, noRoom: true, at: { page: from, group } };
           throw e;
         }
         if (from === pageNo) {
@@ -258,23 +259,23 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         from = res.targetPage;
         group = next.group.name;
       }
-      return { hops, noRoom: false };
+      return { hops, noRoom: false, at: null };
     },
     [id, pageNo, measurerFor, backup, send, fitOtherPage],
   );
 
   /** "Continue article" button. */
   const continueArticle = useCallback(
-    async (groupName: string, targetPage?: number) => {
+    async (groupName: string, targetPage?: number, fromPage = pageNo) => {
       setAutoBusy('Continuing the story…');
       setNeedPage(null);
       try {
-        const { hops, noRoom } = await continueChain(pageNo, groupName, targetPage);
-        if (noRoom) setNeedPage(groupName);
+        const { hops, noRoom, at } = await continueChain(fromPage, groupName, targetPage);
+        if (noRoom) setNeedPage({ page: at?.page ?? fromPage, group: at?.group ?? groupName, label: groupName });
         if (!hops.length && !noRoom) setStatus({ tone: 'success', text: 'The whole story fits on this page; nothing to continue.' });
         else if (hops.length) setStatus({ tone: noRoom ? 'info' : 'success', text: `Story continued on page ${hops.join(', then page ')}, with “Continued on page …” and “Continued from page …” lines.${noRoom ? ' The rest still needs a page with a free story space.' : ' The split follows any later change on this page.'}` });
       } catch (e) {
-        if (e instanceof ApiError && e.code === 'NO_FREE_SPACE') setNeedPage(groupName);
+        if (e instanceof ApiError && e.code === 'NO_FREE_SPACE') setNeedPage({ page: fromPage, group: groupName, label: groupName });
         else setStatus({ tone: 'error', text: errorMessage(e) });
       } finally {
         await load();
@@ -285,13 +286,14 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
   );
 
   const addPageAndContinue = useCallback(
-    async (groupName: string) => {
+    async (np: { page: number; group: string }) => {
       const d = dataRef.current;
       if (!d) return;
       try {
         await api(`/newspapers/${id}/pages`, { method: 'POST', body: JSON.stringify({ count: 1, after: d.issue.pageCount, kind: 'design' }) });
         await load();
-        await continueArticle(groupName, (d.issue.pageCount ?? 0) + 1);
+        // Continue from where the chain stopped (possibly a later page), onto the new last page.
+        await continueArticle(np.group, (d.issue.pageCount ?? 0) + 1, np.page);
       } catch (e) {
         setStatus({ tone: 'error', text: errorMessage(e) });
       }
@@ -579,11 +581,11 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
   }, [sel, editable, canProtected, update, send]);
 
   // ── Adding blocks ──
-  const add = (type: string, styleKey: string | null, w: number, h: number) => {
+  const add = (type: string, styleKey: string | null, w: number, h: number, y?: number) => {
     if (!data) return;
     const g = data.page.grid;
     const name = `${(BLOCK_LABEL[type] ?? type).toLowerCase().replace(/\s+/g, '-')}-${Math.floor(Math.random() * 900 + 100)}`;
-    void send([{ op: 'create', type, name, xMm: g.margins.left, yMm: g.margins.top + 20, widthMm: w, heightMm: h, styleKey: styleKey && data.typography[styleKey] ? styleKey : null }], null).then(() => {
+    void send([{ op: 'create', type, name, xMm: g.margins.left, yMm: y ?? g.margins.top + 20, widthMm: w, heightMm: h, styleKey: styleKey && data.typography[styleKey] ? styleKey : null }], null).then(() => {
       const created = dataRef.current?.blocks.find((b) => b.name === name);
       if (created) {
         setSelectedId(created.id);
@@ -645,6 +647,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
             <Button size="sm" variant="secondary" onClick={() => add('CAPTION', 'caption', colW * 2 + data.page.grid.gutterMm, 6)}>+ Caption</Button>
             <Button size="sm" variant="secondary" onClick={() => add('RULE', null, colW * 2 + data.page.grid.gutterMm, 2)}>+ Rule</Button>
             <Button size="sm" variant="secondary" onClick={() => add('AD_ZONE', null, colW * 3 + data.page.grid.gutterMm * 2, 60)}>+ Advertisement</Button>
+            <Button size="sm" variant="secondary" data-testid="add-folio" title="Page number, date and section strip (drag it where you want it)" onClick={() => add('FOLIO', 'folio', data.page.widthMm - data.page.grid.margins.left - data.page.grid.margins.right, 6, data.page.grid.margins.top)}>+ Folio</Button>
           </div>
         )}
         {editable && (
@@ -674,7 +677,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
       )}
       {needPage && (
         <div className="border-b border-warning bg-warning-tint px-4 py-2 text-[13px]" data-testid="need-page">
-          No later page has a free story space for the rest of “{needPage}”.{' '}
+          No later page has a free story space for the rest of “{needPage.label}”{needPage.page !== pageNo ? ` (from page ${needPage.page})` : ''}.{' '}
           <button className="font-semibold text-navy underline" onClick={() => void addPageAndContinue(needPage)}>Add a page at the end and continue there</button>{' '}
           <button className="ml-2 text-ink-2 underline" onClick={() => setNeedPage(null)}>Not now</button>
         </div>
@@ -856,7 +859,8 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
   const groupState = (() => {
     if (!group) return null;
     const flows = groupBlocks.filter((x) => x.type === 'TEXT_FLOW');
-    const head = flows.find((f) => !flows.some((o) => o.nextBlockId === f.id));
+    const heads = flows.filter((f) => !flows.some((o) => o.nextBlockId === f.id));
+    const head = heads.find((f) => f.content?.paragraphs?.length) ?? heads[0];
     const l = head ? layout.get(head.id) : undefined;
     const extras = ((head?.content?.props?.['extraPhotos'] as unknown[] | undefined) ?? []).length;
     const extrasOnPage = groupBlocks.filter((x) => x.type === 'IMAGE' && x.content?.props?.['extraPhoto']).length;
@@ -1221,7 +1225,8 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
 function WriteStory({ data, issueId, pageNo, group, blocks, onClose, onSaved }: { data: DPage; issueId: string; pageNo: number; group: string; blocks: DBlock[]; onClose: () => void; onSaved: (d: DPage) => void }) {
   const has = (t: string) => blocks.some((x) => x.type === t);
   const val = (t: string) => blocks.find((x) => x.type === t)?.content?.text ?? '';
-  const head = blocks.filter((x) => x.type === 'TEXT_FLOW').find((x) => !blocks.some((o) => o.nextBlockId === x.id));
+  const heads = blocks.filter((x) => x.type === 'TEXT_FLOW' && !blocks.some((o) => o.nextBlockId === x.id));
+  const head = heads.find((x) => x.content?.paragraphs?.length) ?? heads[0];
   const [photo, setPhoto] = useState<{ id: string; url: string | null; label: string } | null>(() => {
     const img = blocks.find((x) => x.type === 'IMAGE' && x.media);
     return img?.media ? { id: img.media.id, url: img.media.url, label: `${img.media.widthPx}×${img.media.heightPx}px` } : null;

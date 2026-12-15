@@ -530,6 +530,12 @@ export class IssuesService {
     const page = await this.prisma.newspaperPage.findFirst({ where: { newspaperId: id, pageNumber }, include: { blocks: true } });
     if (!page) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
     const lang = page.language ?? n.language;
+    // The design's own boxes for this page (blocks move once composed; the design does not).
+    let design: { name: string; xMm: number; yMm: number; widthMm: number; heightMm: number }[] = [];
+    const pageTpl = page.pageTemplateId ? await this.prisma.pageTemplate.findUnique({ where: { id: page.pageTemplateId }, include: { templateVersion: true } }) : null;
+    const variant = pageTpl ? variantSpecSchema.safeParse(pageTpl.templateVersion.spec).data : undefined;
+    const spec = variant?.pages[pageTpl!.pageIndex];
+    if (variant && spec) design = materializePage(variant, spec).blocks.map((b) => ({ name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm }));
     const since = new Date(Math.min(n.issueDate.getTime(), Date.now()) - 3 * 86_400_000);
     const until = n.periodEnd ? new Date(n.periodEnd.getTime() + 86_400_000) : null;
     const here = new Map<string, { group: string; priority: number }>();
@@ -558,6 +564,7 @@ export class IssuesService {
     const ordered = [...placed.sort((a, b) => here.get(a.id)!.priority - here.get(b.id)!.priority), ...others].slice(0, 40);
     return {
       language: lang,
+      design,
       stories: ordered.map((a) => ({
         id: a.id,
         headline: a.headline,

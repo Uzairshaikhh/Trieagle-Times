@@ -128,7 +128,9 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
   const blocks = input.map((b) => ({ ...b }));
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const flows = blocks.filter((b) => b.type === 'TEXT_FLOW');
-  const head = flows.find((f) => !flows.some((o) => o.nextId === f.id)) ?? flows[0];
+  // Several unlinked frames can qualify as the thread head: the one carrying the story's paragraphs wins.
+  const heads = flows.filter((f) => !flows.some((o) => o.nextId === f.id));
+  const head = heads.find((f) => (f.paragraphs?.length ?? 0) > 0) ?? heads.find((f) => f.nextId) ?? heads[0] ?? flows[0];
   const chain: AutoBlock[] = [];
   for (let cur = head, g = 0; cur && g < 50; cur = cur.nextId ? byId.get(cur.nextId) : undefined, g++) chain.push(cur);
   const paragraphs = (head?.paragraphs ?? []).filter((p) => p.text.trim());

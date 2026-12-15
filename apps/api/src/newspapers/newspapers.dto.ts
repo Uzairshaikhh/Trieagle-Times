@@ -68,7 +68,7 @@ const content = z
       .optional(),
   })
   .strict();
-export const CREATABLE_TYPES = ['AD_ZONE', 'HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'TEXT_FLOW', 'IMAGE', 'CAPTION', 'PULL_QUOTE', 'RULE', 'BOX', 'SECTION_LABEL', 'INDEX_BOX', 'BREAKING_STRIP'] as const;
+export const CREATABLE_TYPES = ['FOLIO', 'AD_ZONE', 'HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'TEXT_FLOW', 'IMAGE', 'CAPTION', 'PULL_QUOTE', 'RULE', 'BOX', 'SECTION_LABEL', 'INDEX_BOX', 'BREAKING_STRIP'] as const;
 export const pageOpSchema = z.discriminatedUnion('op', [
   z
     .object({

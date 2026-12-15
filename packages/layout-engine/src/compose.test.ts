@@ -128,6 +128,19 @@ describe('composePage — the publisher\'s design (Kalash, page 1)', () => {
     expect(r.stories.find((s) => s.storyId === 'PICK')!.group).toBe('story-img-4');
   });
 
+  it('with the design\'s photo box, every photo is set at that box size — never enlarged', () => {
+    const boxed = SLOTS.map((s) => (s.group === 'lead-side-2' ? { ...s, photoBox: { widthMm: 172.2, heightMm: 77.1 } } : { ...s, photoBox: { widthMm: s.rect.widthMm, heightMm: 67.7 } }));
+    const r = composePage(input([story('A', 6, [1000, 1400]), story('B', 3, [1600, 900]), story('C', 2, [900, 1200]), story('D', 2, null)], boxed), m);
+    const leadImg = r.stories.find((s) => s.storyId === 'A')!.blocks.find((b) => b.role === 'image')!;
+    expect(leadImg.rect.widthMm).toBeCloseTo(172.26, 0);
+    expect(leadImg.rect.heightMm).toBeCloseTo(77.1, 0);
+    for (const s of r.stories.filter((x) => x.storyId !== 'A')) {
+      const img = s.blocks.find((b) => b.role === 'image');
+      if (img) expect(img.rect.heightMm).toBeLessThanOrEqual(67.7 * (img.rect.widthMm / 84.3) + 0.5);
+    }
+    expect(overlaps(r)).toEqual([]);
+  });
+
   it('Hindi pages compose with Devanagari leading limits', () => {
     const hi = { ...input([story('A', 10, [1600, 900]), story('B', 3, null), story('C', 2, [1200, 800])]), lang: 'hi' as const };
     const r = composePage(hi, m);

@@ -41,7 +41,12 @@ export function storyGroups(data: DPage): StoryGroup[] {
   }
   return [...map.entries()].map(([name, blocks]) => {
     const flows = blocks.filter((b) => b.type === 'TEXT_FLOW');
-    const head = flows.find((f) => !flows.some((o) => o.nextBlockId === f.id)) ?? flows[0] ?? null;
+    // The thread head has no incoming link. When frames were unlinked (e.g. the composer used one
+    // frame), several qualify: the one holding the story's text wins, never an empty leftover frame.
+    const heads = flows.filter((f) => !flows.some((o) => o.nextBlockId === f.id));
+    const rank = (f: DBlock) => [(f.content?.paragraphs?.length ?? 0) > 0 ? 0 : 1, f.nextBlockId ? 0 : 1, f.isHidden ? 1 : 0, f.content?.thread?.order ?? 99];
+    const cmp = (a: DBlock, b: DBlock) => { const x = rank(a), y = rank(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i]! - y[i]!; return a.name.localeCompare(b.name); };
+    const head = [...heads].sort(cmp)[0] ?? flows[0] ?? null;
     const chain: DBlock[] = [];
     const byId = new Map(blocks.map((b) => [b.id, b]));
     for (let cur = head ?? undefined, g = 0; cur && g < 50; cur = cur.nextBlockId ? byId.get(cur.nextBlockId) : undefined, g++) chain.push(cur);

@@ -41,7 +41,10 @@ interface DesignOf {
   imageRight: boolean;
   photoRatio: number | null;
   hasKicker: boolean;
+  /** The design's photo box (the photo is set at this size). */
+  photoBox?: { widthMm: number; heightMm: number } | null;
 }
+type DesignBox = { name: string; xMm: number; yMm: number; widthMm: number; heightMm: number };
 interface Space {
   group: StoryGroup;
   slot: ComposeSlot;
@@ -54,7 +57,8 @@ interface Space {
 /** Template style for a block: the design's own style by key (not an earlier automatic size). */
 const designStyle = (b: DBlock | undefined, data: DPage): TextStyleLike | null => (b ? ((b.style?.key ? data.typography[b.style.key] : null) ?? styleFor(b, data.typography)) : null);
 
-function spaces(data: DPage): Space[] {
+function spaces(data: DPage, designBoxes: DesignBox[] = []): Space[] {
+  const boxByName = new Map(designBoxes.map((b) => [b.name, b]));
   const out: Space[] = [];
   for (const g of storyGroups(data)) {
     const core = g.blocks.filter((b) => !isExtra(b));
@@ -72,8 +76,23 @@ function spaces(data: DPage): Space[] {
     // The design's own arrangement of this space, remembered at the first composition (blocks
     // move afterwards), so composing again always starts from the same design.
     const saved = core.map((b) => b.content?.props?.['composeDesign'] as DesignOf | undefined).find(Boolean);
+    // Best source: the design itself (its boxes for this page, by block name).
+    const tpl = core.map((b) => ({ b, t: boxByName.get(b.name) })).filter((x): x is { b: DBlock; t: DesignBox } => Boolean(x.t));
+    const tImg = tpl.find((x) => x.b.type === 'IMAGE')?.t;
+    const tHead = tpl.find((x) => x.b.type === 'HEADLINE')?.t;
     let design: DesignOf;
-    if (saved) design = saved;
+    if (tpl.length && tHead) {
+      const rect = bbox(tpl.map((x) => x.t as unknown as DBlock));
+      let pattern: StoryPattern = 'text';
+      let imageRight = false;
+      if (tImg) {
+        if (overlapY(tImg, tHead) > tHead.heightMm * 0.5 && overlapX(tImg, tHead) < 1) {
+          pattern = 'side';
+          imageRight = tImg.xMm > tHead.xMm;
+        } else pattern = tImg.yMm < tHead.yMm ? 'imageTop' : 'stack';
+      }
+      design = { rect, pattern, imageRight, photoRatio: tImg ? tImg.widthMm / rect.widthMm : null, hasKicker: Boolean(core.find((b) => b.type === 'KICKER')), photoBox: tImg ? { widthMm: tImg.widthMm, heightMm: tImg.heightMm } : null };
+    } else if (saved) design = saved;
     else {
       const rect = bbox(core);
       let pattern: StoryPattern = 'text';
@@ -84,8 +103,11 @@ function spaces(data: DPage): Space[] {
           imageRight = img.xMm > head.xMm;
         } else pattern = img.yMm < head.yMm ? 'imageTop' : 'stack';
       }
-      design = { rect, pattern, imageRight, photoRatio: img ? img.widthMm / rect.widthMm : null, hasKicker: Boolean(core.find((b) => b.type === 'KICKER')) };
+      design = { rect, pattern, imageRight, photoRatio: img ? img.widthMm / rect.widthMm : null, hasKicker: Boolean(core.find((b) => b.type === 'KICKER')), photoBox: img ? { widthMm: img.widthMm, heightMm: img.heightMm } : null };
     }
+    // Rounded, so the stored copy compares equal next time (composing again changes nothing).
+    const q = (n: number) => Math.round(n * 100) / 100;
+    design = { ...design, rect: { xMm: q(design.rect.xMm), yMm: q(design.rect.yMm), widthMm: q(design.rect.widthMm), heightMm: q(design.rect.heightMm) }, photoRatio: design.photoRatio == null ? null : Math.round(design.photoRatio * 1000) / 1000, photoBox: design.photoBox ? { widthMm: q(design.photoBox.widthMm), heightMm: q(design.photoBox.heightMm) } : null };
     const { rect, pattern, imageRight } = design;
     const kicker = core.find((b) => b.type === 'KICKER');
     const caption = core.find((b) => b.type === 'CAPTION');
@@ -102,7 +124,7 @@ function spaces(data: DPage): Space[] {
       design,
       slot: contFrom
         ? { group: g.name, rect, pattern: 'text', hasKicker: false, styles, lead: false, fixed: true, storyId: `cont:${text.id}` }
-        : { group: g.name, rect, pattern, imageRight, photoRatio: design.photoRatio ?? undefined, hasKicker: design.hasKicker, styles, lead: !auto && kinds.has('lead') && priority <= 1, storyId: g.blocks.find((b) => b.articleId)?.articleId ?? null },
+        : { group: g.name, rect, pattern, imageRight, photoRatio: design.photoRatio ?? undefined, photoBox: design.photoBox ?? null, hasKicker: design.hasKicker, styles, lead: !auto && kinds.has('lead') && priority <= 1, storyId: g.blocks.find((b) => b.articleId)?.articleId ?? null },
       cont: contFrom ? { id: `cont:${text.id}`, headline: head.content?.text ?? '', paragraphs: (text.content?.paragraphs ?? []).map((x) => ({ text: x.text, kind: x.kind })), jumpTopMm: JUMP_MM } : null,
     });
   }
@@ -130,8 +152,8 @@ export interface ComposePlan {
   unplace: string[];
 }
 
-export function planCompose(data: DPage, pool: PoolStory[], m: Measurer): ComposePlan | null {
-  const sp = spaces(data);
+export function planCompose(data: DPage, pool: PoolStory[], m: Measurer, designBoxes: DesignBox[] = []): ComposePlan | null {
+  const sp = spaces(data, designBoxes);
   if (!sp.length) return null;
   const { columns: n, gutterMm, margins } = data.page.grid;
   const colW = (data.page.widthMm - margins.left - margins.right - gutterMm * (n - 1)) / n;
@@ -297,8 +319,8 @@ export function planCompose(data: DPage, pool: PoolStory[], m: Measurer): Compos
  * page as saved (null plan = the page has no spaces the composer arranges).
  */
 export async function applyComposition(issueId: string, d: DPage, m: Measurer, api: <T>(path: string, init?: RequestInit) => Promise<T>, debug = false): Promise<{ page: DPage; plan: ComposePlan | null; changed: boolean }> {
-  const pool = (await api<{ stories: PoolStory[] }>(`/newspapers/${issueId}/pages/${d.page.pageNumber}/compose-pool`)).stories;
-  const plan = planCompose(d, pool, m);
+  const res = await api<{ stories: PoolStory[]; design?: DesignBox[] }>(`/newspapers/${issueId}/pages/${d.page.pageNumber}/compose-pool`);
+  const plan = planCompose(d, res.stories, m, res.design ?? []);
   if (!plan) return { page: d, plan: null, changed: false };
   let cur = d;
   const save = async (ops: Op[]) => {

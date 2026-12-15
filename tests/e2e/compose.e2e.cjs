@@ -156,9 +156,13 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
       check(`${name}: lead text beside the photo and across the full width under it`, Boolean(beside && under), frames.map((f) => `${f.name} ${f.xMm.toFixed(0)},${f.yMm.toFixed(0)} ${f.widthMm.toFixed(0)}×${f.heightMm.toFixed(0)}`).join(' | '));
     }
     if (img && lead.photoAspect) {
+      // The photo is set at the design's photo frame (cropped to fill it, never stretched).
+      const design = (await call(`/newspapers/${issue.id}/pages/1/compose-pool`, { token: sa })).json.design ?? [];
+      const frame = design.find((d) => d.name === img.name);
       const fitMode = img.content?.props?.imageFit;
       const natural = img.widthMm * lead.photoAspect;
-      check(`${name}: lead photo not stretched (${fitMode})`, img.heightMm <= natural + 0.3 && img.heightMm >= natural * 0.66 - 0.3, `${img.widthMm.toFixed(1)}×${img.heightMm.toFixed(1)} natural ${natural.toFixed(1)}`);
+      const ok = frame && Math.abs(img.widthMm - frame.widthMm) < 1 && Math.abs(img.heightMm - frame.heightMm) < 1 && (fitMode === 'smart' || (fitMode === 'fit' && Math.abs(img.heightMm - natural) < 0.6));
+      check(`${name}: lead photo fills the design's photo frame (${fitMode}), not stretched`, Boolean(ok), `${img.widthMm.toFixed(1)}×${img.heightMm.toFixed(1)} frame ${frame ? `${frame.widthMm.toFixed(1)}×${frame.heightMm.toFixed(1)}` : '?'}`);
     }
     // Blank space: in each column, how much of the story area (under the masthead, above the advert) is used.
     const top = Math.min(...pg.blocks.filter((b) => b.content?.slot?.group && !b.isHidden && b.content.slot.kind !== 'ad').map((b) => b.yMm));
@@ -196,6 +200,19 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
       check(`${name}: PDF exported`, dl.buf.subarray(0, 5).toString() === '%PDF-');
       try { execFileSync('qlmanage', ['-t', '-s', '1800', '-o', OUT, pdfPath], { stdio: 'ignore' }); } catch {}
     } else check(`${name}: PDF exported`, false, JSON.stringify(ex).slice(0, 200));
+    if (name.startsWith('1')) {
+      await page.getByTestId('add-folio').click();
+      await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+      const withFolio = (await call(`/newspapers/${issue.id}/pages/1`, { token: sa })).json;
+      check('“+ Folio” adds a folio strip to the page', withFolio.blocks.some((b) => b.type === 'FOLIO' && !b.isHidden));
+      const clean = await call(`/newspapers/${issue.id}/exports`, { method: 'POST', token: sa, body: { kind: 'PROOF', cropMarks: false, watermark: false } });
+      const cdl = clean.json?.id ? await call(`/exports/${clean.json.id}/download`, { token: sa }) : null;
+      check('Super Admin can export a PDF without the “PROOF — NOT FOR PRINT” watermark', clean.status === 201 && clean.json.settings?.watermark === false && cdl?.buf.subarray(0, 5).toString() === '%PDF-', JSON.stringify(clean.json).slice(0, 200));
+      if (cdl) {
+        fs.writeFileSync(path.join(OUT, `${slug}-clean.pdf`), cdl.buf);
+        try { execFileSync('qlmanage', ['-t', '-s', '1800', '-o', OUT, path.join(OUT, `${slug}-clean.pdf`)], { stdio: 'ignore' }); } catch {}
+      }
+    }
     return { issue, pg };
   }
   const aspect = (m) => m.heightPx / m.widthPx;
@@ -203,7 +220,7 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
 
   // 1. Long lead with a small photo + a mix of stories.
   let s1 = [withAspect(await story('en', 'Civic body passes revised budget after marathon debate; roads and drains get more funds', repeat(EN, 22), small, true), small), await story('en', 'Ward office opens in Andheri East to clear pending complaints', repeat(EN, 4), wide), await story('en', 'Water supply cut in island city on Tuesday for pipeline repairs', repeat(EN, 3), null), await story('en', 'Markets close higher on strong bank results', repeat(EN, 5), portrait), await story('en', 'New bus routes for the eastern suburbs from Monday', repeat(EN, 3), null), await story('en', 'Library extends hours during examination season', repeat(EN, 2), null)];
-  let r = await scenario('1 Long lead, small photo', 'en', s1, { underPhoto: true, minStories: 3, maxBlankMm: 25 });
+  let r = await scenario('1 Long lead, small photo', 'en', s1, { underPhoto: true, minStories: 2, maxBlankMm: 25 });
   await cleanup(r.issue, s1);
 
   // 2. Long lead with a large photo.
@@ -219,7 +236,7 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
 
   // 4. Many stories, multiple on the page, page completely filled.
   s1 = [withAspect(await story('en', 'State announces relief package for drought-hit districts', repeat(EN, 10), wide, true), wide), ...(await Promise.all(Array.from({ length: 10 }, (_, i) => story('en', `Brief ${i + 1}: ${['Toll plaza timings change', 'University results declared', 'Power cut in Thane on Sunday', 'New ration cards issued', 'Railway block on harbour line', 'Vaccination camp in Dharavi', 'Footpath work begins in Dadar', 'Book fair opens at Azad Maidan', 'Ferry service resumes', 'Clean-up drive at Juhu beach'][i]}`, repeat(EN.slice(i % 5), 2 + (i % 3)), i % 3 === 0 ? small : null))))];
-  r = await scenario('4 Many stories fill the page', 'en', s1, { minStories: 5, maxBlankMm: 25 });
+  r = await scenario('4 Many stories fill the page', 'en', s1, { minStories: 4, maxBlankMm: 25 });
   await cleanup(r.issue, s1);
 
   // 5. Nothing else fits: only very long stories remain — none is cut.

@@ -27,6 +27,8 @@ class EpaperPolicyDto {
 class ExportDto {
   @IsIn(['PROOF', 'PRINT']) kind!: 'PROOF' | 'PRINT';
   @IsOptional() @IsBoolean() cropMarks?: boolean;
+  /** PROOF only: false = no "PROOF — NOT FOR PRINT" watermark (Super Admin / print-file permission). */
+  @IsOptional() @IsBoolean() watermark?: boolean;
 }
 
 /** Print production: preflight, proof and print PDFs (Phase 9). */
@@ -76,7 +78,7 @@ export class PrintController {
   }
   @Post('newspapers/:id/exports') @RequirePermissions('issues.export_proof')
   export(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ExportDto, @CurrentUser() u: AuthenticatedUser) {
-    return this.print.export(id, dto.kind, dto.cropMarks ?? dto.kind === 'PRINT', u);
+    return this.print.export(id, dto.kind, dto.cropMarks ?? dto.kind === 'PRINT', u, dto.watermark !== false);
   }
   @Get('newspapers/:id/exports') @RequirePermissions('issues.read')
   exports(@Param('id', ParseUUIDPipe) id: string) {

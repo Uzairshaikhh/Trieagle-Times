@@ -60,6 +60,8 @@ export interface ComposeSlot {
   imageRight?: boolean;
   /** Photo width ÷ space width in the design (side and stack patterns). */
   photoRatio?: number;
+  /** The design's photo box: the photo is set at this size (cropped to fit, never enlarged beyond it). */
+  photoBox?: { widthMm: number; heightMm: number } | null;
   /** Elements the design shows in this space (kicker, deck, byline are optional extras). */
   hasKicker?: boolean;
   styles: ComposeStyles;
@@ -229,11 +231,18 @@ function layoutStory(story: ComposeStory, slot: ComposeSlot, styles: ComposeStyl
    */
   function photo(px: number, y: number, pw: number, room: number, tune: Tune) {
     const natural = pw * aspect!;
-    let ph = Math.min(natural, Math.max(25, room * tune.photoShare));
-    if (tune.photoGrowMm > 0) ph = Math.min(natural, Math.max(ph, tune.photoGrowMm));
-    ph = Math.max(ph, Math.min(natural, natural * 0.66));
-    ph = Math.min(ph, room * 0.8);
-    const blocks: PlacedBlock[] = [{ role: 'image', rect: { xMm: px, yMm: y, widthMm: pw, heightMm: ph }, imageFit: ph < natural - 0.5 ? 'smart' : 'fit' }];
+    let ph: number;
+    if (slot.photoBox) {
+      // The design's photo box, at this width: the photo fills it (cropped around its subject).
+      ph = Math.min(slot.photoBox.heightMm * (pw / slot.photoBox.widthMm), room * 0.8);
+    } else {
+      ph = Math.min(natural, Math.max(25, room * tune.photoShare));
+      if (tune.photoGrowMm > 0) ph = Math.min(natural, Math.max(ph, tune.photoGrowMm));
+      ph = Math.max(ph, Math.min(natural, natural * 0.66));
+      ph = Math.min(ph, room * 0.8);
+    }
+    // The photo fills its frame: shown whole when the shapes match, otherwise cropped around its subject.
+    const blocks: PlacedBlock[] = [{ role: 'image', rect: { xMm: px, yMm: y, widthMm: pw, heightMm: ph }, imageFit: Math.abs(ph - natural) < 0.5 ? 'fit' : 'smart' }];
     let bottom = y + ph;
     if (story.caption?.trim() && styles.caption) {
       const ch = textH(story.caption, styles.caption, pw);
@@ -252,20 +261,22 @@ function layoutStory(story: ComposeStory, slot: ComposeSlot, styles: ComposeStyl
     let textTop: number;
     // A headline too long to sit beside the photo (it would push the text out) goes across the top.
     let effective = pattern;
+    // Columns of the design's photo box (when the design gives one).
+    const boxCols = slot.photoBox ? Math.max(1, Math.min(cols, Math.round((slot.photoBox.widthMm + gutter) / (colW + gutter)))) : null;
     if (pattern === 'side') {
       const ratio0 = slot.photoRatio ?? 0.6;
-      let pc0 = Math.min(cols - 1, Math.max(1, Math.round(cols * ratio0)));
-      while (pc0 > 1 && span(pc0) * aspect! > maxH * 0.75) pc0--;
-      const ph0 = Math.min(span(pc0) * aspect!, Math.max(25, maxH * tune.photoShare));
+      let pc0 = boxCols ? Math.min(cols - 1, boxCols) : Math.min(cols - 1, Math.max(1, Math.round(cols * ratio0)));
+      while (!boxCols && pc0 > 1 && span(pc0) * aspect! > maxH * 0.75) pc0--;
+      const ph0 = slot.photoBox ? slot.photoBox.heightMm * (span(pc0) / slot.photoBox.widthMm) : Math.min(span(pc0) * aspect!, Math.max(25, maxH * tune.photoShare));
       const budget = Math.max(18, ph0 * 0.45);
       const probe = headlineStyle(W - span(pc0) - gutter, tune, budget);
       if (probe.h > budget + 1) effective = 'stack';
     }
     if (effective === 'side') {
       const ratio = slot.photoRatio ?? 0.6;
-      let pc = Math.min(cols - 1, Math.max(1, Math.round(cols * ratio)));
-      // A tall (portrait) photo gets fewer columns so it is not cropped heavily.
-      while (pc > 1 && span(pc) * aspect! > maxH * 0.75) pc--;
+      let pc = boxCols ? Math.min(cols - 1, boxCols) : Math.min(cols - 1, Math.max(1, Math.round(cols * ratio)));
+      // A tall (portrait) photo gets fewer columns so it is not cropped heavily (no design box).
+      while (!boxCols && pc > 1 && span(pc) * aspect! > maxH * 0.75) pc--;
       const pw = span(pc);
       const sideW = W - pw - gutter;
       const px = slot.imageRight ? x + W - pw : x;
@@ -278,15 +289,15 @@ function layoutStory(story: ComposeStory, slot: ComposeSlot, styles: ComposeStyl
       const sideTextH = tune.sideOnly ? bottomEdge - hd.bottom : ph.bottom - hd.bottom;
       if (sideTextH >= bodyLine * 3) frames.push({ role: 'text1', rect: { xMm: sx, yMm: hd.bottom, widthMm: sideW, heightMm: Math.min(sideTextH, bottomEdge - hd.bottom) }, columns: cols - pc });
       textTop = tune.sideOnly && frames.length ? bottomEdge : Math.max(ph.bottom, hd.bottom) + PHOTO_GAP;
-    } else if (effective === 'stack' || (pattern === 'imageTop' && cols >= 2 && W * aspect! * 0.66 > maxH * 0.5)) {
+    } else if (effective === 'stack' || (pattern === 'imageTop' && !slot.photoBox && cols >= 2 && W * aspect! * 0.66 > maxH * 0.5)) {
       // Headline across, photo with text beside it, text across underneath. (A photo-on-top story
       // whose photo would be too tall for the room is set this way, with a narrower photo.)
       const hd = header(x, top, W, tune);
       blocks.push(...hd.blocks);
       const ratio = slot.photoRatio ?? 0.66;
-      let pc = cols >= 4 ? Math.min(cols - 1, Math.max(2, Math.round(cols * ratio))) : pattern === 'imageTop' ? Math.max(1, cols - 1) : cols;
+      let pc = boxCols ? Math.min(cols, boxCols) : cols >= 4 ? Math.min(cols - 1, Math.max(2, Math.round(cols * ratio))) : pattern === 'imageTop' ? Math.max(1, cols - 1) : cols;
       const room = maxH - (hd.bottom - top);
-      while (pc > 1 && span(pc) * aspect! * 0.66 > room * 0.55) pc--;
+      while (!boxCols && pc > 1 && span(pc) * aspect! * 0.66 > room * 0.55) pc--;
       const pw = span(pc);
       const ph = photo(x, hd.bottom, pw, maxH - (hd.bottom - top), tune);
       blocks.push(...ph.blocks);

@@ -115,9 +115,12 @@ export class PrintService {
   }
 
   /** PROOF (any time, watermarked) or PRINT (approved issue with a passed preflight of this version). */
-  async export(issueId: string, kind: 'PROOF' | 'PRINT', cropMarks: boolean, u: AuthenticatedUser) {
+  async export(issueId: string, kind: 'PROOF' | 'PRINT', cropMarks: boolean, u: AuthenticatedUser, watermark = true) {
     const n = await this.prisma.newspaper.findUnique({ where: { id: issueId } });
     if (!n) throw new NotFoundException();
+    // A clean PDF (no "PROOF — NOT FOR PRINT") is for the people who may sign off print files.
+    if (kind === 'PROOF' && !watermark && !u.permissions.has('issues.export_print') && !u.permissions.has('roles.manage'))
+      throw new ForbiddenException({ message: 'Only the Super Admin can make a PDF without the proof watermark', code: 'FORBIDDEN' });
     let reportId: string | null = null;
     if (kind === 'PRINT') {
       if (!u.permissions.has('issues.export_print')) throw new ForbiddenException({ message: 'You cannot export print files', code: 'FORBIDDEN' });
@@ -126,9 +129,9 @@ export class PrintService {
       if (!rep?.passed) throw new ConflictException({ message: 'Run preflight on this version first; print files are produced only after preflight passes.', code: 'PREFLIGHT_REQUIRED' });
       reportId = rep.id;
     }
-    const exp = await this.prisma.newspaperExport.create({ data: { newspaperId: issueId, newspaperVersion: n.currentVersion, kind, status: 'RUNNING', startedAt: new Date(), settings: { cropMarks, colour: 'RGB', boxes: 'Trim+Bleed' } as Prisma.InputJsonValue, preflightReportId: reportId, requestedById: u.id } });
+    const exp = await this.prisma.newspaperExport.create({ data: { newspaperId: issueId, newspaperVersion: n.currentVersion, kind, status: 'RUNNING', startedAt: new Date(), settings: { cropMarks, colour: 'RGB', boxes: 'Trim+Bleed', watermark: kind === 'PROOF' ? watermark : false } as Prisma.InputJsonValue, preflightReportId: reportId, requestedById: u.id } });
     try {
-      const { result } = await this.render(issueId, kind === 'PRINT' ? 'print' : 'proof', cropMarks);
+      const { result } = await this.render(issueId, kind === 'PRINT' || !watermark ? 'print' : 'proof', cropMarks);
       if (kind === 'PRINT' && result.preflight.items.some((i) => i.level === 'error')) throw new Error(`The page no longer passes preflight: ${result.preflight.items.filter((i) => i.level === 'error').map((i) => i.message).join(' ')}`);
       const mediaId = await this.saveFile(issueId, n.currentVersion, kind, result.pdf, u);
       await this.prisma.newspaperExport.update({ where: { id: exp.id }, data: { status: 'SUCCEEDED', mediaId, completedAt: new Date() } });

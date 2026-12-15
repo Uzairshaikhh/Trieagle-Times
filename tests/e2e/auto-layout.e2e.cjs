@@ -259,7 +259,9 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
   for (; added < 4 && (await page.locator('[data-testid="need-page"]').isVisible()); added++) {
     await page.getByRole('button', { name: 'Add a page at the end and continue there' }).click();
     await page.locator('[data-testid="need-page"]').waitFor({ state: 'detached', timeout: 30000 }).catch(() => {});
-    await Promise.race([page.getByText(/Story continued on page/).waitFor({ timeout: 120000 }), page.locator('[data-testid="need-page"]').waitFor({ timeout: 120000 })]);
+    // Wait until the designer has finished continuing (the toolbar is enabled again).
+    await page.waitForFunction(() => document.querySelector('[data-testid="compose-page"]')?.disabled === true, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('[data-testid="compose-page"]')?.disabled === false, null, { timeout: 180000 });
   }
   if (added) check(`when no later page had room, the designer offered to add a page (${added} added)`, !(await page.locator('[data-testid="need-page"]').isVisible()));
   await settle();

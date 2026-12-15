@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth-context';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 
 interface Report { id: string; newspaperVersion: number; passed: boolean; errorCount: number; warningCount: number; createdAt: string; results: { items: { level: 'error' | 'warning' | 'info'; code: string; message: string; page?: number }[] } }
-interface Export { id: string; kind: 'PROOF' | 'PRINT'; status: string; newspaperVersion: number; queuedAt: string; errorMessage: string | null; media: { sizeBytes: number } | null }
+interface Export { id: string; kind: 'PROOF' | 'PRINT'; settings?: { watermark?: boolean } | null; status: string; newspaperVersion: number; queuedAt: string; errorMessage: string | null; media: { sizeBytes: number } | null }
 
 /** Preflight, proofs and print files for one issue (Phase 9). */
 export function PrintPanel({ issueId, status, currentVersion, onChange }: { issueId: string; status: string; currentVersion: number; onChange: () => void }) {
@@ -61,6 +61,11 @@ export function PrintPanel({ issueId, status, currentVersion, onChange }: { issu
             Make proof PDF
           </Button>
         )}
+        {(can('issues.export_print') || can('roles.manage')) && (
+          <Button size="sm" variant="secondary" disabled={!!busy} data-testid="clean-pdf" title="The same pages without the “PROOF — NOT FOR PRINT” watermark" onClick={() => void run('Making a PDF without watermark', () => api(`/newspapers/${issueId}/exports`, { method: 'POST', body: JSON.stringify({ kind: 'PROOF', cropMarks: false, watermark: false }) }), 'PDF without watermark ready — download it below.')}>
+            Make PDF without watermark
+          </Button>
+        )}
         {can('issues.export_print') && ['PUBLISHED', 'ARCHIVED'].includes(status) && (
           <Button size="sm" variant="secondary" disabled={!!busy || !current?.passed} title={current?.passed ? '' : 'Needs a passed preflight of this version'} onClick={() => void run('Making the print PDF again', () => api(`/newspapers/${issueId}/exports`, { method: 'POST', body: JSON.stringify({ kind: 'PRINT', cropMarks: true }) }), 'Print PDF ready.')}>
             Regenerate final PDF
@@ -95,7 +100,7 @@ export function PrintPanel({ issueId, status, currentVersion, onChange }: { issu
               {e.status === 'SUCCEEDED' ? (
                 can(e.kind === 'PRINT' ? 'issues.export_print' : 'issues.export_proof') ? (
                   <button className="font-medium text-navy hover:underline" onClick={() => void download(e)}>
-                    {e.kind === 'PRINT' ? 'Download final PDF' : 'Download proof PDF'}
+                    {e.kind === 'PRINT' ? 'Download final PDF' : e.settings?.watermark === false ? 'Download PDF (no watermark)' : 'Download proof PDF'}
                     {e.media ? ` (${(e.media.sizeBytes / 1048576).toFixed(1)} MB)` : ''}
                   </button>
                 ) : (
