@@ -270,7 +270,7 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
   const toPage = head.jump?.toPage;
   check('continued on a later page', toPage > 1, String(toPage));
   check('the continued story keeps the design body size', head.style.text.fontSizePt >= (headBase.style?.text?.fontSizePt ?? 9.5) - 0.01, String(head.style.text.fontSizePt));
-  check('a continued story shows no “lines overset” tag', (await page.locator('[data-block="lead-text-2"]').getByText(/lines overset/).count()) === 0 && (await page.locator('[data-block="lead-text-1"]').getByText(/lines overset/).count()) === 0);
+  check('a continued story shows no “lines overset” tag', (await page.locator('[data-block="lead-text-2"]').getByTestId("overset-tag").count()) === 0 && (await page.locator('[data-block="lead-text-1"]').getByTestId("overset-tag").count()) === 0);
   check('jump line on page 1: “Continued on page N”', (await page.locator('[data-jump="to"]').innerText()).trim() === `Continued on page ${toPage}`);
   const e1 = (await errorsInChecks()).filter((e) => /overset|overlap|continuation/i.test(e));
   check('page 1: no overset, overlap or continuation errors', e1.length === 0, e1.join(' | '));

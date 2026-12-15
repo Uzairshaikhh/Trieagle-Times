@@ -1,5 +1,6 @@
 import type { FitResult, Frame, Lang, LineBox, Measurer, Overflow, Paragraph, PlacedColumn, PlacedRun, TextStyleLike, FlowResult } from './types.js';
 
+
 export const PT_PER_MM = 72 / 25.4;
 const EPS = 0.01;
 
@@ -9,6 +10,13 @@ export interface FlowOptions {
   dropCap?: boolean;
   /** Minimum lines of a paragraph left at the foot of a column or carried to the next (default 2). */
   minLines?: number;
+  /**
+   * Newspaper column finish (default true): the story's last frame is balanced (its columns share
+   * the text evenly instead of the last column running short), and columns of a frame that end a
+   * line or two above their neighbours get the difference as tiny extra space between paragraphs,
+   * so every column ends on the same line.
+   */
+  balance?: boolean;
 }
 
 /** Splits a frame into its internal columns. */
@@ -38,11 +46,87 @@ export const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/u).leng
  * control. Whatever does not fit is reported in `overflow`; nothing is dropped.
  */
 export function flowText(paragraphs: Paragraph[], frames: Frame[], style: TextStyleLike, measurer: Measurer, opts: FlowOptions): FlowResult {
+  const cache = new Map<string, LineBox[]>();
+  const first = flowCore(paragraphs, frames, style, measurer, opts, cache);
+  if (opts.balance === false || first.overflow || !frames.length) return first;
+  // 1. Balance the last frame that holds text: the smallest column height (in whole lines) at
+  //    which the whole story still fits. Frame sizes are unchanged; only where the lines go.
+  //    Widow/orphan rules are relaxed only when they alone stop the columns from evening out.
+  const leading = style.leadingPt;
+  const used = new Set(first.columns.filter((c) => c.linesUsed > 0).map((c) => c.frameId));
+  const li = frames.map((f) => used.has(f.id)).lastIndexOf(true);
+  const lastFrame = li >= 0 ? frames[li]! : null;
+  const spread = (r: FlowResult) => {
+    const cols = r.columns.filter((c) => c.frameId === lastFrame?.id);
+    return cols.length ? Math.max(...cols.map((c) => c.linesUsed)) - Math.min(...cols.map((c) => c.linesUsed)) : 0;
+  };
+  let best = first;
+  if (lastFrame && Math.max(1, Math.floor(lastFrame.columns ?? 1)) > 1) {
+    const fullLines = Math.floor((lastFrame.heightMm * PT_PER_MM + EPS) / leading);
+    const real = new Map(first.columns.map((c) => [`${c.frameId}|${c.column}`, c]));
+    const balanced = (o: FlowOptions): FlowResult | null => {
+      const attempt = (lines: number) => {
+        const fr = frames.map((f, i) => (i === li ? { ...f, heightMm: (lines * leading) / PT_PER_MM + 0.001 } : f)).slice(0, li + 1);
+        return flowCore(paragraphs, fr, style, measurer, o, cache);
+      };
+      let lo = 1;
+      let hi = fullLines;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (attempt(mid).overflow) lo = mid + 1;
+        else hi = mid;
+      }
+      if (hi >= fullLines) return null;
+      const r = attempt(hi);
+      if (r.overflow) return null;
+      // Report the real frame size and capacity (fill/“short for its space” checks stay honest).
+      const cols = [...r.columns.map((c) => ({ ...c, heightMm: real.get(`${c.frameId}|${c.column}`)?.heightMm ?? c.heightMm, lineCapacity: real.get(`${c.frameId}|${c.column}`)?.lineCapacity ?? c.lineCapacity })), ...first.columns.slice(r.columns.length).map((c) => ({ ...c, runs: [], linesUsed: 0 }))];
+      return { ...first, columns: cols };
+    };
+    best = balanced(opts) ?? first;
+    if (spread(best) > 1) {
+      const relaxed = balanced({ ...opts, minLines: 1 });
+      if (relaxed && spread(relaxed) < spread(best)) best = relaxed;
+    }
+  }
+  // 2. Column finish: within each frame, a column that ends above the longest one gets the
+  //    difference — first as small extra space at its paragraph breaks (≤ ½ line each), the rest
+  //    as slightly more open line spacing in that column (≤ 15 %). Never more: a gap that needs
+  //    more is left as it is rather than distorting the type.
+  const paraSpace = style.paragraphSpacePt ?? 0;
+  const usedPt = (c: PlacedColumn) => c.runs.reduce((h, r) => h + r.spaceBeforePt + r.lineCount * leading, 0);
+  const byFrame = new Map<string, PlacedColumn[]>();
+  for (const c of best.columns) byFrame.set(c.frameId, [...(byFrame.get(c.frameId) ?? []), c]);
+  for (const cols of byFrame.values()) {
+    if (cols.length < 2) continue;
+    const target = Math.max(...cols.map(usedPt));
+    for (const c of cols) {
+      const gap = target - usedPt(c);
+      if (gap <= EPS || !c.runs.length) continue;
+      const breaks = c.runs.filter((r, i) => i > 0 && r.isParagraphStart);
+      const perLineMax = leading * 0.15;
+      const atBreaks = Math.min(gap, breaks.length * leading * 0.5);
+      const rest = gap - atBreaks;
+      if (rest > perLineMax * c.linesUsed + EPS) continue;
+      if (breaks.length && atBreaks > EPS) {
+        const add = Math.round((atBreaks / breaks.length) * 100) / 100;
+        for (const r of breaks) r.spaceBeforePt = Math.round((r.spaceBeforePt + add) * 100) / 100;
+      }
+      if (rest > EPS && c.linesUsed > 0) {
+        const extra = Math.round((rest / c.linesUsed) * 1000) / 1000;
+        for (const r of c.runs) r.extraLeadingPt = extra;
+      }
+    }
+  }
+  return best;
+}
+
+/** Measured lines per paragraph/offset/width: shared by the balancing attempts of one flow. */
+function flowCore(paragraphs: Paragraph[], frames: Frame[], style: TextStyleLike, measurer: Measurer, opts: FlowOptions, cache: Map<string, LineBox[]>): FlowResult {
   const minLines = Math.max(1, opts.minLines ?? 2);
   const leading = style.leadingPt;
   const paraSpace = style.paragraphSpacePt ?? 0;
   const warnings: string[] = [];
-  const cache = new Map<string, LineBox[]>();
   const paras = paragraphs.filter((p) => p.text.trim().length > 0);
 
   const dropCapLines = opts.dropCap ? Math.max(0, style.dropCapLines ?? 0) : 0;

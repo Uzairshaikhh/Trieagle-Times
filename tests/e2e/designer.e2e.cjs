@@ -111,7 +111,10 @@ const doc = (...ps) => ({ type: 'doc', content: ps.map((t) => ({ type: 'paragrap
   check('headline fitted within its style limits (28–66 pt)', parseFloat(fs1) >= 28 * 4 / 3 - 0.5 && parseFloat(fs1) <= 66 * 4 / 3 + 0.5, fs1);
   check('photo placed', await page.locator('[data-block="lead-image"] img').isVisible());
   check('body text flows into both lead frames', (await page.locator('[data-block="lead-text-1"] p').count()) > 0 && (await page.locator('[data-block="lead-text-2"] p').count()) > 0);
-  check('overset text flagged on the last frame', await page.locator('[data-block="lead-text-2"]').getByText(/lines overset/).isVisible());
+  check('overset text flagged on the last frame', await page.locator('[data-block="lead-text-2"]').getByTestId("overset-tag").isVisible());
+  check('problem bar at the top names the overset box', (await page.getByTestId('problem-bar').innerText().catch(() => '')).includes('overset'));
+  await page.getByTestId('show-problem').first().click();
+  check('“Show it” selects the box with the problem', (await page.locator('aside[aria-label="Inspector"]').innerText()).includes('lead-text'));
   check('overset listed in the checks panel', await page.getByRole('button', { name: /story overset by \d+ line/ }).isVisible());
   // WYSIWYG: every rendered column stays inside its frame (nothing silently clipped or spilling).
   const spill = await page.evaluate(() =>

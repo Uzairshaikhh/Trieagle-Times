@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Badge, Button, cx } from '@trieagle/ui';
 import { Notice } from '@/components/Kit';
 import { api } from '@/lib/api-client';
+import { problemHref } from '@/lib/problem-link';
 import { errorMessage, fmtDateTime } from '@/lib/use-api';
 
 export interface Workflow {
@@ -41,7 +42,7 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
   const [notes, setNotes] = useState('');
   const [pages, setPages] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ tone: 'error' | 'success' | 'info'; text: string; details?: { message: string; page?: number }[] } | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'error' | 'success' | 'info'; text: string; details?: { message: string; page?: number; block?: string }[] } | null>(null);
   const [receipt, setReceipt] = useState<{ reference: string | null; at: string; by: string | null } | null>(null);
   const idx = PATH.findIndex(([s]) => s === wf.status);
   const errors = wf.checks.filter((c) => c.level === 'error');
@@ -61,7 +62,7 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
         setMsg(null);
       } else setMsg({ tone: 'success', text: action === 'approve_publish' ? 'Approved and published. The final PDF is ready below; the submitting admin has been notified.' : action === 'request_corrections' ? 'Corrections requested. The admin has been notified and can edit and resubmit.' : action === 'reject' ? 'Issue rejected. The admin has been notified.' : 'Done.' });
     } catch (e) {
-      const body = (e as { body?: { details?: { message: string; page?: number }[] } }).body;
+      const body = (e as { body?: { details?: { message: string; page?: number; block?: string }[] } }).body;
       setMsg({ tone: 'error', text: errorMessage(e).split(':')[0] ?? 'Failed', details: body?.details });
     } finally {
       setBusy(false);
@@ -99,7 +100,18 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
           {msg.details && msg.details.length > 0 && (
             <ul className="mt-1 list-disc pl-5">
               {msg.details.map((d, i) => (
-                <li key={i}>{d.page ? `p. ${d.page}: ` : ''}{d.message}</li>
+                <li key={i}>
+                  {d.page ? `p. ${d.page}: ` : ''}
+                  {d.message}
+                  {d.page ? (
+                    <>
+                      {' '}
+                      <Link className="font-semibold text-navy underline" href={problemHref(issue.id, d.page, d.block)} data-testid="go-to-problem">
+                        Show on page {d.page} →
+                      </Link>
+                    </>
+                  ) : null}
+                </li>
               ))}
             </ul>
           )}

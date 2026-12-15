@@ -87,6 +87,8 @@ export interface PlacedRun {
   indentFirst: boolean;
   /** Drop cap on this run (first paragraph only). */
   dropCap?: { lines: number; widthMm: number };
+  /** Column finish: this column's lines are set this much more openly (pt) so it ends level with its neighbours. */
+  extraLeadingPt?: number;
 }
 
 export interface PlacedColumn {

@@ -225,7 +225,12 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
         if (head !== '%PDF-' || !/-clean\.pdf$/.test(d?.suggestedFilename() ?? '')) uiOk = false;
       }
       check('admin “Download PDF (no watermark)” button downloads the file (also when clicked again)', uiOk);
-      await page.goto(`${ADMIN}/issues/${issue.id}/pages/1`);
+      // A problem's “Show on page” link opens the designer with that block selected.
+      const target = (await call(`/newspapers/${issue.id}/pages/1`, { token: sa })).json.blocks.find((b) => b.type === 'TEXT_FLOW' && !b.isHidden);
+      await page.goto(`${ADMIN}/issues/${issue.id}/pages/1?block=${encodeURIComponent(target.name)}`);
+      const shown = await page.getByText(`Showing “${target.name}”`).waitFor({ timeout: 60000 }).then(() => true).catch(() => false);
+      const inspected = shown && (await page.locator('aside[aria-label="Inspector"]').innerText().catch(() => '')).includes(target.name);
+      check('“Show on page” link: the designer opens with the problem block selected', shown && inspected, target.name);
     }
     return { issue, pg };
   }

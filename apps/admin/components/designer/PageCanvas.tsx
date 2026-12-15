@@ -586,14 +586,14 @@ export function PageCanvas({ data, layout, zoom, guides = true, selectedId, inte
                     zIndex: bad || selected ? 50 + blk.zIndex : blk.zIndex, // problems are drawn on top so overflow is never hidden
                     opacity: blk.isHidden ? 0.25 : 1,
                     cursor: interactive ? (blk.isLocked || (blk.isProtected && !canEditProtected) ? 'default' : 'move') : undefined,
-                    outline: selected ? '0.5mm solid #2a78d6' : bad ? '0.5mm solid #C60202' : undefined,
+                    outline: selected ? '0.5mm solid #2a78d6' : bad ? '1mm solid #C60202' : undefined,
                     outlineOffset: '0.3mm',
                   }}
                 >
                   <BlockBody b={blk} l={l} data={data} />
                   {l?.kind === 'flow' && l.overflow && !l.continued && (
-                    <span data-designer-only title="Overset text" style={{ position: 'absolute', right: 0, bottom: '-4mm', background: '#C60202', color: '#fff', fontFamily: 'Inter Variable, sans-serif', fontSize: '7pt', padding: '0.3mm 1.2mm', zIndex: 200 }}>
-                      +{l.overflow.lines} lines overset
+                    <span data-designer-only data-testid="overset-tag" title="This text does not fit its box: shorten it, fit it, or continue it on another page" style={{ position: 'absolute', right: 0, bottom: 0, background: '#C60202', color: '#fff', fontFamily: 'Inter Variable, sans-serif', fontSize: '10pt', fontWeight: 700, padding: '0.8mm 2mm', boxShadow: '0 0 0 0.6mm #fff', zIndex: 200 }}>
+                      ⚠ {l.overflow.lines} line{l.overflow.lines === 1 ? '' : 's'} do{l.overflow.lines === 1 ? 'es' : ''} not fit
                     </span>
                   )}
                   {selected && interactive && !blk.isLocked && (!blk.isProtected || canEditProtected) && (

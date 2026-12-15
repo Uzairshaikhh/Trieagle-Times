@@ -33,6 +33,38 @@ describe('flowText', () => {
     expect(placed.find((x) => x.paragraph === 1)!.indentFirst).toBe(true);
   });
 
+  it('balances the last frame: columns share the text instead of the last one running short', () => {
+    // 6 paragraphs × 2 lines = 12 lines (+ paragraph breaks) in a 3-column, 20-line frame.
+    const frame = { id: 'a', widthMm: W * 3 + 8, heightMm: H(20), columns: 3, gutterMm: 4 };
+    const r = flowText(P(...Array.from({ length: 6 }, () => words(9))), [frame], body, m, { lang: 'en' });
+    expect(r.overflow).toBeNull();
+    const used = r.columns.map((c) => c.linesUsed);
+    expect(Math.max(...used) - Math.min(...used)).toBeLessThanOrEqual(2); // was 20/…/0 before balancing
+    expect(r.columns.every((c) => c.lineCapacity === 20)).toBe(true); // real frame capacity still reported
+    // Every column ends on the same line: shorter columns get the difference between paragraphs.
+    const end = (c: (typeof r.columns)[number]) => c.runs.reduce((h, x) => h + x.spaceBeforePt + x.lineCount * (12 + (x.extraLeadingPt ?? 0)), 0);
+    const ends = r.columns.map(end);
+    expect(Math.max(...ends) - Math.min(...ends)).toBeLessThan(0.05);
+    const off = flowText(P(...Array.from({ length: 6 }, () => words(9))), [frame], body, m, { lang: 'en', balance: false });
+    expect(off.columns[0]!.linesUsed).toBeGreaterThan(off.columns[2]!.linesUsed); // old behaviour on request
+  });
+
+  it('a column a line short is finished with slightly opened spacing , never a big gap (≤ 15 %)', () => {
+    // 3 columns, 11 lines of one long paragraph → 4 + 4 + 3: the last column opens by 1 line over 3.
+    const frame = { id: 'a', widthMm: W * 3 + 8, heightMm: H(20), columns: 3, gutterMm: 4 };
+    const r = flowText(P(words(54)), [frame], body, m, { lang: 'en' });
+    expect(r.overflow).toBeNull();
+    for (const c of r.columns) for (const x of c.runs) expect(x.extraLeadingPt ?? 0).toBeLessThanOrEqual(12 * 0.15 + 1e-6);
+    for (const c of r.columns) for (const x of c.runs) expect(x.spaceBeforePt).toBeLessThanOrEqual(6 + 1e-6);
+  });
+
+  it('balancing never changes what fits: a story that overflows is left as it was', () => {
+    const frame = { id: 'a', widthMm: W * 2 + 4, heightMm: H(5), columns: 2, gutterMm: 4 };
+    const r = flowText(P(words(200)), [frame], body, m, { lang: 'en' });
+    expect(r.overflow).not.toBeNull();
+    expect(r.columns.map((c) => c.linesUsed)).toEqual([5, 5]);
+  });
+
   it('reports overflow instead of clipping', () => {
     const r = flowText(P(words(200)), [{ id: 'a', widthMm: W, heightMm: H(4) }], body, m, { lang: 'en' });
     expect(r.columns[0]!.linesUsed).toBe(4);

@@ -71,6 +71,7 @@ export function runCss(style: TextStyleLike, run: PlacedRun): Record<string, str
     // A paragraph that continues in the next column keeps its last line justified, as measured.
     textAlignLast: !run.isParagraphEnd && style.align === 'justify' ? 'justify' : 'auto',
     marginTop: run.spaceBeforePt ? `${run.spaceBeforePt}pt` : '0',
+    ...(run.extraLeadingPt ? { lineHeight: `${style.leadingPt + run.extraLeadingPt}pt` } : {}),
   };
 }
 

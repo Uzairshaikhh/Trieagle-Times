@@ -473,6 +473,24 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
 
   // ── Dragging and resizing ──
   const drag = useRef<{ id: string; mode: 'move' | 'resize'; sx: number; sy: number; orig: DBlock } | null>(null);
+  /** Selects a block and scrolls the page so it is in the middle of the screen. */
+  const showBlock = (blockId: string, name?: string) => {
+    setSelectedId(blockId);
+    const n = name ?? dataRef.current?.blocks.find((x) => x.id === blockId)?.name;
+    if (n) window.setTimeout(() => document.querySelector(`[data-block="${CSS.escape(n)}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }), 150);
+  };
+  /** Opened from a preflight problem (?block=name): select that block and bring it into view, once. */
+  const focusDone = useRef(false);
+  useEffect(() => {
+    if (!data || focusDone.current) return;
+    focusDone.current = true;
+    const name = new URLSearchParams(window.location.search).get('block');
+    const b = name ? data.blocks.find((x) => x.name === name) : null;
+    if (!b) return;
+    showBlock(b.id, b.name);
+    setStatus({ tone: 'info', text: `Showing “${b.name}”${b.isHidden ? ' (hidden)' : ''} — the problem from the preflight. It is selected; its settings are in the Inspector on the right.` });
+  }, [data]);
+
   const snapTo = useCallback(
     (v: number, axis: 'x' | 'y'): number => {
       if (!data || !snap) return r2(v);
@@ -682,6 +700,27 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
           <button className="ml-2 text-ink-2 underline" onClick={() => setNeedPage(null)}>Not now</button>
         </div>
       )}
+      {problems.some((p) => p.level === 'error') && (
+        <div className="border-b border-danger bg-danger/10 px-4 py-2 text-[13px]" role="alert" data-testid="problem-bar">
+          <span className="font-semibold text-danger">
+            {problems.filter((p) => p.level === 'error').length} problem{problems.filter((p) => p.level === 'error').length === 1 ? '' : 's'} on this page to fix before printing:
+          </span>
+          <ul className="mt-1 space-y-1">
+            {problems
+              .filter((p) => p.level === 'error')
+              .map((p, i) => (
+                <li key={i} className="flex flex-wrap items-baseline gap-2">
+                  <span className="text-danger">✕ {p.message}</span>
+                  {p.blockId && (
+                    <button className="font-semibold text-navy underline" onClick={() => showBlock(p.blockId!)} data-testid="show-problem">
+                      Show it
+                    </button>
+                  )}
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-auto bg-desk p-6" onPointerDown={(e) => e.target === e.currentTarget && setSelectedId(null)}>
           <Rulers data={data} zoom={zoom}>
@@ -698,7 +737,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
             <ul className="space-y-2">
               {problems.map((p, i) => (
                 <li key={i}>
-                  <button onClick={() => setSelectedId(p.blockId)} className={cx('w-full text-left hover:underline', p.level === 'error' ? 'text-danger' : 'text-warning')}>
+                  <button onClick={() => p.blockId && showBlock(p.blockId)} className={cx('w-full text-left hover:underline', p.level === 'error' ? 'text-danger' : 'text-warning')}>
                     {p.level === 'error' ? '✕' : '!'} {p.message}
                   </button>
                 </li>

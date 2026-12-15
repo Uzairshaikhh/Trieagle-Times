@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { Badge, Button } from '@trieagle/ui';
 import { Notice } from '@/components/Kit';
+import Link from 'next/link';
 import { api } from '@/lib/api-client';
+import { problemHref } from '@/lib/problem-link';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 
-interface Report { id: string; newspaperVersion: number; passed: boolean; errorCount: number; warningCount: number; createdAt: string; results: { items: { level: 'error' | 'warning' | 'info'; code: string; message: string; page?: number }[] } }
+interface Report { id: string; newspaperVersion: number; passed: boolean; errorCount: number; warningCount: number; createdAt: string; results: { items: { level: 'error' | 'warning' | 'info'; code: string; message: string; page?: number; block?: string }[] } }
 interface Export { id: string; kind: 'PROOF' | 'PRINT'; settings?: { watermark?: boolean } | null; status: string; newspaperVersion: number; queuedAt: string; errorMessage: string | null; media: { sizeBytes: number } | null }
 
 /** Preflight, proofs and print files for one issue (Phase 9). */
@@ -88,6 +90,14 @@ export function PrintPanel({ issueId, status, currentVersion, onChange }: { issu
               <li key={k} className={i.level === 'error' ? 'text-danger' : i.level === 'warning' ? 'text-warning' : 'text-ink-2'}>
                 {i.level === 'error' ? '✕' : i.level === 'warning' ? '!' : 'i'} {i.page ? `p. ${i.page}: ` : ''}
                 {i.message}
+                {i.page ? (
+                  <>
+                    {' '}
+                    <Link className="font-semibold text-navy underline" href={problemHref(issueId, i.page, i.block)} data-testid="go-to-problem">
+                      Show on page {i.page} →
+                    </Link>
+                  </>
+                ) : null}
               </li>
             ))}
           </ul>
