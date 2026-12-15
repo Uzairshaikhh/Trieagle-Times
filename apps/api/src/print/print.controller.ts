@@ -8,6 +8,7 @@ import { CurrentUser, Public, RequireAnyPermission, RequirePermissions } from '.
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PrintService } from './print.service.js';
 import { IssueWorkflowService } from './issue-workflow.service.js';
+import { HindiIssueService } from './hindi-issue.service.js';
 
 class TransitionDto {
   @IsString() @Length(2, 40) action!: string;
@@ -39,7 +40,22 @@ export class PrintController {
   constructor(
     private readonly print: PrintService,
     private readonly workflow: IssueWorkflowService,
+    private readonly hindi: HindiIssueService,
   ) {}
+
+  /** The automatic Hindi edition of an English issue (or the English issue of a Hindi edition). */
+  @Get('newspapers/:id/hindi-edition') @RequirePermissions('issues.read')
+  hindiEdition(@Param('id', ParseUUIDPipe) id: string) {
+    return this.hindi.status(id);
+  }
+  /** Make (or remake, if not yet published) the Hindi edition of a published English issue now. */
+  @Post('newspapers/:id/hindi-edition') @RequirePermissions('issues.approve')
+  async makeHindiEdition(@Param('id', ParseUUIDPipe) id: string) {
+    const s = await this.hindi.status(id);
+    if (s.hindi?.status === 'PUBLISHED') return { ...s, message: 'The Hindi edition is already published.' };
+    this.hindi.start(id, { force: true });
+    return { ...(await this.hindi.status(id)), building: true, message: 'Making the Hindi edition. This takes a few minutes.' };
+  }
 
   /** Workflow moves; permissions per action are checked in the shared workflow rules. */
   @Post('newspapers/:id/transitions') @RequirePermissions('issues.read')

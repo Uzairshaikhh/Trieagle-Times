@@ -318,6 +318,30 @@ export function planCompose(data: DPage, pool: PoolStory[], m: Measurer, designB
  * Composes a page and saves it: new blocks, arrangement, removed and placed stories. Returns the
  * page as saved (null plan = the page has no spaces the composer arranges).
  */
+/**
+ * Geometry the server accepts: a box squeezed below 2 mm (only possible with extreme text
+ * lengths) is set to 2 mm instead of being refused. Never hidden: text that then does not fit is
+ * reported as overset (and continued), not lost.
+ */
+function safeOps(ops: Op[]): Op[] {
+  return ops.map((o) => {
+    const op = o as Op & { patch?: Record<string, unknown>; heightMm?: number; widthMm?: number };
+    if (op.op === 'update' && op.patch) {
+      const p = { ...op.patch };
+      let tiny = false;
+      for (const k of ['heightMm', 'widthMm'] as const) if (typeof p[k] === 'number' && (p[k] as number) < 2) { p[k] = 2; tiny = true; }
+      return (tiny ? { ...op, patch: p } : op) as Op;
+    }
+    if (op.op === 'create') {
+      let tiny = false;
+      const c = { ...op };
+      for (const k of ['heightMm', 'widthMm'] as const) if (typeof c[k] === 'number' && (c[k] as number) < 2) { c[k] = 2; tiny = true; }
+      return (tiny ? c : op) as Op;
+    }
+    return o;
+  });
+}
+
 export async function applyComposition(issueId: string, d: DPage, m: Measurer, api: <T>(path: string, init?: RequestInit) => Promise<T>, debug = false): Promise<{ page: DPage; plan: ComposePlan | null; changed: boolean }> {
   const res = await api<{ stories: PoolStory[]; design?: DesignBox[] }>(`/newspapers/${issueId}/pages/${d.page.pageNumber}/compose-pool`);
   const plan = planCompose(d, res.stories, m, res.design ?? []);
@@ -325,7 +349,7 @@ export async function applyComposition(issueId: string, d: DPage, m: Measurer, a
   let cur = d;
   const save = async (ops: Op[]) => {
     if (!ops.length) return;
-    cur = await api<DPage>(`/newspapers/${issueId}/pages/${cur.page.pageNumber}`, { method: 'PATCH', body: JSON.stringify({ expectedRevision: cur.page.revision, ops }) });
+    cur = await api<DPage>(`/newspapers/${issueId}/pages/${cur.page.pageNumber}`, { method: 'PATCH', body: JSON.stringify({ expectedRevision: cur.page.revision, ops: safeOps(ops) }) });
   };
   const arrangeNow = plan.arrange(cur);
   if (debug) console.log('COMPOSE', JSON.stringify({ create: plan.create, arrange: arrangeNow, placements: plan.placements, unplace: plan.unplace, stories: plan.result.stories.map((x) => ({ id: x.storyId, g: x.group, blocks: x.blocks })) }));
@@ -349,5 +373,5 @@ export function restFits(d: DPage, plan: ComposePlan | null, m: Measurer): Story
 async function fitTheRest(issueId: string, d: DPage, plan: ComposePlan, m: Measurer, api: <T>(path: string, init?: RequestInit) => Promise<T>): Promise<DPage> {
   const ops = restFits(d, plan, m).flatMap((f) => f.ops);
   if (!ops.length) return d;
-  return api<DPage>(`/newspapers/${issueId}/pages/${d.page.pageNumber}`, { method: 'PATCH', body: JSON.stringify({ expectedRevision: d.page.revision, ops }) });
+  return api<DPage>(`/newspapers/${issueId}/pages/${d.page.pageNumber}`, { method: 'PATCH', body: JSON.stringify({ expectedRevision: d.page.revision, ops: safeOps(ops) }) });
 }

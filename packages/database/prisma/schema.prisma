@@ -1830,6 +1830,12 @@ model Newspaper {
   volumeNumber       Int?                 @map("volume_number")
   title              String? // for special editions
   isSpecialEdition   Boolean              @default(false) @map("is_special_edition")
+  /// Automatic Hindi edition: the English issue it was made from (null = made by people).
+  autoSourceId       String?              @unique @map("auto_source_id") @db.Uuid
+  /// BUILDING | LAYOUT | PUBLISHED | NEEDS_ATTENTION (automatic Hindi edition only).
+  autoState          String?              @map("auto_state")
+  /// What the automatic edition did or what needs a person (shown on both issues).
+  autoNote           String?              @map("auto_note")
   pageCount          Int                  @default(4) @map("page_count")
   status             IssueStatus          @default(DRAFT)
   templateVersionId  String?              @map("template_version_id") @db.Uuid
@@ -1858,6 +1864,8 @@ model Newspaper {
   complianceReports ComplianceReport[]
   epaper            EpaperArchive?
   reviews           IssueReview[]
+  autoSource        Newspaper?         @relation("AutoHindiIssue", fields: [autoSourceId], references: [id], onDelete: SetNull)
+  autoHindi         Newspaper?         @relation("AutoHindiIssue")
 
   @@unique([editionId, issueNumber])
   @@index([editionId, issueDate])

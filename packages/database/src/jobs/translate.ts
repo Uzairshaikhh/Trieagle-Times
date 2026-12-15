@@ -526,6 +526,71 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
   return true;
 }
 
+/**
+ * Hindi version of an English story that is in a newspaper but has none yet (e.g. a story that is
+ * only in print): machine-translated like the automatic Hindi stories, linked the same way, but
+ * kept APPROVED (not on the website). If the English story is published later, the automatic-Hindi
+ * job publishes this version with it. Returns the existing version when there is one.
+ */
+export async function hindiVersionFor(prisma: PrismaClient, enId: string): Promise<string | null> {
+  const en = await prisma.article.findUnique({ where: { id: enId }, include: { editions: { include: { edition: true } } } });
+  if (!en || en.language !== 'en') return null;
+  if (en.storyGroupId) {
+    const have = await prisma.article.findFirst({ where: { storyGroupId: en.storyGroupId, language: 'hi' }, select: { id: true } });
+    if (have) return have.id;
+  }
+  const src = await translationSource(prisma, 'ARTICLE', en.id);
+  const [sl, tl] = [await languageDef(prisma, 'en'), await languageDef(prisma, 'hi')];
+  if (!src || !sl || !tl) return null;
+  const r = await translateFields(await engineConfig(prisma, 'INDICTRANS2'), src.fields, sl, tl, await glossary(prisma));
+  const f = r.fields;
+  const str = (k: string) => (typeof f[k] === 'string' && (f[k] as string).trim() ? (f[k] as string) : null);
+  const parsed = articleBodySchema.safeParse(parasToDoc((f['body'] as Para[] | undefined) ?? []));
+  if (!parsed.success) throw new Error(`Translated body invalid: ${parsed.error.issues[0]?.message}`);
+  const body = sanitizeArticleBody(parsed.data);
+  const bodyText = bodyToPlainText(body);
+  const headline = str('headline') ?? en.headline;
+  const groupId = en.storyGroupId ?? (await prisma.storyGroup.create({ data: {} })).id;
+  if (!en.storyGroupId) await prisma.article.update({ where: { id: en.id }, data: { storyGroupId: groupId, updatedAt: en.updatedAt } });
+  const hiEditions = await prisma.edition.findMany({ where: { slug: { in: en.editions.map((x) => x.edition.slug) }, publication: { language: 'hi' } }, select: { id: true } });
+  const created = await prisma.article.create({
+    data: {
+      headline,
+      subheadline: str('subheadline'),
+      summary: str('summary'),
+      seoTitle: str('seoTitle'),
+      seoDescription: str('seoDescription'),
+      featuredCaption: str('caption'),
+      body: body as object,
+      bodyText,
+      wordCount: countWords(bodyText),
+      categoryId: en.categoryId,
+      subcategoryId: en.subcategoryId,
+      featuredMediaId: en.featuredMediaId,
+      featuredCredit: en.featuredCredit,
+      reporterId: en.reporterId,
+      isBreaking: en.isBreaking,
+      isFeatured: en.isFeatured,
+      isSponsored: en.isSponsored,
+      sponsorLabel: en.sponsorLabel,
+      incidentDate: en.incidentDate,
+      autoSourceHash: src.hash,
+      language: 'hi',
+      slug: await uniqueHindiSlug(prisma, headline),
+      status: 'APPROVED',
+      authorId: en.authorId,
+      editorId: en.editorId,
+      storyGroupId: groupId,
+      editorialNotes: `Automatic Hindi version for the newspaper, machine-translated from the English story (IndicTrans2 · ${r.model}). Editing it here makes it a normal, reviewed article that is no longer updated automatically.`,
+      autoTranslatedFromId: en.id,
+      autoWrittenVersion: 1,
+      version: 1,
+      editions: { create: hiEditions.map((e) => ({ editionId: e.id })) },
+    },
+  });
+  return created.id;
+}
+
 /** One unit of translation work per call (worker loop). Returns true when something was done. */
 export async function translationTick(prisma: PrismaClient): Promise<boolean> {
   if (await stringTranslationTick(prisma)) return true; // readers are waiting for these

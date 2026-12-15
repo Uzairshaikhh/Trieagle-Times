@@ -1,6 +1,17 @@
 # PROJECT STATUS — Trieagle Times
 
-_Last updated: 2026-12-15 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
+_Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
+
+## Automatic Hindi newspaper (2026-12-16)
+- **When an English issue is published, its Hindi edition is made and published by itself** (same switch as automatic Hindi stories; IndicTrans2). `apps/api/src/print/hindi-issue.service.ts`:
+  1. copy: Hindi publication (same frequency) and edition (same slug, created if missing), same issue number/dates, the design's Hindi variant (same page indexes), every block copied (geometry, threads, ads, photos); styles from the Hindi variant by style key (else Devanagari face, deeper leading); each story → its Hindi version (story group) — a story without one gets an APPROVED automatic Hindi version (`hindiVersionFor`, packages/database), published later with the English story; text typed on the page, box titles and kickers translated (kickers use the section's Hindi name); English continuations dropped (spaces freed).
+  2. layout in the server's own browser: admin `/print/[id]/layout` (`lib/issue-layout.ts`) — each page composed like Auto mode with its own stories only (added pages: further approved Hindi stories), overflowing labels set up to ⅓ smaller, stories continued (largest free space; a page added at the end if none). Scoped **layout token** (`x-tt-layout`, `common/layout-token.ts`): that issue only, its page routes only, unpublished only, permissions ⊆ issues.read/update + designer.use of the person who published the English issue.
+  3. publish through the normal workflow (preflight, compliance, final PDF, e-paper) → **हिंदी ई-पेपर**. Anything that blocks → the issue stays a draft, state NEEDS_ATTENTION with the reason, Super Admin notified.
+- Issue page: "Hindi edition" panel (state, link, "Make Hindi edition now/again" for unpublished); Hindi issue links back. Endpoints `GET/POST /newspapers/:id/hindi-edition`.
+- Fixed on the way: server thread head (`threadHead`, page-tools) prefers the frame holding the text (continue/place/autofill picked an empty unlinked frame); composer clamps boxes < 2 mm.
+- Migration `20261215100000_auto_hindi_issue` (newspapers.auto_source_id/auto_state/auto_note). Deploy: `/root/swap-deploy-migrate.sh` (runs the migrate container between build and swap; additive, no downtime).
+- Hindi publication profiles: Hindi registration line and imprint entered 2026-12-16 at the publisher's request; publisher re-verified registration.
+- Test: `tests/integration/hindi-edition.e2e.cjs` (28 checks, stand-in engine: normal and 9× longer Hindi, continuation p.1→3→5→6→7, added pages filled, preflight clean, Hindi e-paper).
 
 ## Automatic page composition (2026-12-14): live
 - Designer composes a page by itself in Auto mode (page with at least one story opened; story placed/removed; continuation arriving). "Compose page" button re-runs it. Manual mode (Auto mode off) leaves a page alone.

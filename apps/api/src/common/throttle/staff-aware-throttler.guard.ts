@@ -39,6 +39,15 @@ export class StaffAwareThrottlerGuard extends ThrottlerGuard {
       } catch {
         id = null;
       }
+    } else if (typeof req.headers?.['x-tt-layout'] === 'string') {
+      // The server's own layout run for an automatic Hindi issue (verified by the auth guard):
+      // counted per issue with the staff budget.
+      try {
+        const c = JSON.parse(Buffer.from(String(req.headers['x-tt-layout']).split('.')[0] ?? '', 'base64url').toString()) as { i?: string };
+        id = typeof c.i === 'string' ? `layout:${c.i.slice(0, 36)}` : null;
+      } catch {
+        id = null;
+      }
     }
     req.__ttStaffId = id;
     return id;

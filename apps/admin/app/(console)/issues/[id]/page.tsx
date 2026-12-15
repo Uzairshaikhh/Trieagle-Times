@@ -5,6 +5,7 @@ import { use, useState } from 'react';
 import { Badge, Button, cx } from '@trieagle/ui';
 import { PageHeader } from '@/components/PageHeader';
 import { PrintPanel } from '@/components/PrintPanel';
+import { HindiEditionPanel } from '@/components/HindiEditionPanel';
 import { IssueWorkflowPanel, type Workflow } from '@/components/IssueWorkflowPanel';
 import { PageDesignPanel } from '@/components/PageDesignPanel';
 import { Notice, Select, StatusBadge } from '@/components/Kit';
@@ -15,7 +16,7 @@ import { useAuth } from '@/lib/auth-context';
 import type { DPage } from '@/lib/designer';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 
-interface Issue { id: string; editionId?: string; language: string; issueDate: string; periodEnd?: string | null; issueNumber: number; status: string; editable: boolean; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; pages: { pageNumber: number; role: string; label?: string | null; revision: number }[] }
+interface Issue { id: string; editionId?: string; language: string; autoSourceId?: string | null; issueDate: string; periodEnd?: string | null; issueNumber: number; status: string; editable: boolean; pageCount: number; edition: { name: string }; publication: { name: string }; templateVersion: { version: number; template: { familyKey: string; name: string } } | null; pages: { pageNumber: number; role: string; label?: string | null; revision: number }[] }
 interface Ads { bookings: { id: string; bookingNumber: string; advertiser: string; pageNumber: number | null; placement: string | null; widthColumns: number | null; heightCm: number | null; status: string; hasApprovedCreative: boolean; placedIn: string | null }[]; zones: { id: string; name: string; pageNumber: number; widthMm: number; heightMm: number; placement: string; bookingId: string | null }[] }
 interface UserLite { id: string; displayName: string; status: string; roles: { key: string }[] }
 
@@ -102,6 +103,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
 
       {/* Workflow */}
+      <HindiEditionPanel issueId={id} language={data.language} status={data.status} autoSourceId={data.autoSourceId} />
       {wf && <IssueWorkflowPanel issue={data} wf={wf} onChanged={async () => { await Promise.all([reload(), reloadWf(), reloadAds()]); setTick((t) => t + 1); }} />}
 
       {/* Assignment */}

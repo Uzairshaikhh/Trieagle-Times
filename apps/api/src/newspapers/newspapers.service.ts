@@ -8,7 +8,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { blankPage } from './page-tools.js';
+import { blankPage, threadHead } from './page-tools.js';
 import { extraPhotosOf } from './extra-photos.js';
 import { pageOpSchema, type CreateIssueDto, type PageOp, type WriteStoryDto } from './newspapers.dto.js';
 
@@ -427,7 +427,7 @@ export class NewspapersService {
     const byline = a.reporter ? ((a.language === 'hi' ? a.reporter.displayNameHi : null) ?? a.reporter.displayNameEn) : null;
     const texts = target.filter((b) => b.type === 'TEXT_FLOW');
     // The head of the thread receives the text; continuation frames show the rest.
-    const head = texts.find((t) => !texts.some((o) => o.nextBlockId === t.id)) ?? texts[0];
+    const head = threadHead(texts) ?? undefined;
     const elsewhere = await this.prisma.articlePlacement.findMany({ where: { newspaperId: n.id, articleId: a.id, pageBlock: { pageId: { not: p.id } } }, include: { pageBlock: { include: { page: { select: { pageNumber: true } } } } } });
     const extras = await extraPhotosOf(this.prisma, a);
     // Extra-photo blocks added for the previous story in this space go with it.
@@ -490,7 +490,7 @@ export class NewspapersService {
       .map((t) => (t.startsWith('## ') ? { text: t.slice(3).trim(), kind: 'h' } : { text: t, kind: 'p' }));
     if (!dto.headline && !paragraphs.length) throw new BadRequestException({ message: 'Write at least a headline or the story text.', code: 'EMPTY_STORY' });
     const texts = target.filter((b) => b.type === 'TEXT_FLOW');
-    const head = texts.find((t) => !texts.some((o) => o.nextBlockId === t.id)) ?? texts[0];
+    const head = threadHead(texts) ?? undefined;
     await this.prisma.$transaction(async (tx) => {
       await this.bump(tx, p.id, dto.expectedRevision);
       await tx.articlePlacement.deleteMany({ where: { pageBlockId: { in: target.map((b) => b.id) } } });
@@ -568,8 +568,7 @@ export class NewspapersService {
 
   /** Thread head of a story group (the frame no other frame flows into). */
   private headOf<T extends { id: string; type: string; nextBlockId: string | null }>(group: T[]) {
-    const texts = group.filter((b) => b.type === 'TEXT_FLOW');
-    return texts.find((t) => !texts.some((o) => o.nextBlockId === t.id)) ?? texts[0] ?? null;
+    return threadHead(group);
   }
 
   /**

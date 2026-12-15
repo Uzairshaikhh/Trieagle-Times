@@ -1,8 +1,9 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, forwardRef } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { IssuesService } from '../newspapers/issues.service.js';
 import { PrintService } from './print.service.js';
 import { ComplianceService } from '../compliance/compliance.service.js';
+import { HindiIssueService } from './hindi-issue.service.js';
 
 /**
  * Coordinates the two-level newspaper workflow:
@@ -20,6 +21,7 @@ export class IssueWorkflowService {
     private readonly issues: IssuesService,
     private readonly print: PrintService,
     private readonly compliance: ComplianceService,
+    @Inject(forwardRef(() => HindiIssueService)) private readonly hindi: HindiIssueService,
   ) {}
 
   async transition(id: string, action: string, comment: string | undefined, pages: number[], u: AuthenticatedUser) {
@@ -60,6 +62,9 @@ export class IssueWorkflowService {
     }
     const { reference } = await this.issues.applyTransition(id, action, comment, pages, u);
     if (archiveId) await this.print.releaseEpaper(archiveId, u);
+    // A published English issue gets its automatic Hindi edition (in the background).
+    // (English issues only: the Hindi edition service checks the language itself.)
+    if (t.gate === 'publish') this.hindi.start(id);
     return { ...(await this.issues.summary(id, u)), reference, preflight, finalExportId, epaperArchiveId: archiveId, compliance: compliance ? { id: compliance.id, passed: compliance.passedWithOverrides, warnings: compliance.warningCount } : null };
   }
 }

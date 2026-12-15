@@ -3,7 +3,7 @@ import { generateScheduledIssues, type Prisma } from '@trieagle/database';
 import { ISSUE_MAX_PAGES, canEditIssue, checkIssueTransition, issueActionsFor, periodLabel, type IssueStatusKey } from '@trieagle/shared';
 import { nextDocumentNumber } from '../commercial/sequence.js';
 import { materializePage, variantSpecSchema, type MaterializedPage } from '@trieagle/template-schema';
-import { blankPage } from './page-tools.js';
+import { blankPage, threadHead } from './page-tools.js';
 import { extraPhotosOf } from './extra-photos.js';
 import { bodyToParagraphs } from '@trieagle/validation';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -663,7 +663,7 @@ export class IssuesService {
 
   private async fillGroup(newspaperId: string, blocks: Prisma.PageBlockGetPayload<object>[], a: Prisma.ArticleGetPayload<{ include: { category: { include: { translations: true } }; reporter: true } }>, userId: string) {
     const texts = blocks.filter((b) => b.type === 'TEXT_FLOW');
-    const head = texts.find((t) => !texts.some((o) => o.nextBlockId === t.id)) ?? texts[0];
+    const head = threadHead(texts) ?? undefined;
     const kicker = a.category.translations.find((t) => t.language === a.language)?.name ?? a.category.slug;
     const byline = a.reporter ? ((a.language === 'hi' ? a.reporter.displayNameHi : null) ?? a.reporter.displayNameEn) : null;
     const extras = await extraPhotosOf(this.prisma, a);

@@ -78,6 +78,27 @@ export async function renderPrintPdf(req: RenderRequest): Promise<RenderResult> 
   }
 }
 
+/**
+ * Opens an admin page that does work in the browser (the automatic Hindi issue's layout run),
+ * waits until it reports `window.__TT_LAYOUT_DONE__`, and returns `window.__TT_LAYOUT_REPORT__`.
+ */
+export async function runBrowserTask<T>(req: { url: string; timeoutMs?: number }): Promise<T> {
+  const browser = await chromium.launch(launchOptions());
+  try {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: 1, colorScheme: 'light' });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(req.url, { waitUntil: 'networkidle', timeout: req.timeoutMs ?? 600_000 });
+    await page.waitForFunction(() => (window as unknown as { __TT_LAYOUT_DONE__?: boolean }).__TT_LAYOUT_DONE__ === true, undefined, { timeout: req.timeoutMs ?? 600_000, polling: 500 });
+    const report = (await page.evaluate(() => (window as unknown as { __TT_LAYOUT_REPORT__: unknown }).__TT_LAYOUT_REPORT__)) as T & { errors?: string[] };
+    if (errors.length && report && typeof report === 'object') report.errors = [...(report.errors ?? []), ...errors.slice(0, 3)];
+    return report;
+  } finally {
+    await browser.close();
+  }
+}
+
 export interface PageImagesRequest {
   url: string;
   expectedPages: number;
