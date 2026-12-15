@@ -93,4 +93,19 @@ export class PrintController {
     res.setHeader('Cache-Control', 'private, no-store');
     return new StreamableFile(f.stream);
   }
+  /** A short-lived link the browser downloads directly (see PrintService.downloadLink). */
+  @Post('exports/:exportId/link') @RequirePermissions('issues.export_proof')
+  link(@Param('exportId', ParseUUIDPipe) exportId: string, @CurrentUser() u: AuthenticatedUser) {
+    return this.print.downloadLink(exportId, u);
+  }
+  @Public() @SkipThrottle() @Get('exports/:exportId/file')
+  async file(@Param('exportId', ParseUUIDPipe) exportId: string, @Query('exp') exp: string, @Query('sig') sig: string, @Res({ passthrough: true }) res: Response) {
+    const f = await this.print.signedFile(exportId, exp, sig);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
+    res.setHeader('Content-Length', String(f.size));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Robots-Tag', 'noindex');
+    return new StreamableFile(f.stream);
+  }
 }

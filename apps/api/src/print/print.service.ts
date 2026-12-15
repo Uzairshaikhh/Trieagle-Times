@@ -272,11 +272,40 @@ export class PrintService {
   }
 
   async download(exportId: string, u: AuthenticatedUser) {
+    const e = await this.exportFor(exportId, u);
+    await this.audit.log({ action: 'issue.export.download', actorId: u.id, entityType: 'NewspaperExport', entityId: exportId, metadata: { kind: e.kind } });
+    return this.fileOf(e);
+  }
+
+  /**
+   * A short-lived direct link for the browser to download the PDF itself (shows its own progress,
+   * never blocked as an "automatic download"). Same permission checks as `download`.
+   */
+  async downloadLink(exportId: string, u: AuthenticatedUser) {
+    const e = await this.exportFor(exportId, u);
+    await this.audit.log({ action: 'issue.export.download', actorId: u.id, entityType: 'NewspaperExport', entityId: exportId, metadata: { kind: e.kind, link: true } });
+    const t = this.storage.signToken(`export:${exportId}`, 600);
+    return { url: `/api/v1/exports/${exportId}/file?exp=${t.exp}&sig=${t.sig}` };
+  }
+
+  /** The file behind a signed link from `downloadLink`. */
+  async signedFile(exportId: string, exp: string, sig: string) {
+    if (!this.storage.verifyToken(`export:${exportId}`, Number(exp), String(sig ?? ''))) throw new ForbiddenException({ message: 'This download link has expired — click Download again', code: 'BAD_SIGNATURE' });
+    const e = await this.prisma.newspaperExport.findUnique({ where: { id: exportId }, include: { media: true, newspaper: { include: { edition: true } } } });
+    if (!e?.media) throw new NotFoundException();
+    return this.fileOf(e);
+  }
+
+  private async exportFor(exportId: string, u: AuthenticatedUser) {
     const e = await this.prisma.newspaperExport.findUnique({ where: { id: exportId }, include: { media: true, newspaper: { include: { edition: true } } } });
     if (!e?.media) throw new NotFoundException();
     if (e.kind === 'PRINT' && !u.permissions.has('issues.export_print')) throw new ForbiddenException({ message: 'You cannot download print files', code: 'FORBIDDEN' });
-    await this.audit.log({ action: 'issue.export.download', actorId: u.id, entityType: 'NewspaperExport', entityId: exportId, metadata: { kind: e.kind } });
-    const name = `${e.newspaper.edition.slug}-${fileDates(e.newspaper.issueDate, e.newspaper.periodEnd)}-no${e.newspaper.issueNumber}-v${e.newspaperVersion}-${e.kind.toLowerCase()}.pdf`;
-    return { stream: await this.storage.get('print', e.media.storageKey), name, size: Number(e.media.sizeBytes) };
+    return e;
+  }
+
+  private async fileOf(e: NonNullable<Awaited<ReturnType<PrintService['exportFor']>>>) {
+    const clean = e.kind === 'PROOF' && (e.settings as { watermark?: boolean } | null)?.watermark === false;
+    const name = `${e.newspaper.edition.slug}-${fileDates(e.newspaper.issueDate, e.newspaper.periodEnd)}-no${e.newspaper.issueNumber}-v${e.newspaperVersion}-${clean ? 'clean' : e.kind.toLowerCase()}.pdf`;
+    return { stream: await this.storage.get('print', e.media!.storageKey), name, size: Number(e.media!.sizeBytes) };
   }
 }

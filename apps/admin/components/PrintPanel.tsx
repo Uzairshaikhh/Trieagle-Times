@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Badge, Button } from '@trieagle/ui';
 import { Notice } from '@/components/Kit';
-import { api, BASE, getAccessToken } from '@/lib/api-client';
+import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
 
@@ -35,15 +35,20 @@ export function PrintPanel({ issueId, status, currentVersion, onChange }: { issu
       setBusy(null);
     }
   };
+  /** The browser downloads the PDF itself from a short-lived link (its own progress bar; never blocked). */
   async function download(e: Export) {
-    const r = await fetch(`${BASE}/exports/${e.id}/download`, { headers: { authorization: `Bearer ${getAccessToken() ?? ''}`, 'X-TT-CSRF': '1' } });
-    if (!r.ok) return setMsg({ tone: 'error', text: `Download failed (${r.status})` });
-    const url = URL.createObjectURL(await r.blob());
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = (r.headers.get('content-disposition') ?? '').match(/filename="([^"]+)"/)?.[1] ?? `${e.kind.toLowerCase()}.pdf`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    try {
+      const { url } = await api<{ url: string }>(`/exports/${e.id}/link`, { method: 'POST' });
+      const a = document.createElement('a');
+      a.href = url;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setMsg({ tone: 'success', text: 'Download started — see your browser’s downloads.' });
+    } catch (err) {
+      setMsg({ tone: 'error', text: `Download failed: ${errorMessage(err)}` });
+    }
   }
 
   return (

@@ -90,7 +90,7 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
   }
 
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome', headless: true });
-  const page = await (await browser.newContext({ viewport: { width: 1700, height: 1300 } })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 1700, height: 1300 }, acceptDownloads: true })).newPage();
   await page.goto(ADMIN + '/login');
   await page.fill('input[name=email]', env.SEED_SUPERADMIN_EMAIL);
   await page.fill('input[name=password]', env.SEED_SUPERADMIN_PASSWORD);
@@ -212,6 +212,20 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
         fs.writeFileSync(path.join(OUT, `${slug}-clean.pdf`), cdl.buf);
         try { execFileSync('qlmanage', ['-t', '-s', '1800', '-o', OUT, path.join(OUT, `${slug}-clean.pdf`)], { stdio: 'ignore' }); } catch {}
       }
+      // In the admin, as the publisher does it: make the clean PDF, then download it — twice (a repeat download must work too).
+      await page.goto(`${ADMIN}/issues/${issue.id}`);
+      await page.getByTestId('clean-pdf').click();
+      await page.getByText(/PDF without watermark ready/).waitFor({ timeout: 180000 });
+      const btn = page.getByRole('button', { name: 'Download PDF (no watermark)' }).first();
+      let uiOk = true;
+      for (let i = 0; i < 2; i++) {
+        const d = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), btn.click()]).then(([x]) => x).catch(() => null);
+        const f = d ? await d.path().catch(() => null) : null;
+        const head = f ? fs.readFileSync(f).subarray(0, 5).toString() : '';
+        if (head !== '%PDF-' || !/-clean\.pdf$/.test(d?.suggestedFilename() ?? '')) uiOk = false;
+      }
+      check('admin “Download PDF (no watermark)” button downloads the file (also when clicked again)', uiOk);
+      await page.goto(`${ADMIN}/issues/${issue.id}/pages/1`);
     }
     return { issue, pg };
   }

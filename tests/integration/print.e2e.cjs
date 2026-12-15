@@ -99,6 +99,13 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   const dl = await call(`/exports/${proof.id}/download`, { token: ds });
   check('proof downloads as PDF', dl.status === 200 && dl.headers.get('content-type') === 'application/pdf' && dl.buf.subarray(0, 5).toString() === '%PDF-');
   fs.writeFileSync(path.join(OUT, 'proof.pdf'), dl.buf);
+  // Direct download link (what the admin's Download button uses): short-lived, signed, no login header needed.
+  const lk = await call(`/exports/${proof.id}/link`, { method: 'POST', token: ds });
+  check('a download link is issued', lk.status === 201 || lk.status === 200, JSON.stringify(lk.json).slice(0, 200));
+  const viaLink = await call(lk.json.url.replace(/^\/api\/v1/, ''), {});
+  check('the link downloads the same PDF without a login header', viaLink.status === 200 && viaLink.headers.get('content-type') === 'application/pdf' && viaLink.buf.length === dl.buf.length && /attachment; filename=".+\.pdf"/.test(viaLink.headers.get('content-disposition') ?? ''));
+  check('a tampered link is refused', (await call(lk.json.url.replace(/^\/api\/v1/, '').replace(/sig=./, 'sig=x'), {})).status === 403);
+  check('a link without signature is refused', (await call(`/exports/${proof.id}/file`, {})).status === 403);
   const facts = await inspectPdf(dl.buf);
   const mm = (pt) => pt / (72 / 25.4);
   check('four pages at trim + bleed + slug (280×430 + 2×(3+10) mm)', facts.pages === 4 && facts.sizesPt.every((s) => Math.abs(mm(s.width) - 306) < 0.5 && Math.abs(mm(s.height) - 456) < 0.5), facts.sizesPt.map((s) => `${mm(s.width).toFixed(1)}×${mm(s.height).toFixed(1)}`).join(','));
@@ -123,6 +130,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   check('designers cannot make print files', (await call(`/newspapers/${issue.id}/exports`, { method: 'POST', token: ds, body: { kind: 'PRINT' } })).status === 403);
   const pdl = await call(`/exports/${r.json.finalExportId}/download`, { token: sa });
   check('designers cannot download print files', (await call(`/exports/${r.json.finalExportId}/download`, { token: ds })).status === 403);
+  check('designers cannot get a link to print files', (await call(`/exports/${r.json.finalExportId}/link`, { method: 'POST', token: ds })).status === 403);
   const pf = await inspectPdf(pdl.buf);
   check('print PDF: 4 pages, boxes, fonts, no proof label', pf.pages === 4 && pf.trimBoxes.every(Boolean) && pf.allFontsEmbedded && !/PROOF/.test(pf.title ?? ''));
   fs.writeFileSync(path.join(OUT, 'print.pdf'), pdl.buf);
