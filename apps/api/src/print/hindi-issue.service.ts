@@ -20,6 +20,28 @@ const DEVANAGARI: Record<string, string> = { 'Source Serif 4': 'Noto Serif Devan
 /** Props written by the automatic layout for the English text (sizes, fonts): not carried over. */
 const ENGLISH_FIT_PROPS = ['autoApplied', 'autoStyle', 'autoBaseStyle', 'autoColumns'];
 
+/**
+ * Newspaper strips written as "VOL. 1 | ISSUE 2 | MUMBAI | 1–15 DECEMBER 2026 | PRICE ₹5/-":
+ * each part in the paper's own Hindi (वर्ष, अंक, पृष्ठ, मूल्य, months, cities, frequency), not a
+ * machine translation of the whole line. Parts it does not know go to the engine one by one.
+ */
+const MONTHS_HI: Record<string, string> = { january: 'जनवरी', february: 'फ़रवरी', march: 'मार्च', april: 'अप्रैल', may: 'मई', june: 'जून', july: 'जुलाई', august: 'अगस्त', september: 'सितंबर', october: 'अक्टूबर', november: 'नवंबर', december: 'दिसंबर' };
+const WORDS_HI: Record<string, string> = { mumbai: 'मुंबई', pune: 'पुणे', thane: 'ठाणे', delhi: 'दिल्ली', 'new delhi': 'नई दिल्ली', nagpur: 'नागपुर', nashik: 'नासिक', kalyan: 'कल्याण', 'navi mumbai': 'नवी मुंबई', maharashtra: 'महाराष्ट्र', india: 'भारत', daily: 'दैनिक', weekly: 'साप्ताहिक', fortnightly: 'पाक्षिक', monthly: 'मासिक', 'special edition': 'विशेष संस्करण' };
+export function stripPart(part: string): string | null {
+  const t = part.trim();
+  let m: RegExpMatchArray | null;
+  if ((m = t.match(/^VOL(?:UME)?\.?\s*([\dIVXLC]+)$/i))) return `वर्ष ${m[1]}`;
+  if ((m = t.match(/^(?:ISSUE|NO)\.?\s*(\d+)$/i))) return `अंक ${m[1]}`;
+  if ((m = t.match(/^PAGES?\s*(\d+)$/i))) return `पृष्ठ ${m[1]}`;
+  if ((m = t.match(/^(\d+)\s*PAGES$/i))) return `${m[1]} पृष्ठ`;
+  if ((m = t.match(/^PRICE\s*:?\s*(.+)$/i))) return `मूल्य ${m[1]}`;
+  if ((m = t.match(/^([\d\s–-]+)\s+([A-Za-z]+)\s+(\d{4})$/)) && MONTHS_HI[m[2]!.toLowerCase()]) return `${m[1]!.trim()} ${MONTHS_HI[m[2]!.toLowerCase()]} ${m[3]}`;
+  if (WORDS_HI[t.toLowerCase()]) return WORDS_HI[t.toLowerCase()]!;
+  if (/^[\d₹.,/\-–\s]+$/.test(t)) return t;
+  return null;
+}
+const isStrip = (t: string) => t.split('|').length >= 3 && t.length < 300;
+
 interface LayoutReport {
   pages: number;
   continued: string[];
@@ -179,7 +201,18 @@ export class HindiIssueService {
     // Everything else that is text gets machine-translated in one batch.
     const fields: TFields = {};
     const ask = (key: string, v: string | Para[] | null | undefined) => {
+      if (typeof v === 'string' && isStrip(v)) return askStrip(key, v);
       if (typeof v === 'string' ? v.trim() : Array.isArray(v) && v.some((p) => p.text?.trim())) fields[key] = v as string | Para[];
+    };
+    // Strips: known parts now, the rest translated one by one, put back together after translation.
+    const strips = new Map<string, (string | { key: string })[]>();
+    const askStrip = (key: string, v: string) => {
+      strips.set(key, v.split('|').map((part, i) => {
+        const known = stripPart(part);
+        if (known !== null || !part.trim()) return known ?? '';
+        fields[`${key}~${i}`] = part.trim();
+        return { key: `${key}~${i}` };
+      }));
     };
 
     type Plan = { id: string; src: (typeof pages)[number]['blocks'][number]; content: Json; style: Json; articleId: string | null; mediaId: string | null };
@@ -229,7 +262,11 @@ export class HindiIssueService {
           content['text'] = hiSection.get(b.articleId);
         } else {
           if (typeof c['text'] === 'string') ask(`${key}:text`, c['text'] as string);
-          if (Array.isArray(c['paragraphs'])) ask(`${key}:paras`, (c['paragraphs'] as { kind?: string; text?: string }[]).map((x) => ({ kind: (x.kind ?? 'p') as Para['kind'], text: x.text ?? '' })));
+          if (Array.isArray(c['paragraphs'])) {
+            const ps = (c['paragraphs'] as { kind?: string; text?: string }[]).map((x) => ({ kind: (x.kind ?? 'p') as Para['kind'], text: x.text ?? '' }));
+            ps.forEach((x, i) => isStrip(x.text) && askStrip(`${key}:sp${i}`, x.text));
+            ask(`${key}:paras`, ps.map((x) => (isStrip(x.text) ? { ...x, text: '' } : x)));
+          }
         }
         if (typeof props['text'] === 'string') ask(`${key}:ptext`, props['text'] as string);
         // Box titles written in the design (e.g. the index box's “INSIDE”).
@@ -245,11 +282,18 @@ export class HindiIssueService {
       if (!sl || !tl) throw new Error('English or Hindi is not set up in Translation settings.');
       translated = (await translateFields(await engineConfig(this.prisma as never, 'INDICTRANS2'), fields, sl, tl, [])).fields;
     }
+    const joined = (key: string) => {
+      const parts = strips.get(key);
+      return parts ? parts.map((x) => (typeof x === 'string' ? x : String(translated[x.key] ?? fields[x.key] ?? ''))).map((x) => x.trim()).join(' | ') : null;
+    };
+    for (const [key] of strips) if (!key.includes(':sp')) translated[key] = joined(key)!;
     for (const pg of plan)
       for (const b of pg.blocks) {
         const key = `b:${b.src.id}`;
         if (typeof translated[`${key}:text`] === 'string') b.content['text'] = translated[`${key}:text`];
-        if (Array.isArray(translated[`${key}:paras`])) b.content['paragraphs'] = (translated[`${key}:paras`] as Para[]).map((x) => ({ kind: x.kind, text: x.text ?? '' }));
+        if (Array.isArray(translated[`${key}:paras`])) b.content['paragraphs'] = (translated[`${key}:paras`] as Para[]).map((x, i) => ({ kind: x.kind, text: joined(`${key}:sp${i}`) ?? x.text ?? '' }));
+        else if (Array.isArray(b.content['paragraphs']) && [...strips.keys()].some((k) => k.startsWith(`${key}:sp`)))
+          b.content['paragraphs'] = (b.content['paragraphs'] as { kind?: string; text?: string }[]).map((x, i) => ({ kind: x.kind ?? 'p', text: joined(`${key}:sp${i}`) ?? x.text ?? '' }));
         if (typeof translated[`${key}:ptext`] === 'string') b.content['props'] = { ...obj(b.content['props']), text: translated[`${key}:ptext`] };
         if (typeof translated[`${key}:ptitle`] === 'string') b.content['props'] = { ...obj(b.content['props']), title: translated[`${key}:ptitle`] };
       }
