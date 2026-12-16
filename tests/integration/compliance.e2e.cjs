@@ -13,6 +13,8 @@ const apiRequire = createRequire(path.join(ROOT, 'apps/api/package.json'));
 const { authenticator } = apiRequire('otplib');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 const B = 'http://localhost:4000/api/v1';
+// Issues dated today: auto-fill only uses stories published within the issue's dates.
+const TODAY = new Date().toISOString().slice(0, 10);
 let pass = 0, fail = 0;
 const check = (n, c, x = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${x ? '  — ' + x : ''}`); };
 const section = (s) => console.log(`\n── ${s}`);
@@ -74,7 +76,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   const en = (await call('/publications', { token: sa })).json.find((p) => p.slug === 'trieagle-times-en-daily');
   const ed = (await call('/editions', { method: 'POST', token: sa, body: { publicationId: en.id, slug: 'thane', name: 'Thane', type: 'CITY' } })).json;
   const tpl = (await call('/templates', { token: sa })).json.find((t) => t.familyKey === 'TT-CLE-001');
-  const issue = (await call('/newspapers', { method: 'POST', token: sa, body: { publicationId: en.id, editionId: ed.id, issueDate: '2026-12-05', templateId: tpl.id } })).json;
+  const issue = (await call('/newspapers', { method: 'POST', token: sa, body: { publicationId: en.id, editionId: ed.id, issueDate: TODAY, templateId: tpl.id } })).json;
   r = await call(`/compliance/issues/${issue.id}/run`, { method: 'POST', token: na });
   const byKey = Object.fromEntries(r.json.results.map((x) => [x.ruleKey, x]));
   check('incomplete imprint particulars fail', byKey['PRP-IMPRINT-FIELDS']?.outcome === 'FAIL' && r.json.passed === false);

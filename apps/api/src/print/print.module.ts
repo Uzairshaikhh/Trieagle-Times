@@ -5,6 +5,7 @@ import { PrintService } from './print.service.js';
 import { IssueWorkflowService } from './issue-workflow.service.js';
 import { ComplianceModule } from '../compliance/compliance.module.js';
 import { HindiIssueService } from './hindi-issue.service.js';
+import { EpaperImportService } from './epaper-import.service.js';
 
-@Module({ imports: [NewspapersModule, ComplianceModule], controllers: [PrintController], providers: [PrintService, IssueWorkflowService, HindiIssueService] })
+@Module({ imports: [NewspapersModule, ComplianceModule], controllers: [PrintController], providers: [PrintService, IssueWorkflowService, HindiIssueService, EpaperImportService] })
 export class PrintModule {}

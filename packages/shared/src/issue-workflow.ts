@@ -45,6 +45,9 @@ export const ISSUE_TRANSITIONS = {
   approve_publish: { from: ['PENDING_APPROVAL', 'DRAFT', 'IN_DESIGN', 'REVISION_REQUESTED'], to: 'PUBLISHED', permissions: ['issues.approve', 'issues.publish', 'issues.export_print'], label: 'Approve and publish', snapshot: true, gate: 'publish' },
   allow_resubmission: { from: ['REJECTED'], to: 'IN_DESIGN', permissions: ['issues.approve'], label: 'Allow a corrected resubmission', commentRequired: true, newVersion: true },
   archive: { from: ['PUBLISHED'], to: 'ARCHIVED', permissions: ['issues.archive'], label: 'Archive' },
+  // Super Admin only: open a published issue for changes (new version). Readers keep seeing the
+  // published e-paper until it is published again; then the print PDF and e-paper are replaced.
+  reopen: { from: ['PUBLISHED'], to: 'IN_DESIGN', permissions: ['issues.approve', 'issues.publish'], label: 'Reopen for changes', commentRequired: true, newVersion: true },
 } as const satisfies Record<string, IssueTransition>;
 export type IssueAction = keyof typeof ISSUE_TRANSITIONS;
 

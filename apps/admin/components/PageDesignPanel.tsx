@@ -21,6 +21,11 @@ export function PageDesignPanel({ issueId, editionId, pageCount, run, busy, canS
   const [target, setTarget] = useState(1);
   const [from, setFrom] = useState(1);
   const [to, setTo] = useState(2);
+  const [keep, setKeep] = useState(true);
+  const [keptMsg, setKeptMsg] = useState<string | null>(null);
+  type Kept = { placed: number; continued: number; typed: number; ads: number; notPlaced: string[] } | null;
+  const describe = (k: Kept) =>
+    k ? `Kept: ${k.placed} stor${k.placed === 1 ? 'y' : 'ies'} placed again${k.continued ? `, ${k.continued} continuation${k.continued === 1 ? '' : 's'} linked` : ''}${k.typed ? `, ${k.typed} typed stor${k.typed === 1 ? 'y' : 'ies'} copied` : ''}${k.ads ? `, ${k.ads} advertisement${k.ads === 1 ? '' : 's'} carried over` : ''}.${k.notPlaced.length ? ` No space on the new design for: ${k.notPlaced.join('; ')} — place them from Articles.` : ''} Open each page in the designer: Auto mode arranges and fills it.` : null;
   const tpl = tpls?.find((t) => t.id === tplId);
   const nums = Array.from({ length: pageCount }, (_, i) => i + 1);
   const sel = 'h-9 border border-border bg-paper px-2 text-[13px]';
@@ -66,13 +71,44 @@ export function PageDesignPanel({ issueId, editionId, pageCount, run, busy, canS
             ))}
           </select>
         </label>
-        <Button size="sm" disabled={busy || !tplId} onClick={() => window.confirm(`Give page ${target} this design? Stories placed on page ${target} are taken off it (they stay available).`) && void run(() => api(`/newspapers/${issueId}/pages/${target}/design`, { method: 'POST', body: JSON.stringify({ templateId: tplId, language: lang, pageIndex: pageIdx }) }), `Page ${target} now uses ${tpl?.name ?? 'the design'} (${lang === 'hi' ? 'Hindi' : 'English'}).`)}>
+        <label className="flex h-9 items-center gap-1" title="Put the page's stories, continued stories, typed texts and own advertisements back on the new design">
+          <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} data-testid="keep-stories" /> Keep the stories
+        </label>
+        <Button
+          size="sm"
+          disabled={busy || !tplId}
+          data-testid="change-page-design"
+          onClick={() =>
+            window.confirm(keep ? `Give page ${target} this design and put its stories back on it?` : `Give page ${target} this design? Stories placed on page ${target} are taken off it (they stay available).`) &&
+            void run(async () => {
+              const r = await api<{ kept: Kept }>(`/newspapers/${issueId}/pages/${target}/design`, { method: 'POST', body: JSON.stringify({ templateId: tplId, language: lang, pageIndex: pageIdx, keepStories: keep }) });
+              setKeptMsg(describe(r.kept));
+            }, `Page ${target} now uses ${tpl?.name ?? 'the design'} (${lang === 'hi' ? 'Hindi' : 'English'}).`)
+          }
+        >
           Change page design
         </Button>
-        <Button size="sm" variant="secondary" disabled={busy || !tplId} onClick={() => window.confirm('Apply this design to every page? Placed stories are taken off the pages.') && void run(() => api(`/newspapers/${issueId}/design`, { method: 'POST', body: JSON.stringify({ templateId: tplId, language: lang }) }), 'Design applied to every page.')}>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy || !tplId}
+          data-testid="apply-design-all"
+          onClick={() =>
+            window.confirm(keep ? 'Apply this design to every page and put each page’s stories back on it?' : 'Apply this design to every page? Placed stories are taken off the pages.') &&
+            void run(async () => {
+              const r = await api<{ kept: Kept }>(`/newspapers/${issueId}/design`, { method: 'POST', body: JSON.stringify({ templateId: tplId, language: lang, keepStories: keep }) });
+              setKeptMsg(describe(r.kept));
+            }, 'Design applied to every page.')
+          }
+        >
           Apply to all pages
         </Button>
       </div>
+      {keptMsg && (
+        <p className="mt-2 text-[13px] text-ink-2" data-testid="kept-report">
+          {keptMsg}
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap items-end gap-2">
         <label className="flex flex-col">
           Page

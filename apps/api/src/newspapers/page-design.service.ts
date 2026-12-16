@@ -6,6 +6,24 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TemplatesService } from '../templates/templates.service.js';
+import { NewspapersService } from './newspapers.service.js';
+import { threadHead } from './page-tools.js';
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+const slotOf = (b: { content: unknown }) => obj(obj(b.content)['slot']);
+/** What was on a page before its design changed (to put back on the new design). */
+interface Carry {
+  stories: { group: string; kind: string; priority: number; articleId: string | null; typed: Json[] | null; contFrom: string | null; contTo: Json | null }[];
+  ads: { mediaId: string; props: Json; area: number }[];
+}
+export interface CarryReport {
+  placed: number;
+  continued: number;
+  typed: number;
+  ads: number;
+  notPlaced: string[];
+}
 
 type Tx = Prisma.TransactionClient;
 
@@ -21,7 +39,152 @@ export class PageDesignService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly templates: TemplatesService,
+    private readonly papers: NewspapersService,
   ) {}
+
+  /** Stories (placed, continued, typed) and own advertisements on a page, most important first. */
+  private async snapshot(pageId: string): Promise<Carry> {
+    const blocks = await this.prisma.pageBlock.findMany({ where: { pageId } });
+    const groups = new Map<string, typeof blocks>();
+    for (const b of blocks) {
+      const g = slotOf(b)['group'];
+      if (typeof g !== 'string' || slotOf(b)['kind'] === 'ad' || b.type === 'AD_ZONE') continue;
+      groups.set(g, [...(groups.get(g) ?? []), b]);
+    }
+    const stories: Carry['stories'] = [];
+    for (const [group, bs] of groups) {
+      const head = threadHead(bs);
+      const hc = obj(head?.content);
+      const cont = obj(hc['continuation']);
+      const articleId = bs.find((b) => b.articleId)?.articleId ?? null;
+      const hasText = bs.some((b) => obj(b.content)['text'] || ((obj(b.content)['paragraphs'] as unknown[] | undefined)?.length ?? 0) > 0);
+      if (!articleId && !hasText && !cont['fromBlockId']) continue;
+      const priority = Math.min(...bs.map((b) => Number(slotOf(b)['priority'] ?? 9)));
+      const kind = String(bs.map((b) => slotOf(b)['kind']).find((k) => k && k !== 'photo') ?? 'secondary');
+      stories.push({
+        group,
+        kind,
+        priority,
+        articleId,
+        typed: articleId ? null : bs.map((b) => ({ type: b.type, text: obj(b.content)['text'] ?? null, paragraphs: obj(b.content)['paragraphs'] ?? null, mediaId: b.mediaId })),
+        contFrom: typeof cont['fromBlockId'] === 'string' ? (cont['fromBlockId'] as string) : null,
+        contTo: cont['toBlockId'] ? cont : null,
+      });
+    }
+    stories.sort((a, b) => a.priority - b.priority);
+    const ads = blocks.filter((b) => b.type === 'AD_ZONE' && b.mediaId && !b.isHidden).map((b) => ({ mediaId: b.mediaId!, props: obj(obj(b.content)['props']), area: b.widthMm * b.heightMm })).sort((a, b) => b.area - a.area);
+    return { stories, ads };
+  }
+
+  /**
+   * Puts a page's stories back after its design changed: stories into the new story spaces in
+   * order of importance (lead into the lead space), continued stories keep their jump links,
+   * typed stories (briefs, opinion…) into spaces of the same kind, own advertisements into the
+   * new advertisement spaces (largest first). What finds no space is reported, never lost
+   * (stories stay available to place).
+   */
+  private async putBack(issueId: string, pageNumber: number, carry: Carry, u: AuthenticatedUser): Promise<CarryReport> {
+    const report: CarryReport = { placed: 0, continued: 0, typed: 0, ads: 0, notPlaced: [] };
+    const page = await this.prisma.newspaperPage.findUniqueOrThrow({ where: { newspaperId_pageNumber: { newspaperId: issueId, pageNumber } }, include: { blocks: true } });
+    const groups = new Map<string, typeof page.blocks>();
+    for (const b of page.blocks) {
+      const g = slotOf(b)['group'];
+      if (typeof g !== 'string' || slotOf(b)['kind'] === 'ad' || b.type === 'AD_ZONE') continue;
+      groups.set(g, [...(groups.get(g) ?? []), b]);
+    }
+    const spaces = [...groups.entries()]
+      .filter(([, bs]) => bs.some((b) => b.type === 'TEXT_FLOW') && !bs.some((b) => b.isProtected || b.isLocked))
+      .map(([name, bs]) => ({ name, bs, kind: String(bs.map((b) => slotOf(b)['kind']).find((k) => k && k !== 'photo') ?? 'secondary'), priority: Math.min(...bs.map((b) => Number(slotOf(b)['priority'] ?? 9))), area: bs.reduce((a, b) => a + b.widthMm * b.heightMm, 0) }))
+      .sort((a, b) => a.priority - b.priority || b.area - a.area);
+    const used = new Set<string>();
+    const STORY = new Set(['lead', 'secondary', 'story', 'tertiary']);
+    const take = (kind: string) => {
+      const same = spaces.find((s) => !used.has(s.name) && s.kind === kind);
+      const story = STORY.has(kind) ? spaces.find((s) => !used.has(s.name) && STORY.has(s.kind)) : null;
+      const sp = same ?? story ?? null;
+      if (sp) used.add(sp.name);
+      return sp;
+    };
+    const headline = async (id: string | null) => (id ? ((await this.prisma.article.findUnique({ where: { id }, select: { headline: true } }))?.headline ?? id) : 'a story typed on the page');
+    for (const st of carry.stories) {
+      const sp = take(st.kind);
+      if (!sp) {
+        report.notPlaced.push(await headline(st.articleId));
+        continue;
+      }
+      const head = threadHead(sp.bs);
+      if (st.contFrom) {
+        // The rest of a story from an earlier page: this space becomes its continuation.
+        const src = await this.prisma.pageBlock.findUnique({ where: { id: st.contFrom } });
+        if (!src || !head) {
+          report.notPlaced.push(await headline(st.articleId));
+          continue;
+        }
+        const sc = obj(src.content);
+        const headText = sp.bs.find((b) => b.type === 'HEADLINE');
+        const srcHead = await this.prisma.pageBlock.findFirst({ where: { pageId: src.pageId, type: 'HEADLINE', content: { path: ['slot', 'group'], equals: slotOf(src)['group'] as string } } });
+        await this.prisma.$transaction(async (tx) => {
+          await tx.pageBlock.update({ where: { id: src.id }, data: { content: { ...sc, continuation: { ...obj(sc['continuation']), toBlockId: head.id } } as Prisma.InputJsonValue } });
+          for (const b of sp.bs) {
+            const c = obj(b.content);
+            await tx.pageBlock.update({ where: { id: b.id }, data: { articleId: st.articleId, ...(b.type === 'IMAGE' ? { mediaId: null } : {}), content: { ...c, ...(b.id === head.id ? { continuation: { fromBlockId: src.id } } : {}), ...(b.id === headText?.id ? { text: obj(srcHead?.content)['text'] ?? null } : {}) } as Prisma.InputJsonValue } });
+            if (st.articleId) await tx.articlePlacement.create({ data: { newspaperId: issueId, articleId: st.articleId, pageBlockId: b.id, continuationOrder: 1, placedById: u.id } });
+          }
+          await tx.newspaperPage.update({ where: { id: page.id }, data: { revision: { increment: 1 } } });
+        });
+        report.continued++;
+        continue;
+      }
+      if (st.articleId) {
+        const rev = (await this.prisma.newspaperPage.findUniqueOrThrow({ where: { id: page.id }, select: { revision: true } })).revision;
+        try {
+          await this.papers.place(issueId, pageNumber, sp.name, st.articleId, rev, u);
+        } catch {
+          used.delete(sp.name);
+          report.notPlaced.push(await headline(st.articleId));
+          continue;
+        }
+        // A story that continued to a later page keeps its jump: the new first part points there.
+        if (st.contTo && head) {
+          const to = String(st.contTo['toBlockId']);
+          const target = await this.prisma.pageBlock.findUnique({ where: { id: to } });
+          const fresh = await this.prisma.pageBlock.findUniqueOrThrow({ where: { id: head.id } });
+          if (target) {
+            await this.prisma.pageBlock.update({ where: { id: head.id }, data: { content: { ...obj(fresh.content), continuation: { toBlockId: to, split: st.contTo['split'] ?? null } } as Prisma.InputJsonValue } });
+            await this.prisma.pageBlock.update({ where: { id: to }, data: { content: { ...obj(target.content), continuation: { ...obj(obj(target.content)['continuation']), fromBlockId: head.id } } as Prisma.InputJsonValue } });
+          }
+        }
+        report.placed++;
+        continue;
+      }
+      // Typed on the page: same texts into the same kinds of blocks.
+      const typed = st.typed ?? [];
+      await this.prisma.$transaction(async (tx) => {
+        for (const type of [...new Set(typed.map((t) => String(t['type'])))]) {
+          const from = typed.filter((t) => t['type'] === type);
+          const to = type === 'TEXT_FLOW' ? (head ? [head] : []) : sp.bs.filter((b) => b.type === type);
+          const src = type === 'TEXT_FLOW' ? from.filter((t) => Array.isArray(t['paragraphs']) && (t['paragraphs'] as unknown[]).length) : from;
+          for (const [i, b] of to.entries()) {
+            const t = src[i];
+            if (!t) continue;
+            const c = obj(b.content);
+            await tx.pageBlock.update({ where: { id: b.id }, data: { ...(type === 'IMAGE' && t['mediaId'] ? { mediaId: String(t['mediaId']) } : {}), content: { ...c, ...(t['text'] != null ? { text: t['text'] } : {}), ...(t['paragraphs'] != null ? { paragraphs: t['paragraphs'] } : {}) } as Prisma.InputJsonValue } });
+          }
+        }
+        await tx.newspaperPage.update({ where: { id: page.id }, data: { revision: { increment: 1 } } });
+      });
+      report.typed++;
+    }
+    // Own advertisements (not bookings) into the new advertisement spaces, largest first.
+    const adZones = page.blocks.filter((b) => b.type === 'AD_ZONE' && !b.mediaId && !b.isHidden).sort((a, b) => b.widthMm * b.heightMm - a.widthMm * a.heightMm);
+    for (const [i, ad] of carry.ads.entries()) {
+      const z = adZones[i];
+      if (!z) break;
+      await this.prisma.pageBlock.update({ where: { id: z.id }, data: { mediaId: ad.mediaId, content: { ...obj(z.content), props: { ...obj(obj(z.content)['props']), ...ad.props } } as Prisma.InputJsonValue } });
+      report.ads++;
+    }
+    return report;
+  }
 
   private async issue(id: string, u: AuthenticatedUser) {
     const n = await this.prisma.newspaper.findUnique({ where: { id }, include: { templateVersion: true } });
@@ -56,7 +219,7 @@ export class PageDesignService {
     if (pageNumber === 1 && !m.blocks.some((b) => b.type === 'MASTHEAD')) throw new BadRequestException({ message: 'Page 1 must carry the masthead — choose a front-page design for it.', code: 'MASTHEAD_REQUIRED' });
   }
 
-  async replacePage(id: string, pageNumber: number, dto: { templateId: string; language?: 'en' | 'hi'; pageIndex: number }, u: AuthenticatedUser) {
+  async replacePage(id: string, pageNumber: number, dto: { templateId: string; language?: 'en' | 'hi'; pageIndex: number; keepStories?: boolean }, u: AuthenticatedUser) {
     const n = await this.issue(id, u);
     const language = dto.language ?? n.language;
     const { tv, variant } = await this.version(dto.templateId, language);
@@ -67,22 +230,46 @@ export class PageDesignService {
     const m = materializePage(variant, spec);
     this.requireMasthead(pageNumber, m);
     const pageLang = (m.language ?? variant.language) as 'en' | 'hi';
+    const carry = dto.keepStories ? await this.snapshot(page.id) : null;
     await this.prisma.$transaction(async (tx) => {
       await this.writePage(tx, page, m, tv.pages[dto.pageIndex]?.id ?? null, pageLang === n.language ? null : pageLang);
       if (n.status === 'DRAFT') await tx.newspaper.update({ where: { id }, data: { status: 'IN_DESIGN' } });
     });
+    const kept = carry ? await this.putBack(id, pageNumber, carry, u) : null;
     await this.audit.log({ action: 'issue.page.design', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { page: pageNumber, templateVersion: tv.id, pageIndex: dto.pageIndex, language: pageLang } });
-    return { pageNumber, language: pageLang, templateVersionId: tv.id };
+    return { pageNumber, language: pageLang, templateVersionId: tv.id, kept };
   }
 
   /** Applies one design to every page (front → front, inside pages cycle through the design's inside pages, last → back). */
-  async applyDesign(id: string, dto: { templateId: string; language?: 'en' | 'hi' }, u: AuthenticatedUser) {
+  async applyDesign(id: string, dto: { templateId: string; language?: 'en' | 'hi'; keepStories?: boolean }, u: AuthenticatedUser) {
     const n = await this.issue(id, u);
     const language = dto.language ?? n.language;
     const { tv, variant } = await this.version(dto.templateId, language);
     const pages = await this.prisma.newspaperPage.findMany({ where: { newspaperId: id }, orderBy: { pageNumber: 'asc' } });
     const L = variant.pages.length;
     const pick = (i: number) => (L === 1 ? 0 : i === 0 ? 0 : i === pages.length - 1 ? L - 1 : 1 + ((i - 1) % Math.max(1, L - 2)));
+    if (dto.keepStories) {
+      // One page at a time, in order: each page is read just before it changes, so a story
+      // continued from an earlier page finds that page's new first part.
+      const kept: CarryReport = { placed: 0, continued: 0, typed: 0, ads: 0, notPlaced: [] };
+      for (const [i, page] of pages.entries()) {
+        const idx = Math.min(pick(i), L - 1);
+        const m = materializePage(variant, variant.pages[idx]!);
+        this.requireMasthead(page.pageNumber, m);
+        const pageLang = (m.language ?? variant.language) as 'en' | 'hi';
+        const carry = await this.snapshot(page.id);
+        await this.prisma.$transaction(async (tx) => this.writePage(tx, page, m, tv.pages[idx]?.id ?? null, pageLang === n.language ? null : pageLang), { timeout: 60_000 });
+        const r = await this.putBack(id, page.pageNumber, carry, u);
+        kept.placed += r.placed;
+        kept.continued += r.continued;
+        kept.typed += r.typed;
+        kept.ads += r.ads;
+        kept.notPlaced.push(...r.notPlaced);
+      }
+      if (language === n.language) await this.prisma.newspaper.update({ where: { id }, data: { templateVersionId: tv.id, ...(n.status === 'DRAFT' ? { status: 'IN_DESIGN' } : {}) } });
+      await this.audit.log({ action: 'issue.design.apply', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { templateVersion: tv.id, pages: pages.length, kept: { ...kept } } });
+      return { pages: pages.length, templateVersionId: tv.id, kept };
+    }
     await this.prisma.$transaction(async (tx) => {
       for (const [i, page] of pages.entries()) {
         const idx = Math.min(pick(i), L - 1);
@@ -94,7 +281,7 @@ export class PageDesignService {
       if (language === n.language) await tx.newspaper.update({ where: { id }, data: { templateVersionId: tv.id, ...(n.status === 'DRAFT' ? { status: 'IN_DESIGN' } : {}) } });
     }, { timeout: 60_000 });
     await this.audit.log({ action: 'issue.design.apply', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { templateVersion: tv.id, pages: pages.length } });
-    return { pages: pages.length, templateVersionId: tv.id };
+    return { pages: pages.length, templateVersionId: tv.id, kept: null };
   }
 
   /** A page's design as a new materialised page: fixed texts kept, story content dropped, new block ids. */

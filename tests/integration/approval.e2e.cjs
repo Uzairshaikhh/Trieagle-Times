@@ -17,6 +17,8 @@ const sharp = apiRequire('sharp');
 const { inspectPdf } = require(path.join(ROOT, 'packages/pdf-engine/dist/index.js'));
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 const B = 'http://localhost:4000/api/v1';
+// Issues dated today: auto-fill only uses stories published within the issue's dates.
+const TODAY = new Date().toISOString().slice(0, 10);
 const OUT = process.env.SHOTS_DIR ?? path.join(os.tmpdir(), 'tt-e2e-shots');
 fs.mkdirSync(OUT, { recursive: true });
 let pass = 0, fail = 0;
@@ -105,7 +107,7 @@ const NA_PERMS = [...FULL.flatMap((m) => ACTIONS[m].map((a) => `${m}.${a}`)), 'h
 
   section('Test 2 — Newspaper creation by the admin');
   const tpl = (await call('/templates', { token: na })).json.find((t) => t.familyKey === 'TT-CLE-001');
-  const issue = (await call('/newspapers', { method: 'POST', token: na, body: { publicationId: en.id, editionId: ed.id, issueDate: '2026-12-05', templateId: tpl.id } })).json;
+  const issue = (await call('/newspapers', { method: 'POST', token: na, body: { publicationId: en.id, editionId: ed.id, issueDate: TODAY, templateId: tpl.id } })).json;
   check('admin creates a four-page issue', issue.pages?.length === 4 && issue.editable === true);
   const afr = await call(`/newspapers/${issue.id}/autofill`, { method: 'POST', token: na });
   const af = afr.json;
@@ -126,7 +128,7 @@ const NA_PERMS = [...FULL.flatMap((m) => ACTIONS[m].map((a) => `${m}.${a}`)), 'h
   check('a review preview (proof) was produced by preflight', (await call(`/newspapers/${issue.id}/exports`, { token: na })).json.some((e) => e.kind === 'PROOF' && e.status === 'SUCCEEDED'));
   const queue = (await call('/newspapers-approvals', { token: sa })).json;
   const row = queue.find((q) => q.id === issue.id);
-  check('appears automatically in the Super Admin approval queue', row?.status === 'PENDING_APPROVAL' && row.submittedBy === 'Omkar Operations' && row.language === 'en' && row.issueDate.startsWith('2026-12-05') && row.edition === 'Thane', JSON.stringify(row));
+  check('appears automatically in the Super Admin approval queue', row?.status === 'PENDING_APPROVAL' && row.submittedBy === 'Omkar Operations' && row.language === 'en' && row.issueDate.startsWith(TODAY) && row.edition === 'Thane', JSON.stringify(row));
   check('pending badge count', (await call('/newspapers-approvals/count', { token: sa })).json.pending === 1);
   check('Super Admin notified', JSON.stringify((await call('/notifications', { token: sa })).json).includes('New newspaper for approval'));
   check('admin cannot open the approval queue', (await call('/newspapers-approvals', { token: na })).status === 403);

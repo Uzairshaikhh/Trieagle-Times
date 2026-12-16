@@ -35,7 +35,7 @@ const PATH = [
 const SIDE: Record<string, string> = { REVISION_REQUESTED: 'Revision requested', REJECTED: 'Rejected', ARCHIVED: 'Archived' };
 const REVIEW_LABEL: Record<string, string> = { SUBMIT: 'Submitted', REQUEST_CORRECTIONS: 'Corrections requested', REJECT: 'Rejected', APPROVE_PUBLISH: 'Approved & published', ALLOW_RESUBMISSION: 'Resubmission allowed', ARCHIVE: 'Archived' };
 
-type Dialog = { action: 'request_corrections' | 'reject' | 'allow_resubmission' | 'approve_publish' | 'submit' } | null;
+type Dialog = { action: 'request_corrections' | 'reject' | 'allow_resubmission' | 'approve_publish' | 'submit' | 'reopen' } | null;
 
 export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo; wf: Workflow; onChanged: () => Promise<void> }) {
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -144,6 +144,11 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
             Allow a corrected resubmission
           </Button>
         )}
+        {wf.actions.includes('reopen') && (
+          <Button variant="secondary" disabled={busy} onClick={() => setDialog({ action: 'reopen' })} data-testid="reopen-issue">
+            Reopen for changes
+          </Button>
+        )}
         {wf.actions.includes('archive') && (
           <Button variant="ghost" disabled={busy} onClick={() => void run('archive')}>
             Archive
@@ -158,15 +163,18 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
 
       {dialog && (
         <div className="mt-4 border border-border bg-paper p-4">
+          {dialog.action === 'reopen' && (
+            <p className="mb-2 text-[13px] text-ink-2">The issue becomes editable again as a new version. Readers keep seeing the published e-paper until you publish it again — then its print PDF and e-paper are replaced (and its Hindi edition is made again if it was not published).</p>
+          )}
           {dialog.action === 'approve_publish' ? (
             <>
               <p className="text-[14px] font-semibold">Approve and publish this issue?</p>
-              <p className="mt-1 text-[13px] text-ink-2">Final checks and preflight run first. If they pass, the final print PDF is produced, the issue is published to the e-paper and archive, and the submitting admin is notified. Published issues cannot be changed.</p>
+              <p className="mt-1 text-[13px] text-ink-2">Final checks and preflight run first. If they pass, the final print PDF is produced, the issue is published to the e-paper and archive, and the submitting admin is notified. Afterwards only the Super Admin can reopen it for changes.</p>
             </>
           ) : (
             <>
               <label className="flex flex-col gap-1 text-[13.5px] font-semibold">
-                {dialog.action === 'request_corrections' ? 'Correction instructions' : dialog.action === 'reject' ? 'Reason for rejection (required)' : 'Reason (recorded)'}
+                {dialog.action === 'request_corrections' ? 'Correction instructions' : dialog.action === 'reject' ? 'Reason for rejection (required)' : dialog.action === 'reopen' ? 'What will be changed (recorded)' : 'Reason (recorded)'}
                 <textarea aria-label="Review notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} className="border border-border p-2 font-normal" />
               </label>
               {dialog.action === 'request_corrections' && (
@@ -185,7 +193,7 @@ export function IssueWorkflowPanel({ issue, wf, onChanged }: { issue: IssueInfo;
           )}
           <div className="mt-3 flex gap-2">
             <Button size="sm" disabled={busy || (dialog.action !== 'approve_publish' && !notes.trim())} variant={dialog.action === 'reject' ? 'danger' : 'primary'} onClick={() => void run(dialog.action, notes, pages)}>
-              {dialog.action === 'approve_publish' ? 'Yes, approve and publish' : dialog.action === 'request_corrections' ? 'Send correction request' : dialog.action === 'reject' ? 'Reject issue' : 'Confirm'}
+              {dialog.action === 'approve_publish' ? 'Yes, approve and publish' : dialog.action === 'request_corrections' ? 'Send correction request' : dialog.action === 'reject' ? 'Reject issue' : dialog.action === 'reopen' ? 'Reopen the issue' : 'Confirm'}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setDialog(null)}>
               Cancel

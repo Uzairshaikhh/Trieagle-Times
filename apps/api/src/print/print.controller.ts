@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, MaxLength, Min, Max } from 'class-validator';
@@ -9,6 +9,9 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { PrintService } from './print.service.js';
 import { IssueWorkflowService } from './issue-workflow.service.js';
 import { HindiIssueService } from './hindi-issue.service.js';
+import { EpaperImportService } from './epaper-import.service.js';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 
 class TransitionDto {
   @IsString() @Length(2, 40) action!: string;
@@ -19,6 +22,14 @@ class TransitionDto {
 class VisibilityDto {
   @IsBoolean() visible!: boolean;
   @IsOptional() @IsString() @MaxLength(1000) reason?: string;
+}
+
+class ImportEpaperDto {
+  @IsString() @Length(36, 36) editionId!: string;
+  @IsString() @Length(10, 10) issueDate!: string;
+  @IsOptional() @Transform(({ value }) => (value === '' ? null : value)) @IsString() @Length(10, 10) periodEnd?: string | null;
+  @Transform(({ value }) => Number(value)) @IsInt() @Min(1) @Max(100000) issueNumber!: number;
+  @IsOptional() @Transform(({ value }) => (value === '' || value == null ? null : Number(value))) @IsInt() @Min(1) @Max(1000) volumeNumber?: number | null;
 }
 
 class EpaperPolicyDto {
@@ -41,7 +52,19 @@ export class PrintController {
     private readonly print: PrintService,
     private readonly workflow: IssueWorkflowService,
     private readonly hindi: HindiIssueService,
+    private readonly epaperImport: EpaperImportService,
   ) {}
+
+  /** An old issue (made outside the system) uploaded as a PDF into the e-paper archive. */
+  @Post('epaper-archives/import') @RequirePermissions('epaper.publish', 'epaper.replace')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 65 * 1024 * 1024, files: 1, fields: 10 } }))
+  importEpaper(@UploadedFile() file: { buffer: Buffer; originalname: string } | undefined, @Body() dto: ImportEpaperDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.epaperImport.importPdf(file, dto, u);
+  }
+  @Delete('epaper-archives/:id/import') @RequirePermissions('epaper.publish', 'epaper.replace')
+  removeImported(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() u: AuthenticatedUser) {
+    return this.epaperImport.remove(id, u);
+  }
 
   /** The automatic Hindi edition of an English issue (or the English issue of a Hindi edition). */
   @Get('newspapers/:id/hindi-edition') @RequirePermissions('issues.read')

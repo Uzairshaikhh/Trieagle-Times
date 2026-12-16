@@ -6,16 +6,19 @@ import { NewspapersService } from './newspapers.service.js';
 import { AutoBackupDto, AutoModeDto, ContinueStoryDto, AssignIssueDto, CreateIssueDto, GenerateDto, IssuePeriodDto, IssueTransitionDto, OwnAdDto, PageCountDto, PageMetaDto, MoveBlockDto, PrintSettingsDto, PageEditDto, PlaceAdDto, PlaceStoryDto, ScheduleDto, UnplaceAdDto, UnplaceStoryDto, WriteStoryDto } from './newspapers.dto.js';
 import { IssuesService } from './issues.service.js';
 import { PageDesignService } from './page-design.service.js';
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
 
 class PageDesignDto {
   @IsUUID() templateId!: string;
   @IsOptional() @IsIn(['en', 'hi']) language?: 'en' | 'hi';
   @IsInt() @Min(0) @Max(63) pageIndex!: number;
+  /** Put the page's stories, continuations, typed texts and own advertisements back on the new design. */
+  @IsOptional() @IsBoolean() keepStories?: boolean;
 }
 class ApplyDesignDto {
   @IsUUID() templateId!: string;
   @IsOptional() @IsIn(['en', 'hi']) language?: 'en' | 'hi';
+  @IsOptional() @IsBoolean() keepStories?: boolean;
 }
 class PagePairDto {
   @IsInt() @Min(1) @Max(64) from!: number;
