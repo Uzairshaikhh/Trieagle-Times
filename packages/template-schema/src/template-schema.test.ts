@@ -60,11 +60,11 @@ describe('TT-CLE-001 The Ledger', () => {
         expect(r.y + r.height).toBeLessThanOrEqual(v.page.trimHeightMm - v.page.margins.bottom + 1e-6);
       }
   });
-  it('masthead resolves to the full safe width at 280 × 430 mm', () => {
+  it('masthead resolves to the full safe width (234 mm) at 254 × 381 mm', () => {
     const v = result.spec!.variants.en;
     const page = v.pages[0]!;
     const r = resolveFrame(v, page, page.blocks.find((b) => b.type === 'MASTHEAD')!.frame);
-    expect(r.width).toBeCloseTo(260, 6);
+    expect(r.width).toBeCloseTo(234, 6);
   });
 });
 

@@ -324,13 +324,13 @@ export async function analyseImage(buf: Buffer, kind: 'IMAGE' | 'SVG', sizeMm?: 
   const meta = await sharp(src, { limitInputPixels: 120_000_000 }).metadata();
   if (!meta.width || !meta.height) throw Object.assign(new Error('The image could not be read'), { code: 'UNREADABLE' });
   const dpi = meta.density && meta.density > 30 ? meta.density : null;
-  const widthMm = sizeMm?.widthMm ?? (dpi ? (meta.width / dpi) * 25.4 : 280);
-  const heightMm = sizeMm?.heightMm ?? (dpi ? (meta.height / dpi) * 25.4 : (280 * meta.height) / meta.width);
+  const widthMm = sizeMm?.widthMm ?? (dpi ? (meta.width / dpi) * 25.4 : 254);
+  const heightMm = sizeMm?.heightMm ?? (dpi ? (meta.height / dpi) * 25.4 : (254 * meta.height) / meta.width);
   const img = await webp(await sharp(src).png().toBuffer());
   return {
     kind,
     pages: [{ ...img, analysis: { pageNumber: 1, widthMm: r1(widthMm), heightMm: r1(heightMm), fonts: [], textRuns: 0, images: 0, legacyHindi: false, hasTextLayer: false, suggestions: [] } }],
-    findings: [{ level: 'info', code: 'NO_TEXT_LAYER', page: 1, message: `${kind === 'SVG' ? 'SVG artwork is' : 'Images are'} used as a reference only: there is no text layer to read, so the editable regions are drawn by hand in the reconstruction editor.${!sizeMm && !dpi ? ' The page size was assumed to be 280 mm wide — set the real size if it differs.' : ''}` }],
+    findings: [{ level: 'info', code: 'NO_TEXT_LAYER', page: 1, message: `${kind === 'SVG' ? 'SVG artwork is' : 'Images are'} used as a reference only: there is no text layer to read, so the editable regions are drawn by hand in the reconstruction editor.${!sizeMm && !dpi ? ' The page size was assumed to be 254 mm (10 in) wide — set the real size if it differs.' : ''}` }],
   };
 }
 

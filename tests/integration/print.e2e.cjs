@@ -108,10 +108,10 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   check('a link without signature is refused', (await call(`/exports/${proof.id}/file`, {})).status === 403);
   const facts = await inspectPdf(dl.buf);
   const mm = (pt) => pt / (72 / 25.4);
-  check('four pages at trim + bleed + slug (280×430 + 2×(3+10) mm)', facts.pages === 4 && facts.sizesPt.every((s) => Math.abs(mm(s.width) - 306) < 0.5 && Math.abs(mm(s.height) - 456) < 0.5), facts.sizesPt.map((s) => `${mm(s.width).toFixed(1)}×${mm(s.height).toFixed(1)}`).join(','));
+  check('four pages at trim + bleed + slug (254×381 + 2×(3+10) mm)', facts.pages === 4 && facts.sizesPt.every((s) => Math.abs(mm(s.width) - 280) < 0.5 && Math.abs(mm(s.height) - 407) < 0.5), facts.sizesPt.map((s) => `${mm(s.width).toFixed(1)}×${mm(s.height).toFixed(1)}`).join(','));
   check('TrimBox and BleedBox on every page', facts.trimBoxes.every(Boolean) && facts.bleedBoxes.every(Boolean), String(facts.trimBoxes[0]));
   const trim = String(facts.trimBoxes[0]).match(/[\d.]+/g).map(Number);
-  check('TrimBox is exactly 280 × 430 mm', Math.abs(mm(trim[2] - trim[0]) - 280) < 0.2 && Math.abs(mm(trim[3] - trim[1]) - 430) < 0.2, trim.map((x) => mm(x).toFixed(1)).join(','));
+  check('TrimBox is exactly 254 × 381 mm (10 × 15 in)', Math.abs(mm(trim[2] - trim[0]) - 254) < 0.2 && Math.abs(mm(trim[3] - trim[1]) - 381) < 0.2, trim.map((x) => mm(x).toFixed(1)).join(','));
   check('fonts embedded (Source Serif, Inter)', facts.allFontsEmbedded && facts.fonts.some((f) => /SourceSerif/i.test(f)) && facts.fonts.some((f) => /Inter/i.test(f)), facts.fonts.join(','));
   check('proof is labelled in the metadata', /PROOF/.test(facts.title ?? ''));
 

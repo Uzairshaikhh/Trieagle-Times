@@ -355,7 +355,7 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
     const info = dl ? await inspectPdf(dl.buf) : null;
     // The sheet includes bleed and crop-mark slug; the TrimBox is the printed page.
     const trims = (info?.trimBoxes ?? []).map((t) => (String(t).match(/-?[\d.]+/g) ?? []).map(Number)).map(([a, b, c, d]) => ({ w: ((c - a) * 25.4) / 72, h: ((d - b) * 25.4) / 72 }));
-    check(`${label}: proof PDF made, every page trimmed at 280 × 430 mm, all fonts embedded`, info && info.allFontsEmbedded && trims.length === info.pages && trims.every((t) => Math.abs(t.w - 280) < 0.5 && Math.abs(t.h - 430) < 0.5), JSON.stringify(trims[0]));
+    check(`${label}: proof PDF made, every page trimmed at 254 × 381 mm, all fonts embedded`, info && info.allFontsEmbedded && trims.length === info.pages && trims.every((t) => Math.abs(t.w - 254) < 0.5 && Math.abs(t.h - 381) < 0.5), JSON.stringify(trims[0]));
     if (dl) fs.writeFileSync(path.join(OUT, `auto-layout-${label.toLowerCase()}.pdf`), dl.buf);
   }
 

@@ -162,7 +162,7 @@ async function imageDiff(a, b) {
   check('template is a DRAFT until approved', tpl.status === 'DRAFT');
   check('masthead is an editable component (official composition), not an image', enSpec.pages[0].blocks.some((b) => b.type === 'MASTHEAD' && b.props.composition === 'trieagle-official' && b.isProtected));
   check('reconstructed frames are real editable frames (headline, text, image)', enSpec.pages.every((p) => ['HEADLINE', 'TEXT_FLOW', 'IMAGE'].every((t) => p.blocks.some((b) => b.type === t))));
-  check('exact positions kept and scaled to the house trim', enSpec.page.trimWidthMm === 280 && enSpec.pages[0].blocks.every((b) => b.mm && b.mm.x + b.mm.width <= 283.01));
+  check('exact positions kept and scaled to the house trim', enSpec.page.trimWidthMm === 254 && enSpec.pages[0].blocks.every((b) => b.mm && b.mm.x + b.mm.width <= 257.01));
   check('lead headline set over the photograph', enSpec.pages[0].blocks.some((b) => b.type === 'HEADLINE' && b.layer === 'overlay'));
   check('Hindi pages use Unicode Devanagari faces', enSpec.pages[2].language === 'hi' && Object.values(enSpec.typography).some((s) => /Devanagari/.test(s.fontFamily)));
   check('original pages attached as reference artwork', tpl.references.length === 4 && tpl.references.every((x) => x.url));
@@ -332,13 +332,13 @@ async function imageDiff(a, b) {
     const tb = pg.view; // media box
     const trim = await pg.getAnnotations().then(() => null).catch(() => null);
     void trim;
-    const vp = pg.getViewport({ scale: 1800 / ((280 * 72) / 25.4) });
+    const vp = pg.getViewport({ scale: 1800 / ((254 * 72) / 25.4) });
     const { canvas, context } = d.canvasFactory.create(Math.round(vp.width), Math.round(vp.height));
     await pg.render({ canvasContext: context, viewport: vp, canvas }).promise;
     // Crop the trim area: (media − trim) / 2 on each side.
     const off = ((vp.width - 1800) / 2) | 0;
-    const offY = ((vp.height - Math.round((1800 * 430) / 280)) / 2) | 0;
-    const rendered = await sharp(canvas.toBuffer('image/png')).extract({ left: Math.max(0, off), top: Math.max(0, offY), width: 1800, height: Math.round((1800 * 430) / 280) }).png().toBuffer();
+    const offY = ((vp.height - Math.round((1800 * 381) / 254)) / 2) | 0;
+    const rendered = await sharp(canvas.toBuffer('image/png')).extract({ left: Math.max(0, off), top: Math.max(0, offY), width: 1800, height: Math.round((1800 * 381) / 254) }).png().toBuffer();
     const ep = (await call(iss.pages[n - 1].image)).buf;
     if (n === 1) {
       fs.writeFileSync(path.join(OUT, 'compare-final-p1.png'), rendered);

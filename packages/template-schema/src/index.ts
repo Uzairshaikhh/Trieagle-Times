@@ -25,3 +25,4 @@ export const TEMPLATE_LIBRARY: readonly FamilySpecInput[] = [TT_CLE_001_LEDGER, 
 /** The publisher's official design(s), shipped alongside the 100-family library (outside its quotas). */
 export const OFFICIAL_DESIGNS: readonly FamilySpecInput[] = [TT_REF_001_OFFICIAL];
 export * from './from-pages.js';
+export { DRAWN_FOR, HOUSE_TRIM, DISPLAY_SCALE, scaleDisplay } from './families/scale.js';

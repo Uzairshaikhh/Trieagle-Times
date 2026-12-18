@@ -27,7 +27,7 @@ export interface Target {
   bleedMm: number;
   margins: { top: number; right: number; bottom: number; left: number };
 }
-const HOUSE: Target = { mode: 'house', trimWidthMm: 280, trimHeightMm: 430, bleedMm: 3, margins: { top: 12, right: 10, bottom: 12, left: 10 } };
+const HOUSE: Target = { mode: 'house', trimWidthMm: 254, trimHeightMm: 381, bleedMm: 3, margins: { top: 12, right: 10, bottom: 12, left: 10 } };
 const PALETTE = { ink: '#111111', muted: '#555555', accent: '#C8102E', blue: '#2459A8', navy: '#0B2545', rule: '#555555', tint: '#F2F2F2', paper: '#FFFFFF' };
 
 const st = (s: Partial<TextStyle> & Pick<TextStyle, 'fontFamily' | 'fontWeight' | 'fontSizePt' | 'leadingPt'>): TextStyle => ({ italic: false, trackingEm: 0, align: 'left', transform: 'none', color: 'ink', paragraphSpacePt: 0, firstLineIndentEm: 0, dropCapLines: 0, ...s });

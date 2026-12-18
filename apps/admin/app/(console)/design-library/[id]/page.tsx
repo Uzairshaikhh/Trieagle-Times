@@ -47,7 +47,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success' | 'info'; text: string } | null>(null);
   const [target, setTarget] = useState<'house' | 'source' | 'custom'>('house');
-  const [size, setSize] = useState({ w: 280, h: 430 });
+  const [size, setSize] = useState({ w: 254, h: 381 });
 
   useEffect(() => {
     if (!data) return;
@@ -82,7 +82,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
       () =>
         api(`/design-uploads/${id}/reconstruction`, {
           method: 'PUT',
-          body: JSON.stringify({ pages, target: target === 'house' ? { mode: 'house', trimWidthMm: 280, trimHeightMm: 430 } : target === 'source' ? { mode: 'source', trimWidthMm: data.widthMm, trimHeightMm: data.heightMm } : { mode: 'custom', trimWidthMm: size.w, trimHeightMm: size.h } }),
+          body: JSON.stringify({ pages, target: target === 'house' ? { mode: 'house', trimWidthMm: 254, trimHeightMm: 381 } : target === 'source' ? { mode: 'source', trimWidthMm: data.widthMm, trimHeightMm: data.heightMm } : { mode: 'custom', trimWidthMm: size.w, trimHeightMm: size.h } }),
         }),
       'Reconstruction saved',
     );
@@ -174,7 +174,7 @@ export default function DesignPage({ params }: { params: Promise<{ id: string }>
           <label className="flex flex-col">
             Template page size
             <select value={target} onChange={(e) => { setTarget(e.target.value as never); setDirty(true); }} className="h-9 border border-border px-2" aria-label="Template page size">
-              <option value="house">House trim 280 × 430 mm</option>
+              <option value="house">House trim 10 × 15 in (254 × 381 mm)</option>
               <option value="source">Original size {data.widthMm} × {data.heightMm} mm</option>
               <option value="custom">Printer-specific size…</option>
             </select>

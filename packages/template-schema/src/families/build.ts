@@ -2,6 +2,7 @@ import { TEMPLATE_SCHEMA_VERSION, type FamilySpecInput, type LibraryCategory, ty
 import { backPage, frontPage, insidePage, mulberry32, type Shape } from './archetypes.js';
 import { buildPage, type Lang, type PageRecipe } from './grammar.js';
 import { theme as getTheme } from './themes.js';
+import { DRAWN_FOR, HOUSE_TRIM, scaleDisplay } from './scale.js';
 
 export interface FamilyDef {
   key: string;
@@ -12,7 +13,9 @@ export interface FamilyDef {
 }
 
 const PT_MM = 25.4 / 72;
-const TRIM = { trimWidthMm: 280, trimHeightMm: 430, bleedMm: 3 };
+/** Modules are sized on the page the designs were drawn for, then laid out at the house trim (see scale.ts). */
+const DRAWN = { ...DRAWN_FOR, bleedMm: 3 };
+const TRIM = HOUSE_TRIM;
 
 const COLUMN_CHOICES: Record<LibraryCategory, number[]> = {
   TRADITIONAL_INDIAN: [6, 6, 5],
@@ -39,7 +42,7 @@ export function familyRecipes(def: FamilyDef) {
   const wide = def.category === 'MINIMAL' || def.category === 'PREMIUM_EDITORIAL';
   const margins = wide ? { top: 16, right: 14, bottom: 14, left: 14 } : { top: 12, right: 10, bottom: 12, left: 10 };
   const gutterMm = [3.5, 4, 4, 4.5, 5][Math.floor(r() * 5)]! + (wide ? 1 : 0);
-  const liveH = TRIM.trimHeightMm - margins.top - margins.bottom;
+  const liveH = DRAWN.trimHeightMm - margins.top - margins.bottom;
   const shape: Shape = { columns, rows, gutterMm, rowH: liveH / rows };
   const pages: PageRecipe[] = [frontPage(r, shape, def.category), insidePage(r, shape, def.category, 'NATIONAL_STATE', true), insidePage(r, shape, def.category, 'CITY_REGIONAL', false), backPage(r, shape, def.category)];
   return { shape, margins, pages };
@@ -48,7 +51,7 @@ export function familyRecipes(def: FamilyDef) {
 export function buildFamily(def: FamilyDef): FamilySpecInput {
   const t = getTheme(def.category, def.theme);
   const { shape, margins, pages } = familyRecipes(def);
-  const liveW = TRIM.trimWidthMm - margins.left - margins.right;
+  const liveW = DRAWN.trimWidthMm - margins.left - margins.right;
   const colW = (liveW - shape.gutterMm * (shape.columns - 1)) / shape.columns;
   /** Headline module height in rows for a cell `w` columns wide (lines × leading). */
   const headRows = (w: number, lead: boolean) => {
@@ -61,7 +64,7 @@ export function buildFamily(def: FamilyDef): FamilySpecInput {
     language: lang,
     page: { ...TRIM, margins },
     palette: t.palette,
-    typography: lang === 'hi' ? t.hi : t.en,
+    typography: scaleDisplay(lang === 'hi' ? t.hi : t.en),
     pages: pages.map((p, i) => buildPage(p, lang, i + 1, headRows)),
   });
   const front = pages[0]!.note ?? 'lead story';

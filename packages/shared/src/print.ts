@@ -4,8 +4,9 @@
  * Actual values must be confirmed with the contracted printer.
  */
 export const DEFAULT_PRINT_SPEC = {
-  trimWidthMm: 280,
-  trimHeightMm: 430,
+  /** 10 × 15 inches. */
+  trimWidthMm: 254,
+  trimHeightMm: 381,
   bleedMm: 3,
   safeMarginMm: { top: 12, right: 10, bottom: 12, left: 10 },
   gutterMm: 4,

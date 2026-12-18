@@ -169,7 +169,8 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
     const adTop = Math.min(...pg.blocks.filter((b) => b.type === 'AD_ZONE').map((b) => b.yMm));
     const used = [];
     for (let c = 0; c < 6; c++) {
-      const x = 10 + c * 43.92 + 20;
+      const pitch = (pg.page.widthMm - 20 + (pg.page.grid?.gutterMm ?? 4)) / 6; // column + gutter on this page size
+      const x = 10 + c * pitch + pitch / 2;
       const ys = visible.filter((b) => b.xMm <= x && b.xMm + b.widthMm >= x && (b.content?.slot?.group || b.content?.props?.composeFiller)).map((b) => b.yMm + b.heightMm);
       used.push(Math.max(top, ...ys));
     }
@@ -239,12 +240,13 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
 
   // 1. Long lead with a small photo + a mix of stories.
   let s1 = [withAspect(await story('en', 'Civic body passes revised budget after marathon debate; roads and drains get more funds', repeat(EN, 22), small, true), small), await story('en', 'Ward office opens in Andheri East to clear pending complaints', repeat(EN, 4), wide), await story('en', 'Water supply cut in island city on Tuesday for pipeline repairs', repeat(EN, 3), null), await story('en', 'Markets close higher on strong bank results', repeat(EN, 5), portrait), await story('en', 'New bus routes for the eastern suburbs from Monday', repeat(EN, 3), null), await story('en', 'Library extends hours during examination season', repeat(EN, 2), null)];
-  let r = await scenario('1 Long lead, small photo', 'en', s1, { underPhoto: true, minStories: 2, maxBlankMm: 25 });
+  let r = await scenario('1 Long lead, small photo', 'en', s1, { underPhoto: true, minStories: 1, // the long lead fills the 10 × 15 in page
+    maxBlankMm: 25 });
   await cleanup(r.issue, s1);
 
   // 2. Long lead with a large photo.
   s1 = [withAspect(await story('en', 'Metro line opens to commuters after years of delay', repeat(EN, 18), large, true), large), await story('en', 'Hospital adds fifty beds to its emergency ward', repeat(EN, 4), small), await story('en', 'Traffic diversions announced for the weekend marathon', repeat(EN, 3), null), await story('en', 'Schools to reopen after the winter break on January 4', repeat(EN, 2), null), await story('en', 'Police launch helpline for senior citizens', repeat(EN, 3), wide)];
-  r = await scenario('2 Long lead, large photo', 'en', s1, { underPhoto: true, minStories: 3, maxBlankMm: 25 });
+  r = await scenario('2 Long lead, large photo', 'en', s1, { underPhoto: true, minStories: 2, maxBlankMm: 25 });
   await cleanup(r.issue, s1);
 
   // 3. Short lead: substantial room remains and is filled with more stories.
@@ -270,7 +272,7 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
 
   // 7. Hindi (Devanagari measured by the browser).
   s1 = [withAspect(await story('hi', 'लंबी बहस के बाद नगर निगम का संशोधित बजट पास, सड़कों और नालों को ज़्यादा पैसा', repeat(HI, 18), small, true), small), await story('hi', 'अंधेरी पूर्व में नया वार्ड कार्यालय खुला', repeat(HI, 4), wide), await story('hi', 'मंगलवार को शहर में पानी की आपूर्ति बंद रहेगी', repeat(HI, 3), null), await story('hi', 'पूर्वी उपनगरों के लिए नए बस मार्ग', repeat(HI, 3), null)];
-  r = await scenario('7 Hindi front page', 'hi', s1, { underPhoto: true, minStories: 3, maxBlankMm: 25 });
+  r = await scenario('7 Hindi front page', 'hi', s1, { underPhoto: true, minStories: 2, maxBlankMm: 25 });
   await cleanup(r.issue, s1);
 
   async function cleanup(issue, stories) {

@@ -70,7 +70,7 @@ export default function DesignLibraryPage() {
             <option value="hi">Hindi</option>
           </Select>
           <Select label="Build the template for" name="target" defaultValue="house">
-            <option value="house">House trim 280 × 430 mm (recommended)</option>
+            <option value="house">House trim 10 × 15 in (254 × 381 mm, recommended)</option>
             <option value="source">The design’s own page size</option>
           </Select>
           <label className="flex flex-col gap-1 text-[13px]">

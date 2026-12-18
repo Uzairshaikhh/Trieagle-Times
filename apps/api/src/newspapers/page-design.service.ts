@@ -201,15 +201,16 @@ export class PageDesignService {
   }
 
   /** Replaces one page's blocks with a materialised design page. Placed stories on that page are taken off it. */
-  private async writePage(tx: Tx, page: { id: string; pageNumber: number; widthMm: number; heightMm: number }, m: MaterializedPage, pageTemplateId: string | null, language: 'en' | 'hi' | null) {
-    if (Math.abs(m.widthMm - page.widthMm) > 0.5 || Math.abs(m.heightMm - page.heightMm) > 0.5)
-      throw new BadRequestException({ message: `This design is ${m.widthMm} × ${m.heightMm} mm but the issue's pages are ${page.widthMm} × ${page.heightMm} mm. All pages of an issue must have the same size.`, code: 'TRIM_MISMATCH' });
+  private async writePage(tx: Tx, page: { id: string; pageNumber: number; widthMm: number; heightMm: number }, m: MaterializedPage, pageTemplateId: string | null, language: 'en' | 'hi' | null, resize = false) {
+    const otherSize = Math.abs(m.widthMm - page.widthMm) > 0.5 || Math.abs(m.heightMm - page.heightMm) > 0.5;
+    if (otherSize && !resize)
+      throw new BadRequestException({ message: `This design is ${m.widthMm} × ${m.heightMm} mm but the issue's pages are ${page.widthMm} × ${page.heightMm} mm. All pages of an issue must have the same size — use “Apply to all pages” to give the whole issue the new size.`, code: 'TRIM_MISMATCH' });
     const ads = await tx.adPlacement.count({ where: { pageBlock: { pageId: page.id } } });
     if (ads) throw new ConflictException({ message: `Page ${page.pageNumber} carries a placed advertisement. Remove it before changing the page design.`, code: 'ADS_ON_PAGE' });
     await tx.pageBlock.updateMany({ where: { pageId: page.id }, data: { nextBlockId: null } });
     await tx.articlePlacement.deleteMany({ where: { pageBlock: { pageId: page.id } } });
     await tx.pageBlock.deleteMany({ where: { pageId: page.id } });
-    await tx.newspaperPage.update({ where: { id: page.id }, data: { role: m.role, language, pageTemplateId, grid: m.grid as unknown as Prisma.InputJsonValue, background: m.background, revision: { increment: 1 } } });
+    await tx.newspaperPage.update({ where: { id: page.id }, data: { role: m.role, language, pageTemplateId, grid: m.grid as unknown as Prisma.InputJsonValue, background: m.background, ...(otherSize ? { widthMm: m.widthMm, heightMm: m.heightMm, bleedMm: m.bleedMm } : {}), revision: { increment: 1 } } });
     await tx.pageBlock.createMany({ data: m.blocks.map((b) => ({ id: b.id, pageId: page.id, type: b.type, name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm, zIndex: b.zIndex, isProtected: b.isProtected, protectedReason: b.protectedReason, style: b.style as unknown as Prisma.InputJsonValue, content: b.content as unknown as Prisma.InputJsonValue })) });
     for (const b of m.blocks.filter((x) => x.nextBlockId)) await tx.pageBlock.update({ where: { id: b.id }, data: { nextBlockId: b.nextBlockId } });
   }
@@ -248,6 +249,11 @@ export class PageDesignService {
     const pages = await this.prisma.newspaperPage.findMany({ where: { newspaperId: id }, orderBy: { pageNumber: 'asc' } });
     const L = variant.pages.length;
     const pick = (i: number) => (L === 1 ? 0 : i === 0 ? 0 : i === pages.length - 1 ? L - 1 : 1 + ((i - 1) % Math.max(1, L - 2)));
+    // Every page gets the design, so the issue may take the design's page size (e.g. a new trim).
+    // Checked for all pages first, so a refusal never leaves pages of two sizes.
+    for (const [i, page] of pages.entries()) this.requireMasthead(page.pageNumber, materializePage(variant, variant.pages[Math.min(pick(i), L - 1)]!));
+    const booked = await this.prisma.adPlacement.findFirst({ where: { pageBlock: { page: { newspaperId: id } } }, select: { pageBlock: { select: { page: { select: { pageNumber: true } } } } } });
+    if (booked) throw new ConflictException({ message: `Page ${booked.pageBlock.page.pageNumber} carries a placed advertisement. Remove it before changing the page design.`, code: 'ADS_ON_PAGE' });
     if (dto.keepStories) {
       // One page at a time, in order: each page is read just before it changes, so a story
       // continued from an earlier page finds that page's new first part.
@@ -258,7 +264,7 @@ export class PageDesignService {
         this.requireMasthead(page.pageNumber, m);
         const pageLang = (m.language ?? variant.language) as 'en' | 'hi';
         const carry = await this.snapshot(page.id);
-        await this.prisma.$transaction(async (tx) => this.writePage(tx, page, m, tv.pages[idx]?.id ?? null, pageLang === n.language ? null : pageLang), { timeout: 60_000 });
+        await this.prisma.$transaction(async (tx) => this.writePage(tx, page, m, tv.pages[idx]?.id ?? null, pageLang === n.language ? null : pageLang, true), { timeout: 60_000 });
         const r = await this.putBack(id, page.pageNumber, carry, u);
         kept.placed += r.placed;
         kept.continued += r.continued;
@@ -276,7 +282,7 @@ export class PageDesignService {
         const m = materializePage(variant, variant.pages[idx]!);
         this.requireMasthead(page.pageNumber, m);
         const pageLang = (m.language ?? variant.language) as 'en' | 'hi';
-        await this.writePage(tx, page, m, tv.pages[idx]?.id ?? null, pageLang === n.language ? null : pageLang);
+        await this.writePage(tx, page, m, tv.pages[idx]?.id ?? null, pageLang === n.language ? null : pageLang, true);
       }
       if (language === n.language) await tx.newspaper.update({ where: { id }, data: { templateVersionId: tv.id, ...(n.status === 'DRAFT' ? { status: 'IN_DESIGN' } : {}) } });
     }, { timeout: 60_000 });

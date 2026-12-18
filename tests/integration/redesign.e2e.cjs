@@ -58,7 +58,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   fd.append('file', new Blob([await sharp({ create: { width: 3000, height: 2000, channels: 3, background: '#4a6b2d' } }).jpeg().toBuffer()], { type: 'image/jpeg' }), 'p.jpg');
   fd.append('altTextEn', 'Council hall');
   const photo = (await call('/media', { method: 'POST', token: sa, form: fd })).json.media;
-  for (const [cat, h, n] of [['national', 'Budget passed', 4], ['national', 'Rail plan', 3], ['politics', 'Polls set', 2], ['city', 'Tax camp', 2], ['sports', 'Hosts win', 3], ['business', 'Sales rise', 2], ['state', 'Dams full', 2], ['legal', 'Court notice', 2], ['city', 'New bus routes', 2], ['national', 'School holidays', 1]]) {
+  for (const [cat, h, n] of [['national', 'Budget passed', 4], ['national', 'Rail plan', 3], ['politics', 'Polls set', 2], ['city', 'Tax camp', 2], ['sports', 'Hosts win', 2], ['business', 'Sales rise', 2], ['state', 'Dams full', 2], ['legal', 'Court notice', 2], ['city', 'New bus routes', 2], ['national', 'School holidays', 1]]) {
     let a = (await call('/articles', { method: 'POST', token: sa, body: { language: 'en', headline: h, categoryId: cats[cat] } })).json;
     a = (await call(`/articles/${a.id}`, { method: 'PATCH', token: sa, body: { expectedVersion: a.version, summary: 'A summary long enough to publish.', body: doc(...Array(n).fill(P)), featuredMediaId: photo.id, featuredCaption: 'Councillors on Friday' } })).json;
     for (const action of ['submit', 'start_review', 'approve', 'publish']) await call(`/articles/${a.id}/transitions`, { method: 'POST', token: sa, body: { action } });
@@ -95,13 +95,36 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
     const nowStories = new Set(after.blocks.filter((b) => b.articleId).map((b) => b.articleId));
     const missing = [...stories].filter((id) => !nowStories.has(id));
     check(`page ${n}: 5 columns`, after.page.grid.columns === 5, String(after.page.grid.columns));
-    check(`page ${n}: its stories are back on it (or reported)`, r.status < 300 && missing.length === (r.json?.kept?.notPlaced?.length ?? 0), `${stories.size} before · ${nowStories.size} after · kept ${JSON.stringify(r.json?.kept)}`);
+    check(`page ${n}: its stories are back on it (or reported)`, r.status < 300 && missing.length === (r.json?.kept?.notPlaced?.length ?? 0), `${stories.size} before · ${nowStories.size} after · kept ${JSON.stringify(r.json?.kept)} · missing ${JSON.stringify(old.blocks.filter((b) => missing.includes(b.articleId)).map((b) => [b.name, b.type, b.content?.slot, b.content?.continuation]))}`);
   }
   const p1 = (await call(`/newspapers/${issue.id}/pages/1`, { token: sa })).json;
   check('page 1 untouched', p1.page.grid.columns === before[0].page.grid.columns);
   const plain = await call(`/newspapers/${issue.id}/pages/3/design`, { method: 'POST', token: sa, body: { templateId: five.id, pageIndex: 1 } });
   const empty = (await call(`/newspapers/${issue.id}/pages/3`, { token: sa })).json;
   check('without “keep the stories” the page is emptied as before', plain.status < 300 && !empty.blocks.some((b) => b.articleId) && plain.json?.kept == null);
+
+  section('An issue made at the old 280 × 430 mm size becomes 10 × 15 in (254 × 381 mm)');
+  check('designs are now 10 × 15 in', (await call(`/template-library/${five.id}`, { token: sa })).json?.versions?.filter((v) => v.isCurrent).every((v) => v.spec.page.trimWidthMm === 254 && v.spec.page.trimHeightMm === 381));
+  const old = (await call('/newspapers', { method: 'POST', token: sa, body: { publicationId: en.id, editionId: ed.id, issueDate: '2026-12-17', templateId: six.id } })).json;
+  await call(`/newspapers/${old.id}/autofill`, { method: 'POST', token: sa });
+  const { PrismaClient } = createRequire(path.join(ROOT, 'packages/database/package.json'))('@prisma/client');
+  const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:5433/postgres?sslmode=disable&connection_limit=1&pgbouncer=true' } } });
+  await db.newspaperPage.updateMany({ where: { newspaperId: old.id }, data: { widthMm: 280, heightMm: 430 } });
+  await db.$disconnect();
+  const oldStories = new Set();
+  for (let n = 1; n <= old.pageCount; n++) for (const b of (await call(`/newspapers/${old.id}/pages/${n}`, { token: sa })).json.blocks) if (b.articleId) oldStories.add(b.articleId);
+  const one = await call(`/newspapers/${old.id}/pages/2/design`, { method: 'POST', token: sa, body: { templateId: five.id, pageIndex: 1, keepStories: true } });
+  check('one page alone cannot take the new size (pages of one issue share a size)', one.status === 400 && one.json?.code === 'TRIM_MISMATCH' && /Apply to all pages/.test(one.json?.message ?? ''), one.json?.message);
+  const all = await call(`/newspapers/${old.id}/design`, { method: 'POST', token: sa, body: { templateId: five.id, keepStories: true } });
+  const sizes = [], nowAll = new Set();
+  for (let n = 1; n <= old.pageCount; n++) {
+    const pg = (await call(`/newspapers/${old.id}/pages/${n}`, { token: sa })).json;
+    sizes.push(`${pg.page.widthMm}×${pg.page.heightMm}/${pg.page.grid.columns}`);
+    for (const b of pg.blocks) if (b.articleId) nowAll.add(b.articleId);
+    if (pg.blocks.some((b) => b.xMm + b.widthMm > 254.01 || b.yMm + b.heightMm > 381.01)) sizes.push(`p${n} block outside the page`);
+  }
+  check('“Apply to all pages”: every page now 254 × 381 mm, 5 columns, nothing outside the page', all.status < 300 && sizes.every((x) => x === '254×381/5'), sizes.join(' '));
+  check('…and the stories are kept (or reported)', [...oldStories].filter((id) => !nowAll.has(id)).length === (all.json?.kept?.notPlaced?.length ?? 0), `${oldStories.size} before · ${nowAll.size} after · ${JSON.stringify(all.json?.kept)}`);
 
   section('Upload an old issue to the e-paper');
   const pdfPath = path.join(ROOT, 'reference-designs/trieagle-times-1.pdf');

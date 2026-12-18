@@ -2,6 +2,14 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Page size 10 × 15 inches (254 × 381 mm) (2026-12-18)
+- **House trim is now 254 × 381 mm** (was 280 × 430 mm), 3 mm bleed, same margins. Set in `packages/template-schema/src/families/scale.ts` (`HOUSE_TRIM`), `DEFAULT_PRINT_SPEC`, the design-library "house trim" target and the image-upload fallback.
+- **Every library design and the official design keep their layout** (same columns × rows) and shrink in proportion. Headline modules are still sized on the page they were drawn for (`DRAWN_FOR` 280 × 430), and **display type above 12 pt shrinks by 381/430 ≈ 0.886** (`scaleDisplay`), so headlines keep their line count. Body text, captions, kickers and labels keep their size. On the next seed/migrate run the library gets new template versions automatically.
+- Narrowest body column rule lowered from 38 mm to 34 mm: six columns on a 10-inch page are about 36 mm.
+- **Existing issues:** "Apply to all pages" may now change an issue's page size (masthead and placed-ad checks run first, so a refusal never leaves mixed sizes). Changing one page alone to another size is still refused, and the message points to "Apply to all pages". New issues are made at 10 × 15 in.
+- Designs uploaded to the design library before this change stay at the size they were saved at.
+- Tests: `redesign.e2e` gains an issue resized from 280 × 430 to 254 × 381 with its stories kept. Size checks updated in `designer`, `print`, `auto-layout` and `design-library`.
+
 ## Reopen, redesign keeping stories, old issues in the e-paper (2026-12-16)
 - **Reopen for changes** (Super Admin; reason required; new version): PUBLISHED → IN_DESIGN. Readers keep the published e-paper; republishing replaces the print PDF and e-paper (and remakes an unpublished Hindi edition).
 - **Change page design — Keep the stories** (default on, `keepStories`): page's stories back into the new spaces by importance (lead first), continuations re-linked, typed briefs/opinion copied to spaces of the same kind, own advertisements carried to the new ad zones (largest first); what finds no space is listed. "Apply to all pages" does it page by page in order. Used to turn 6-column Toran inside pages into 5-column Ikat pages (front page is Ikat). Future issues: choose Ikat (5 columns on every page).
@@ -144,7 +152,7 @@ The full brief is the "complete master development, redesign and functionality u
 
 ## ⚑ Publisher reference design and design library (received 2026-11-28): done and verified
 The publisher supplied **TriEagle Times 1.pdf** (copied to `reference-designs/trieagle-times-1.pdf`) as the visual reference for the newspaper. Facts read from the file: 4 pages of **260 × 332 mm**; English pages set in Arial, Impact, Bernard MT Condensed, Britannic and Times Bold; **Hindi pages set in legacy, non-Unicode "4C" fonts** (4CTarun, 4CSakshi, 4CLakshmanHed, 4Cbody), so their text cannot be extracted or reused.
-- **Official design `TT-REF-001` "TriEagle Times — Official"** (category *Official TriEagle Times design*), hand-built from the reference for the house trim 280 × 430 mm. It follows the reference's structure; it is not a stretched copy.
+- **Official design `TT-REF-001` "TriEagle Times — Official"** (category *Official TriEagle Times design*), hand-built from the reference for the house trim (280 × 430 mm until 2026-12-18; now laid out at 254 × 381 mm). It follows the reference's structure; it is not a stretched copy.
   - **Masthead** as an editable component: the official logo (never distorted), red-ruled section list on the left, red-ruled RNI particulars on the right, spaced tagline, and a **blue issue strip** with Vol, Issue, city and date, page count, **price** (new profile field *Cover price*) and **editor**. Every value comes from the publication profile and the issue; anything missing is left out, never invented.
   - Front page: centred bold lead with deck, photo and two columns on the left; the main headline **set over the lead photograph** with three columns beneath on the right; condensed headline story bottom-left under a dotted rule.
   - Inside pages: **blue folio bar** with the small logo on the inner edge, condensed banner headlines, photos inside the column structure, dotted rules between stories, imprint on page 4.

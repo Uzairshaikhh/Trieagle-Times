@@ -22,7 +22,8 @@ export interface TemplateValidationResult {
 }
 
 /** Minimum readable column width for body text (publisher design standard). */
-const MIN_BODY_COLUMN_MM = 38;
+/** Narrowest body column: six columns on the 10-inch house trim are ~35–36 mm, usual for Indian dailies. */
+const MIN_BODY_COLUMN_MM = 34;
 /** Devanagari needs extra leading for matras above the headline and conjuncts below. */
 const MIN_DEVANAGARI_BODY_LEADING_RATIO = 1.3;
 const MIN_LATIN_BODY_LEADING_RATIO = 1.12;

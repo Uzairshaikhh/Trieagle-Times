@@ -80,8 +80,8 @@ const doc = (...ps) => ({ type: 'doc', content: ps.map((t) => ({ type: 'paragrap
   check('front page: masthead, lead group, ad zone', blk('masthead') && blk('lead-head') && blk('lead-image') && blk('ad-front-strip'));
   check('masthead and ad zone are protected', blk('masthead').isProtected && blk('ad-front-strip').isProtected);
   check('lead text thread linked (frame 1 → frame 2)', blk('lead-text-1').nextBlockId === blk('lead-text-2').id);
-  check('page dimensions from the template (280 × 430 mm, 3 mm bleed)', p1.page.widthMm === 280 && p1.page.heightMm === 430 && p1.page.bleedMm === 3);
-  check('text styles copied onto blocks', blk('lead-head').style.text.fontFamily === 'Source Serif 4' && blk('lead-head').style.text.fit.minSizePt === 28);
+  check('page dimensions from the template (254 × 381 mm = 10 × 15 in, 3 mm bleed)', p1.page.widthMm === 254 && p1.page.heightMm === 381 && p1.page.bleedMm === 3);
+  check('text styles copied onto blocks', blk('lead-head').style.text.fontFamily === 'Source Serif 4' && blk('lead-head').style.text.fit.minSizePt === 25);
   check('typography and palette returned for rendering', p1.typography.bodyText && p1.palette.accent === '#C60202');
   const hp1 = (await call(`/newspapers/${hiIssue.id}/pages/1`, { token: ds })).json;
   check('Hindi page uses Devanagari body type', /Devanagari|Mukta|Hind|Tiro/.test(hp1.typography.bodyText.fontFamily), hp1.typography.bodyText.fontFamily);
