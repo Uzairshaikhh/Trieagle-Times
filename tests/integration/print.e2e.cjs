@@ -77,6 +77,16 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   check('print data needs a token', (await call(`/print-data/${issue.id}`)).status === 403);
   check('a forged token is refused', (await call(`/print-data/${issue.id}?token=eyJpIjoieCJ9.forged`)).status === 403);
 
+  section('New headline fonts and colours print');
+  {
+    const pg = (await call(`/newspapers/${issue.id}/pages/1`, { token: ds })).json;
+    const heads = pg.blocks.filter((b) => ['HEADLINE', 'KICKER', 'SECTION_LABEL', 'SUBHEADLINE', 'CAPTION', 'BYLINE'].includes(b.type) && (b.content?.text ?? '').trim()).sort((a, b) => (a.type === 'HEADLINE' ? 0 : 1) - (b.type === 'HEADLINE' ? 0 : 1));
+    const pick = [['Abril Fatface', 400, '#c8102e'], ['Bebas Neue', 400, '#0b2545'], ['Rozha One', 400, '#15803d']];
+    const ops = heads.slice(0, 3).map((b, i) => ({ op: 'update', id: b.id, patch: { style: { fontFamily: pick[i][0], fontWeight: pick[i][1], color: pick[i][2] } } }));
+    const r0 = await call(`/newspapers/${issue.id}/pages/1`, { method: 'PATCH', token: ds, body: { expectedRevision: pg.page.revision, ops } });
+    check('three headlines set in new fonts and colours', r0.status === 200 && ops.length === 3, `${r0.status} ${heads.length} with text`);
+  }
+
   section('Preflight');
   const t0 = Date.now();
   let r = await call(`/newspapers/${issue.id}/preflight`, { method: 'POST', token: ds });
@@ -104,7 +114,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   check('a download link is issued', lk.status === 201 || lk.status === 200, JSON.stringify(lk.json).slice(0, 200));
   const viaLink = await call(lk.json.url.replace(/^\/api\/v1/, ''), {});
   check('the link downloads the same PDF without a login header', viaLink.status === 200 && viaLink.headers.get('content-type') === 'application/pdf' && viaLink.buf.length === dl.buf.length && /attachment; filename=".+\.pdf"/.test(viaLink.headers.get('content-disposition') ?? ''));
-  check('a tampered link is refused', (await call(lk.json.url.replace(/^\/api\/v1/, '').replace(/sig=./, 'sig=x'), {})).status === 403);
+  check('a tampered link is refused', (await call(lk.json.url.replace(/^\/api\/v1/, '').replace(/sig=(.)/, (_, c) => `sig=${c === 'x' ? 'y' : 'x'}`), {})).status === 403);
   check('a link without signature is refused', (await call(`/exports/${proof.id}/file`, {})).status === 403);
   const facts = await inspectPdf(dl.buf);
   const mm = (pt) => pt / (72 / 25.4);
@@ -113,6 +123,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   const trim = String(facts.trimBoxes[0]).match(/[\d.]+/g).map(Number);
   check('TrimBox is exactly 254 × 381 mm (10 × 15 in)', Math.abs(mm(trim[2] - trim[0]) - 254) < 0.2 && Math.abs(mm(trim[3] - trim[1]) - 381) < 0.2, trim.map((x) => mm(x).toFixed(1)).join(','));
   check('fonts embedded (Source Serif, Inter)', facts.allFontsEmbedded && facts.fonts.some((f) => /SourceSerif/i.test(f)) && facts.fonts.some((f) => /Inter/i.test(f)), facts.fonts.join(','));
+  check('the new headline fonts are embedded in the PDF (Abril Fatface, Bebas Neue, Rozha One)', facts.allFontsEmbedded && [/AbrilFatface/i, /BebasNeue/i, /RozhaOne/i].every((re) => facts.fonts.some((f) => re.test(f))), facts.fonts.join(','));
   check('proof is labelled in the metadata', /PROOF/.test(facts.title ?? ''));
 
   section('Print rendition');

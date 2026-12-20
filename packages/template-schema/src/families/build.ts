@@ -2,7 +2,7 @@ import { TEMPLATE_SCHEMA_VERSION, type FamilySpecInput, type LibraryCategory, ty
 import { backPage, frontPage, insidePage, mulberry32, type Shape } from './archetypes.js';
 import { buildPage, type Lang, type PageRecipe } from './grammar.js';
 import { theme as getTheme } from './themes.js';
-import { DRAWN_FOR, HOUSE_TRIM, scaleDisplay } from './scale.js';
+import { DRAWN_FOR, HOUSE_COLUMNS, HOUSE_TRIM, scaleDisplay } from './scale.js';
 
 export interface FamilyDef {
   key: string;
@@ -34,10 +34,13 @@ const COLUMN_CHOICES: Record<LibraryCategory, number[]> = {
 };
 
 /** Deterministically builds the recipes (language-independent) for a family. */
-export function familyRecipes(def: FamilyDef) {
-  const r = mulberry32(def.seed);
+export function familyRecipes(def: FamilyDef, attempt = 0) {
+  const r = mulberry32(def.seed + attempt * 7919);
   const cs = COLUMN_CHOICES[def.category as LibraryCategory];
-  const columns = cs[Math.floor(r() * cs.length)]!;
+  // The family's own column count is still drawn (keeps every later choice the same), but every
+  // design is laid out in the house column count.
+  void cs[Math.floor(r() * cs.length)];
+  const columns = HOUSE_COLUMNS;
   const rows = [48, 52, 56, 60, 64][Math.floor(r() * 5)]!;
   const wide = def.category === 'MINIMAL' || def.category === 'PREMIUM_EDITORIAL';
   const margins = wide ? { top: 16, right: 14, bottom: 14, left: 14 } : { top: 12, right: 10, bottom: 12, left: 10 };
@@ -48,9 +51,26 @@ export function familyRecipes(def: FamilyDef) {
   return { shape, margins, pages };
 }
 
+/**
+ * Builds a family. A drawn arrangement that does not work in the house column count (e.g. a
+ * one-column lead whose headline leaves no room for text) is drawn again from the next seed —
+ * same theme, fonts and category; deterministic.
+ */
 export function buildFamily(def: FamilyDef): FamilySpecInput {
+  let last: unknown;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      return buildFamilyOnce(def, attempt);
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
+
+export function buildFamilyOnce(def: FamilyDef, attempt: number): FamilySpecInput {
   const t = getTheme(def.category, def.theme);
-  const { shape, margins, pages } = familyRecipes(def);
+  const { shape, margins, pages } = familyRecipes(def, attempt);
   const liveW = DRAWN.trimWidthMm - margins.left - margins.right;
   const colW = (liveW - shape.gutterMm * (shape.columns - 1)) / shape.columns;
   /** Headline module height in rows for a cell `w` columns wide (lines × leading). */

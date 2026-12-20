@@ -100,8 +100,8 @@ const doc = (...ps) => ({ type: 'doc', content: ps.map((t) => ({ type: 'paragrap
   const mast = blk('masthead');
   r = await call(`/newspapers/${issue.id}/pages/1`, { method: 'PATCH', token: ds, body: { expectedRevision: p1.page.revision, ops: [{ op: 'update', id: mast.id, patch: { yMm: mast.yMm + 5 } }] } });
   check('designer cannot move the protected masthead', r.status === 403 && r.json.code === 'PROTECTED_ZONE');
-  r = await call(`/newspapers/${issue.id}/pages/1`, { method: 'PATCH', token: ds, body: { expectedRevision: p1.page.revision, ops: [{ op: 'delete', id: blk('ad-front-strip').id }] } });
-  check('designer cannot delete the advertisement zone', r.status === 403);
+  r = await call(`/newspapers/${issue.id}/pages/1`, { method: 'PATCH', token: ds, body: { expectedRevision: p1.page.revision, ops: [{ op: 'delete', id: mast.id }] } });
+  check('designer cannot delete the protected masthead', r.status === 403 && r.json.code === 'PROTECTED_ZONE');
   check('a refused batch changes nothing (atomic)', (await call(`/newspapers/${issue.id}/pages/1`, { token: ds })).json.page.revision === p1.page.revision);
   r = await call(`/newspapers/${issue.id}/pages/1`, { method: 'PATCH', token: sa, body: { expectedRevision: p1.page.revision, ops: [{ op: 'update', id: mast.id, patch: { heightMm: mast.heightMm + 1 } }] } });
   check('Super Admin may adjust a protected zone', r.status === 200);
@@ -168,6 +168,38 @@ const doc = (...ps) => ({ type: 'doc', content: ps.map((t) => ({ type: 'paragrap
   check('placed text is a snapshot (page unchanged until re-placed)', blk('lead-head').content.text === a.headline);
   r = await call(`/newspapers/${issue.id}/pages/1/unplace`, { method: 'POST', token: ds, body: { group: 'lead', expectedRevision: p1.page.revision } });
   check('story removed from the slot', !blk('lead-head', r.json).content.text && !blk('lead-image', r.json).media && !blk('lead-head', r.json).articleId);
+
+  section('Deleting an advertisement space');
+  p1 = (await call(`/newspapers/${issue.id}/pages/1`, { token: ds })).json;
+  const adz = blk('ad-front-strip');
+  r = await call(`/newspapers/${issue.id}/pages/1`, { method: 'PATCH', token: ds, body: { expectedRevision: p1.page.revision, ops: [{ op: 'delete', id: adz.id }] } });
+  check('the designer deletes an (unbooked) advertisement space', r.status === 200 && !r.json.blocks.some((b) => b.id === adz.id), `${r.status} ${JSON.stringify(r.json).slice(0, 200)}`);
+  check('the masthead is still there and protected', r.json.blocks.some((b) => b.type === 'MASTHEAD' && b.isProtected));
+  check('the deletion is audit-logged', JSON.stringify((await call('/audit?action=designer.protected_zone.edit', { token: sa })).json).includes('ad-front-strip'));
+
+  section('A blank page to design by hand');
+  r = await call(`/newspapers/${issue.id}/pages/1/blank`, { method: 'POST', token: ds });
+  check('page 1 made blank', r.status === 200 && r.json.removed > 0, JSON.stringify(r.json));
+  let pb = (await call(`/newspapers/${issue.id}/pages/1`, { token: ds })).json;
+  check('the masthead stays (and nothing else but the essentials)', pb.blocks.some((b) => b.type === 'MASTHEAD') && pb.blocks.every((b) => ['MASTHEAD', 'FOLIO', 'IMPRINT', 'CORRECTIONS'].includes(b.type)), pb.blocks.map((b) => b.type).join(','));
+  check('Auto mode is off on the blank page', pb.page.autoLayout === false);
+  check('its stories were taken off and are available again', !(await call(`/newspapers/${issue.id}/stories`, { token: ds })).json.some((s) => (s.onPages ?? []).includes(1)));
+  const lastN = (await call(`/newspapers/${issue.id}`, { token: ds })).json.pageCount;
+  r = await call(`/newspapers/${issue.id}/pages/${lastN}/blank`, { method: 'POST', token: ds });
+  pb = (await call(`/newspapers/${issue.id}/pages/${lastN}`, { token: ds })).json;
+  check('the last page keeps its imprint and page strip', pb.blocks.some((b) => b.type === 'IMPRINT') && pb.blocks.some((b) => b.type === 'FOLIO'), pb.blocks.map((b) => b.type).join(','));
+  r = await call(`/newspapers/${issue.id}/pages`, { method: 'POST', token: ds, body: { count: 1, after: 1, kind: 'blank' } });
+  pb = (await call(`/newspapers/${issue.id}/pages/2`, { token: ds })).json;
+  check('“Blank after” adds an empty page with its page strip, Auto mode off', pb.blocks.some((b) => b.type === 'FOLIO') && pb.blocks.every((b) => ['FOLIO', 'CORRECTIONS'].includes(b.type)) && pb.page.autoLayout === false, pb.blocks.map((b) => b.type).join(','));
+  // Designing by hand: a headline and a text frame drawn on the page, put in one story space, take a story.
+  r = await call(`/newspapers/${issue.id}/pages/2`, { method: 'PATCH', token: ds, body: { expectedRevision: pb.page.revision, ops: [
+    { op: 'create', type: 'HEADLINE', name: 'my-head', xMm: 10, yMm: 30, widthMm: 120, heightMm: 20, styleKey: 'headline', content: { slot: { group: 'story-1', kind: 'secondary', priority: 5 } } },
+    { op: 'create', type: 'TEXT_FLOW', name: 'my-text', xMm: 10, yMm: 52, widthMm: 120, heightMm: 120, styleKey: 'bodyText', content: { slot: { group: 'story-1', kind: 'secondary', priority: 5 } } },
+  ] } });
+  check('frames drawn by hand saved in one story space', r.status === 200, JSON.stringify(r.json).slice(0, 200));
+  r = await call(`/newspapers/${issue.id}/pages/2/place`, { method: 'POST', token: ds, body: { group: 'story-1', articleId: a.id, expectedRevision: r.json.page.revision } });
+  const hand = r.json?.blocks ?? [];
+  check('a story from Articles goes into the hand-drawn frames', hand.find((b) => b.name === 'my-head')?.content?.text && (hand.find((b) => b.name === 'my-text')?.content?.paragraphs?.length ?? 0) > 0, `${r.status} ${JSON.stringify(r.json).slice(0, 200)}`);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -132,7 +132,8 @@ const DL = dayFromNow(29);
   check('booking moved to PLACED', (await call(`/ad-bookings/${bk.id}`, { token: sa })).json.status === 'PLACED');
   check('zone shows the creative on the page', (await call(`/newspapers/${issue.id}/pages/1`, { token: ds.token })).json.blocks.find((b) => b.id === zone.id).media?.url);
   check('a booking cannot be placed twice', (await call(`/newspapers/${issue.id}/print-ads/place`, { method: 'POST', token: ds.token, body: { blockId: ads.zones.find((z) => z.id !== zone.id).id, bookingId: bk.id } })).json.code === 'ALREADY_PLACED');
-  check('placed zone cannot be deleted by the designer', (await call(`/newspapers/${issue.id}/pages/1`, { method: 'PATCH', token: ds.token, body: { expectedRevision: (await call(`/newspapers/${issue.id}/pages/1`, { token: ds.token })).json.page.revision, ops: [{ op: 'delete', id: zone.id }] } })).status === 403);
+  { const del = await call(`/newspapers/${issue.id}/pages/1`, { method: 'PATCH', token: ds.token, body: { expectedRevision: (await call(`/newspapers/${issue.id}/pages/1`, { token: ds.token })).json.page.revision, ops: [{ op: 'delete', id: zone.id }] } });
+    check('a space holding a booked advertisement cannot be deleted (remove the booking first)', del.status === 409 && del.json?.code === 'AD_BOOKED', JSON.stringify(del.json)); }
 
   section('Workflow (two-level: admins submit, the Super Admin approves)');
   r = await call(`/newspapers/${issue.id}/transitions`, { method: 'POST', token: ds.token, body: { action: 'submit' } });

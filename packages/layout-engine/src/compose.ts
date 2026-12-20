@@ -449,12 +449,16 @@ export function composePage(input: ComposeInput, m: Measurer): ComposeResult {
     const last = columns[span[span.length - 1]!]!;
     return { xMm: first.xMm, widthMm: last.xMm + last.widthMm - first.xMm, cols: span.length };
   };
+  // Spaces holding the rest of a story continued from an earlier page stay where they are: the
+  // other spaces flow around them like fixed blocks (else a story above could run into them).
+  const fixedRects = input.slots.filter((s) => s.fixed).map((s) => ({ group: s.group, rect: s.rect }));
   /** Lowest point a story in these columns may reach when starting at `from`. */
-  const bottomFor = (span: number[], from: number) => {
+  const bottomFor = (span: number[], from: number, self?: string) => {
     const box = boxOf(span);
     const r = { xMm: box.xMm, yMm: from, widthMm: box.widthMm, heightMm: 1 };
+    const fixed = [...input.obstacles, ...fixedRects.filter((f) => f.group !== self).map((f) => f.rect)];
     // Fixed blocks below — or reaching down past — the starting line stop the column.
-    const below = input.obstacles.filter((o) => overlapX(o, r) > 0.5 && o.yMm + o.heightMm > from + 0.5).map((o) => o.yMm - 3);
+    const below = fixed.filter((o) => overlapX(o, r) > 0.5 && o.yMm + o.heightMm > from + 0.5).map((o) => o.yMm - 3);
     return Math.min(input.bottomMm, ...below);
   };
 
@@ -487,8 +491,8 @@ export function composePage(input: ComposeInput, m: Measurer): ComposeResult {
     if (merged.has(slot.group)) continue;
     const span = spans.get(slot.group)!;
     const box0 = boxOf(span);
-    const top = Math.max(...span.map((c) => cursor[c]!));
-    const bottom = bottomFor(span, top);
+    const top = slot.fixed ? slot.rect.yMm : Math.max(...span.map((c) => cursor[c]!));
+    const bottom = bottomFor(span, top, slot.group);
     const later = queue.slice(idx + 1).some((o) => !merged.has(o.group) && spans.get(o.group)!.some((c) => span.includes(c)));
     const avail = bottom - top;
     const isLead = slot === lead;

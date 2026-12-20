@@ -25,8 +25,13 @@ fs.mkdirSync(OUT, { recursive: true });
 let pass = 0, fail = 0;
 const check = (n, c, x = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${x ? '  — ' + x : ''}`); };
 const section = (t) => console.log(`\n── ${t}`);
-async function call(p, { method = 'GET', body, token, form } = {}) {
+async function call(p, { method = 'GET', body, token, form } = {}, tries = 0) {
   const r = await fetch(B + p, { method, headers: { 'x-tt-csrf': '1', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: form ?? (body ? JSON.stringify(body) : undefined) });
+  // The API's rate limit: wait and try again (this suite makes many calls in a short time).
+  if (r.status === 429 && tries < 6) {
+    await new Promise((ok) => setTimeout(ok, 1000 * Math.max(5, Number(r.headers.get('retry-after') ?? 10))));
+    return call(p, { method, body, token, form }, tries + 1);
+  }
   const buf = Buffer.from(await r.arrayBuffer());
   let json = null;
   try { json = JSON.parse(buf.toString()); } catch {}
@@ -168,8 +173,9 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
     const top = Math.min(...pg.blocks.filter((b) => b.content?.slot?.group && !b.isHidden && b.content.slot.kind !== 'ad').map((b) => b.yMm));
     const adTop = Math.min(...pg.blocks.filter((b) => b.type === 'AD_ZONE').map((b) => b.yMm));
     const used = [];
-    for (let c = 0; c < 6; c++) {
-      const pitch = (pg.page.widthMm - 20 + (pg.page.grid?.gutterMm ?? 4)) / 6; // column + gutter on this page size
+    const ncol = pg.page.grid?.columns ?? 4;
+    for (let c = 0; c < ncol; c++) {
+      const pitch = (pg.page.widthMm - 20 + (pg.page.grid?.gutterMm ?? 4)) / ncol; // column + gutter on this page size
       const x = 10 + c * pitch + pitch / 2;
       const ys = visible.filter((b) => b.xMm <= x && b.xMm + b.widthMm >= x && (b.content?.slot?.group || b.content?.props?.composeFiller)).map((b) => b.yMm + b.heightMm);
       used.push(Math.max(top, ...ys));
@@ -191,8 +197,9 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
     const pf = await call(`/newspapers/${issue.id}/preflight`, { method: 'POST', token: sa });
     const items = pf.json?.results?.items ?? [];
     const p1over = items.filter((i) => i.code === 'PRINT-NO-OVERFLOW' && i.page === 1);
-    if (!expect.leadContinues) check(`${name}: PDF (print engine) has no overset text on page 1 — matches the editor`, pf.status === 201 && p1over.length === 0, JSON.stringify(p1over).slice(0, 300));
-    const ex = (await call(`/newspapers/${issue.id}/exports`, { token: sa })).json;
+    if (!expect.leadContinues) check(`${name}: PDF (print engine) has no overset text on page 1 — matches the editor`, pf.status === 201 && p1over.length === 0, `${pf.status} ${JSON.stringify(p1over.length ? p1over : pf.json).slice(0, 400)}`);
+    const exR = await call(`/newspapers/${issue.id}/exports`, { token: sa });
+    const ex = Array.isArray(exR.json) ? exR.json : (console.log(`exports: ${exR.status} ${JSON.stringify(exR.json).slice(0, 300)}`), []);
     const proof = ex.find((e) => e.kind === 'PROOF' && e.status === 'SUCCEEDED');
     if (proof) {
       const dl = await call(`/exports/${proof.id}/download`, { token: sa });
@@ -258,6 +265,56 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
   // 4. Many stories, multiple on the page, page completely filled.
   s1 = [withAspect(await story('en', 'State announces relief package for drought-hit districts', repeat(EN, 10), wide, true), wide), ...(await Promise.all(Array.from({ length: 10 }, (_, i) => story('en', `Brief ${i + 1}: ${['Toll plaza timings change', 'University results declared', 'Power cut in Thane on Sunday', 'New ration cards issued', 'Railway block on harbour line', 'Vaccination camp in Dharavi', 'Footpath work begins in Dadar', 'Book fair opens at Azad Maidan', 'Ferry service resumes', 'Clean-up drive at Juhu beach'][i]}`, repeat(EN.slice(i % 5), 2 + (i % 3)), i % 3 === 0 ? small : null))))];
   r = await scenario('4 Many stories fill the page', 'en', s1, { minStories: 4, maxBlankMm: 25 });
+  if (r.issue) {
+    section('Deleting the advertisement space (designer)');
+    const ad = r.pg.blocks.find((b) => b.type === 'AD_ZONE');
+    const adTop = ad.yMm;
+    await page.goto(`${ADMIN}/issues/${r.issue.id}/pages/1`);
+    await page.locator('[data-block="masthead"]').waitFor({ timeout: 60000 });
+    await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+    await page.locator(`[data-block="${ad.name}"]`).click({ force: true });
+    const del = page.getByTestId('delete-block');
+    check('an advertisement space offers “Delete advertisement space”', (await del.innerText().catch(() => '')) === 'Delete advertisement space');
+    page.once('dialog', (dlg) => dlg.accept());
+    await del.click();
+    await page.waitForTimeout(1500);
+    await page.getByText('All changes saved').waitFor({ timeout: 120000 });
+    await page.waitForTimeout(2500);
+    const after = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+    check('the advertisement space is gone', !after.blocks.some((b) => b.id === ad.id));
+    const storyBottom = Math.max(...after.blocks.filter((b) => b.content?.slot?.group && !b.isHidden && b.content.slot.kind !== 'ad').map((b) => b.yMm + b.heightMm));
+    check('the page is composed again and its stories use the freed room', storyBottom > adTop + 20, `stories end at ${storyBottom.toFixed(0)} mm, ad space began at ${adTop.toFixed(0)} mm`);
+    const pre = (await call(`/newspapers/${r.issue.id}/preflight`, { method: 'POST', token: sa })).json;
+    check('no overset or overlapping text after the change', !JSON.stringify(pre ?? {}).match(/PRINT-NO-OVERFLOW|OVERLAP/), JSON.stringify(pre).slice(0, 300));
+    await page.screenshot({ path: path.join(OUT, '4b-ad-space-deleted.png'), fullPage: true });
+
+    section('Changing the page to 5 columns in Page settings');
+    const beforeCols = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+    const storiesBefore = new Set(beforeCols.blocks.filter((b) => b.articleId).map((b) => b.articleId));
+    await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
+    await page.keyboard.press('Escape');
+    const form = page.getByTestId('page-settings');
+    await form.locator('input[name=columns]').fill('5');
+    await form.getByRole('button', { name: 'Save page settings' }).click();
+    await page.getByText(/the page is now 5 columns/).waitFor({ timeout: 60000 });
+    await page.waitForTimeout(1500);
+    await page.getByText('All changes saved').waitFor({ timeout: 120000 });
+    await page.waitForTimeout(2500);
+    const five = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+    const g5 = five.page.grid;
+    const P = (five.page.widthMm - g5.margins.left - g5.margins.right + g5.gutterMm) / 5;
+    const onGrid = (x) => { const f = (x - g5.margins.left) / P; return Math.abs(f - Math.round(f)) * P < 0.6; };
+    const off = five.blocks.filter((b) => !b.isHidden && b.xMm >= g5.margins.left - 0.5 && b.xMm + b.widthMm <= five.page.widthMm - g5.margins.right + 0.5 && b.type !== 'RULE' && (!onGrid(b.xMm) || !onGrid(b.xMm + b.widthMm + g5.gutterMm)));
+    check('the page grid is 5 columns', g5.columns === 5);
+    check('every element sits on the 5 columns', off.length === 0, off.map((b) => `${b.name} ${b.xMm}+${b.widthMm}`).join('; '));
+    const storiesAfter = new Set(five.blocks.filter((b) => b.articleId).map((b) => b.articleId));
+    const leadId = beforeCols.blocks.find((b) => b.content?.slot?.kind === 'lead' && b.articleId)?.articleId;
+    // Auto mode composes the page again on the new columns: the lead stays; other stories may change to what fits best.
+    check('the lead story is still on the page, and the page still has its stories', (!leadId || storiesAfter.has(leadId)) && storiesAfter.size >= Math.min(2, storiesBefore.size), `${storiesBefore.size} → ${storiesAfter.size}`);
+    const pre5 = (await call(`/newspapers/${r.issue.id}/preflight`, { method: 'POST', token: sa })).json;
+    check('no overset or overlapping text on the 5 columns', !JSON.stringify(pre5 ?? {}).match(/PRINT-NO-OVERFLOW|OVERLAP/), JSON.stringify(pre5?.results?.issues ?? pre5).slice(0, 300));
+    await page.screenshot({ path: path.join(OUT, '4c-five-columns.png'), fullPage: true });
+  }
   await cleanup(r.issue, s1);
 
   // 5. Nothing else fits: only very long stories remain — none is cut.

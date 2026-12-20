@@ -148,3 +148,18 @@ describe('composePage — the publisher\'s design (Kalash, page 1)', () => {
     expect(overlaps(r)).toEqual([]);
   });
 });
+
+describe('composePage — a continued story stays where it is', () => {
+  it('a story above flows around the space of a story continued from an earlier page (no overlap)', () => {
+    // Top space over columns 1–3; the rest of a story from an earlier page sits under it in columns 2–3.
+    const top: ComposeSlot = { group: 'top', rect: { xMm: 10, yMm: 66.1, widthMm: 128.3, heightMm: 100 }, pattern: 'text', hasKicker: false, lead: true, styles: { headline: small, caption: cap, body } };
+    const cont: ComposeSlot = { group: 'legal', rect: { xMm: 53.92, yMm: 180, widthMm: 84.34, heightMm: 120 }, pattern: 'text', hasKicker: false, styles: { headline: small, caption: cap, body }, fixed: true, storyId: 'cont:legal' };
+    const contStory: ComposeStory = { id: 'cont:legal', headline: 'Rest of a story', kicker: null, caption: null, paragraphs: paras(4), photo: null, jumpTopMm: 5 };
+    const r = composePage(input([story('A', 30, null), contStory], [top, cont]), m);
+    expect(overlaps(r)).toEqual([]);
+    const c = r.stories.find((s) => s.storyId === 'cont:legal');
+    expect(c?.rect.yMm).toBeCloseTo(180, 0); // not moved
+    const a = r.stories.find((s) => s.storyId === 'A')!;
+    for (const b of a.blocks) if (b.rect.xMm + b.rect.widthMm > 54) expect(bottom(b.rect)).toBeLessThanOrEqual(180);
+  });
+});

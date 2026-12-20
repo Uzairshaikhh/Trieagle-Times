@@ -87,7 +87,7 @@ const LONG = 'The district sports association announced the schedule for the int
   r = await call(`/newspapers/${id}/pages`, { method: 'POST', token: ds, body: { count: 1, after: 10, kind: 'blank' } });
   iss = (await call(`/newspapers/${id}`, { token: ds })).json;
   const last = (await call(`/newspapers/${id}/pages/11`, { token: ds })).json;
-  check('a blank page added at the end becomes the back page', r.json.pageCount === 11 && iss.pages[10].role === 'BACK' && iss.pages[9].role !== 'BACK' && last.blocks.length === 0);
+  check('a blank page added at the end becomes the back page', r.json.pageCount === 11 && iss.pages[10].role === 'BACK' && iss.pages[9].role !== 'BACK' && last.blocks.every((b) => ['FOLIO', 'IMPRINT', 'CORRECTIONS'].includes(b.type)), last.blocks.map((b) => b.type).join(','));
   let checks = (await call(`/newspapers/${id}/checks`, { token: ds })).json;
   check('the blank page is flagged (never silently left empty)', checks.some((c) => c.code === 'BLANK_PAGE' && c.page === 11));
   check('11 pages: the printer page-multiple warning appears', checks.some((c) => c.code === 'PRINT_PAGE_MULTIPLE'));

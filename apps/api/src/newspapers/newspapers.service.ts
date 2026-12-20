@@ -369,7 +369,13 @@ export class NewspapersService {
           blocks.set(created.id, created);
         } else if (op.op === 'delete') {
           const b = need(op.id);
-          if (b.isProtected) {
+          if (b.type === 'AD_ZONE') {
+            // An advertisement space may be removed by anyone who designs the page (its label goes
+            // with it); a space holding a booked advertisement only after that booking is taken out.
+            if (await tx.adPlacement.findUnique({ where: { pageBlockId: b.id } }))
+              throw new ConflictException({ message: `“${b.name}” holds a booked advertisement. Remove the booking from it first (Print advertisements), then delete the space.`, code: 'AD_BOOKED' });
+            protectedTouches.push(b.name);
+          } else if (b.isProtected) {
             if (!canProtected) throw new ForbiddenException({ message: `“${b.name}” is a protected zone and cannot be deleted.`, code: 'PROTECTED_ZONE' });
             protectedTouches.push(b.name);
           }

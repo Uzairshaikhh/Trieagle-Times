@@ -22,7 +22,7 @@ interface UserLite { id: string; displayName: string; status: string; roles: { k
 
 const ROLE: Record<string, string> = { FRONT: 'Front page', NATIONAL_STATE: 'National & State', CITY_REGIONAL: 'City & Region', BACK: 'Back page', INSIDE: 'Inside page' };
 
-function Thumb({ issueId, n, role, label, total, editable, busy, act, onDragStart, onDrop }: { issueId: string; n: number; role: string; label?: string | null; total: number; editable: boolean; busy: boolean; act: (what: 'duplicate' | 'insert' | 'blank' | 'delete' | 'label', n: number) => void; onDragStart: (n: number) => void; onDrop: (n: number) => void }) {
+function Thumb({ issueId, n, role, label, total, editable, busy, act, onDragStart, onDrop }: { issueId: string; n: number; role: string; label?: string | null; total: number; editable: boolean; busy: boolean; act: (what: 'duplicate' | 'insert' | 'blank' | 'clear' | 'delete' | 'label', n: number) => void; onDragStart: (n: number) => void; onDrop: (n: number) => void }) {
   const { data } = useApi<DPage>(`/newspapers/${issueId}/pages/${n}`);
   const { layout } = usePageLayout(data);
   const problems = data ? pageProblems(data, layout) : [];
@@ -52,7 +52,8 @@ function Thumb({ issueId, n, role, label, total, editable, busy, act, onDragStar
           <button type="button" disabled={busy} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('label', n)}>Purpose</button>
           <button type="button" disabled={busy || total >= ISSUE_MAX_PAGES} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('duplicate', n)}>Duplicate</button>
           <button type="button" disabled={busy || total >= ISSUE_MAX_PAGES} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('insert', n)}>Insert after</button>
-          <button type="button" disabled={busy || total >= ISSUE_MAX_PAGES} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('blank', n)}>Blank after</button>
+          <button type="button" disabled={busy || total >= ISSUE_MAX_PAGES} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('blank', n)} title="A new empty page after this one (page strip kept) to design yourself">Blank after</button>
+          <button type="button" disabled={busy} className="text-navy hover:underline disabled:opacity-50" onClick={() => act('clear', n)} data-testid={`blank-page-${n}`} title="Empty this page to design it yourself; the masthead, page strip and imprint stay">Make blank</button>
           {n !== 1 && <button type="button" disabled={busy} className="text-danger hover:underline disabled:opacity-50" onClick={() => act('delete', n)} data-testid={`delete-page-${n}`}>Delete</button>}
         </div>
       )}
@@ -171,7 +172,7 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
           <label className="flex flex-col gap-1 font-medium">Pages
             <select name="kind" defaultValue="design" className="h-9 border border-border px-2">
               <option value="design">With the template’s inside designs</option>
-              <option value="blank">Blank (grid only)</option>
+              <option value="blank">Blank, to design yourself (page strip kept)</option>
             </select>
           </label>
           <Button size="sm" type="submit" disabled={busy || data.pageCount >= ISSUE_MAX_PAGES}>Add</Button>
@@ -200,6 +201,11 @@ export default function IssuePage({ params }: { params: Promise<{ id: string }> 
               if (what === 'duplicate') void run(() => api(`/newspapers/${id}/pages/${n}/duplicate`, { method: 'POST' }), `Page ${n} duplicated as page ${n + 1} (design only; stories are never placed twice).`);
               if (what === 'insert') void run(() => api(`/newspapers/${id}/pages`, { method: 'POST', body: JSON.stringify({ count: 1, after: n }) }), `New page added after page ${n}.`);
               if (what === 'blank') void run(() => api(`/newspapers/${id}/pages`, { method: 'POST', body: JSON.stringify({ count: 1, after: n, kind: 'blank' }) }), `Blank page added after page ${n}.`);
+              if (what === 'clear' && window.confirm(`Make page ${n} blank to design it yourself?\n\nThe masthead, page strip and imprint stay. Everything else on the page is removed; its stories are taken off and stay available to place again. Auto mode is switched off for this page.`))
+                void run(async () => {
+                  const r = await api<{ removed: number; storiesTakenOff: number; kept: string[] }>(`/newspapers/${id}/pages/${n}/blank`, { method: 'POST' });
+                  return r;
+                }, `Page ${n} is blank: open it to design it yourself (masthead, page strip and imprint kept; stories taken off stay available).`);
               if (what === 'label') {
                 const v = window.prompt(`Purpose of page ${n} (e.g. Sports, Business, Opinion). Leave empty to clear.`, data.pages.find((x) => x.pageNumber === n)?.label ?? '');
                 if (v !== null) void run(() => api(`/newspapers/${id}/pages/${n}/meta`, { method: 'PATCH', body: JSON.stringify({ label: v.trim() || null }) }), v.trim() ? `Page ${n}: ${v.trim()}. Auto-fill uses it to choose stories.` : `Purpose of page ${n} cleared.`);

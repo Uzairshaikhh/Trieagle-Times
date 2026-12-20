@@ -3,7 +3,7 @@ import { generateScheduledIssues, type Prisma } from '@trieagle/database';
 import { ISSUE_MAX_PAGES, canEditIssue, checkIssueTransition, issueActionsFor, periodLabel, type IssueStatusKey } from '@trieagle/shared';
 import { nextDocumentNumber } from '../commercial/sequence.js';
 import { materializePage, variantSpecSchema, type MaterializedPage } from '@trieagle/template-schema';
-import { blankPage, threadHead } from './page-tools.js';
+import { ESSENTIAL_BLOCKS, blankPage, threadHead } from './page-tools.js';
 import { extraPhotosOf } from './extra-photos.js';
 import { bodyToParagraphs } from '@trieagle/validation';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -128,7 +128,8 @@ export class IssuesService {
     const layer = (b: { content: unknown }) => ((b.content ?? {}) as { layer?: string }).layer ?? 'base';
     for (const p of pages) {
       const bs = p.blocks.filter((b) => !b.isHidden);
-      const hasContent = bs.some((b) => b.articleId || b.mediaId || contentOf(b).text || ['MASTHEAD', 'IMPRINT', 'AD_ZONE', 'FOLIO'].includes(b.type));
+      // The essentials (masthead, page strip, imprint, corrections) alone do not make a page filled.
+      const hasContent = bs.some((b) => !ESSENTIAL_BLOCKS.has(b.type) && (b.articleId || b.mediaId || contentOf(b).text || ((contentOf(b).paragraphs as unknown[] | undefined)?.length ?? 0) > 0 || b.type === 'AD_ZONE'));
       if (!bs.length || !hasContent) out.push({ level: 'warning', code: 'BLANK_PAGE', message: `Page ${p.pageNumber} is blank${bs.length ? ' (no stories, photos or ads yet)' : ''}. Fill it or remove it if it is not intended.`, page: p.pageNumber });
       for (const b of bs) {
         const out_ = b.xMm < -p.bleedMm - 0.5 || b.yMm < -p.bleedMm - 0.5 || b.xMm + b.widthMm > p.widthMm + p.bleedMm + 0.5 || b.yMm + b.heightMm > p.heightMm + p.bleedMm + 0.5;
@@ -410,6 +411,8 @@ export class IssuesService {
         const pick = dto.kind !== 'blank' && insideIdx.length ? insideIdx[k % insideIdx.length]! : null;
         const m = pick ? materializePage(variant, { ...pick.p, role: 'INSIDE' }) : blankPage(variant, 'INSIDE');
         await this.createPage(tx, id, after + 1 + k, m, pick ? (tvPages.find((t) => t.pageIndex === pick.i)?.id ?? null) : null, dto.label ?? null);
+        // A blank page is designed by hand: Auto mode stays off so nothing is arranged for the designer.
+        if (!pick) await tx.newspaperPage.update({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: after + 1 + k } }, data: { autoLayout: false } });
       }
       await tx.newspaper.update({ where: { id }, data: { pageCount: n.pageCount + count, status: n.status === 'DRAFT' ? 'IN_DESIGN' : n.status } });
       await this.normaliseRoles(tx, id);

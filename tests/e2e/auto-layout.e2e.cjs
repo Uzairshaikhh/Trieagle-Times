@@ -167,8 +167,12 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
   const sportText = after4.blocks.find((b) => b.type === 'TEXT_FLOW' && b.content.slot.group === 'sport');
   const sportTextBefore = pg4.blocks.find((b) => b.id === sportText.id);
   check('…and its text takes the photo space (moved up or widened)', sportText.yMm < sportTextBefore.yMm - 1 || sportText.widthMm > sportTextBefore.widthMm + 1, `${sportTextBefore.xMm},${sportTextBefore.yMm} ${sportTextBefore.widthMm}w → ${sportText.xMm},${sportText.yMm} ${sportText.widthMm}w`);
+  await page.screenshot({ path: path.join(OUT, 'auto-layout-page4-en.png') });
   const errs4 = await errorsInChecks();
-  check('page 4: no overset, no overlaps', !errs4.some((e) => /overset|overlap|does not fit|beyond the frame/.test(e)), errs4.join(' | '));
+  // A story too long for its space even at the smallest readable size is never squeezed: it is reported, with the way out.
+  const st4 = await status();
+  const told = (e) => /overset/.test(e) && [...st4.matchAll(/[“”"]([^“”"]+)[“”"]/g)].some((mm) => e.includes(`${mm[1]}-`)) && /Continue article/.test(st4);
+  check('page 4: no overlaps; any story too long for its space is reported with “Continue article”', !errs4.some((e) => /overlap|beyond the frame/.test(e)) && errs4.filter((e) => /overset|does not fit/.test(e)).every(told), `${errs4.join(' | ')} · ${st4}`);
   const bodySizes = [...after3.blocks, ...after4.blocks].filter((b) => b.type === 'TEXT_FLOW' && b.style?.text).map((b) => b.style.text.fontSizePt);
   check('all body text readable (≥ 8 pt)', bodySizes.length > 0 && bodySizes.every((x) => x >= 8), bodySizes.join(','));
   await page.screenshot({ path: path.join(OUT, 'auto-layout-page4-en.png') });
@@ -361,7 +365,9 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
 
   section('Stopping a continuation');
   await open(issue, 1);
-  await page.locator('[data-block="lead-text-1"]').click();
+  // Select the frame through the Layers list (on a 4-column page it can be small and partly covered).
+  await page.getByTestId('layers').evaluate((d) => { d.open = true; });
+  await page.getByTestId('layers').getByRole('button', { name: /lead-text-1/ }).first().click();
   await page.getByRole('button', { name: 'Stop continuation' }).click();
   await page.getByText(/Continuation removed/).waitFor({ timeout: 60000 });
   await settle();

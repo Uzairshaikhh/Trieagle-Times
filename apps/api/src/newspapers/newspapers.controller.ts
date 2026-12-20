@@ -47,6 +47,10 @@ export class NewspapersController {
   ) {}
 
   // ── Page-by-page design control ──
+  @Post('newspapers/:id/pages/:n/blank') @HttpCode(200) @RequirePermissions('designer.use', 'issues.update')
+  pageBlank(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @CurrentUser() u: AuthenticatedUser) {
+    return this.design.blankOut(id, n, u);
+  }
   @Post('newspapers/:id/pages/:n/design') @RequirePermissions('designer.use', 'issues.update')
   pageDesign(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() dto: PageDesignDto, @CurrentUser() u: AuthenticatedUser) {
     return this.design.replacePage(id, n, dto, u);

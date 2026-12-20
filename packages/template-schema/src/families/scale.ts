@@ -24,3 +24,6 @@ export function scaleDisplay<T extends Record<string, TextStyle>>(typography: T,
   }
   return out as T;
 }
+
+/** Every page of every library design is laid out in this many columns (the publisher's choice). */
+export const HOUSE_COLUMNS = 4;

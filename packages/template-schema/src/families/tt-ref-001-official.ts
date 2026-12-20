@@ -240,11 +240,11 @@ export const TT_REF_001_OFFICIAL: FamilySpecInput = {
   category: 'OFFICIAL_REFERENCE',
   description:
     "The publisher's own design, rebuilt from the reference issue: logo masthead with red-ruled section and RNI ears and a blue issue strip, a photograph-led front page with the main headline over the picture, condensed banner headlines and blue folio bars inside.",
-  styleTags: ['official', 'reference', 'ten-column', 'condensed-headlines', 'photo-overlay', 'blue-folio'],
+  styleTags: ['official', 'reference', 'four-column', 'condensed-headlines', 'photo-overlay', 'blue-folio'],
   identity: {
     mastheadComposition: 'Official logo centred between a red-ruled section list (left) and red-ruled RNI particulars (right); spaced tagline; blue issue strip with volume, issue, city and date, pages, price and editor.',
     headlineHierarchy: 'Display headline over the lead photograph (Anton, 40–80 pt), condensed banners inside (Oswald, 22–56 pt), centred bold sans front lead (Arimo, 17–30 pt).',
-    gridStrategy: '10 columns × 80 rows, 3.5 mm gutters; front 4 + 6 split; inside 8 + 2 and five-column bodies built from 2-column modules.',
+    gridStrategy: 'Drawn on 10 columns × 80 rows (2-column modules); laid out in the house 4 columns, 3.5 mm gutters.',
     imageStrategy: 'Dominant front photograph carrying the headline; inside photographs set within the column structure between text columns.',
     whitespaceStrategy: 'Dense, traditional Indian newspaper colour; dotted rules separate stories instead of open space.',
     adStrategy: 'No fixed advertisement positions; ads are added in the designer where booked.',

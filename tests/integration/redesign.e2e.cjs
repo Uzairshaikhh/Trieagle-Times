@@ -1,6 +1,6 @@
 /**
  * Reopen a published issue (Super Admin) and give its pages another design while KEEPING the
- * stories: the case of a 6-column issue whose inside pages become 5 columns.
+ * stories (every design is laid out in the house 4 columns).
  * Needs API (:4000) and admin (:3001) on a FRESHLY SEEDED database.   node tests/integration/redesign.e2e.cjs
  */
 const path = require('node:path');
@@ -66,13 +66,27 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   const tpls = (await call('/templates', { token: sa })).json;
   const six = tpls.find((t) => t.familyKey === 'TT-TRI-002');
   const five = tpls.find((t) => t.familyKey === 'TT-TRI-014');
-  check('designs found: Toran (6 columns) and Ikat (5 columns)', Boolean(six && five), `${six?.name} / ${five?.name}`);
+  check('designs found: Toran and Ikat', Boolean(six && five), `${six?.name} / ${five?.name}`);
   const issue = (await call('/newspapers', { method: 'POST', token: sa, body: { publicationId: en.id, editionId: ed.id, issueDate: '2026-12-16', periodEnd: '2026-12-31', templateId: six.id } })).json;
   await call(`/newspapers/${issue.id}/autofill`, { method: 'POST', token: sa });
   const before = [];
   for (let n = 1; n <= issue.pageCount; n++) before.push((await call(`/newspapers/${issue.id}/pages/${n}`, { token: sa })).json);
-  check('inside pages start with 6 columns', before.slice(1).every((p) => p.page.grid.columns === 6), before.map((p) => p.page.grid.columns).join(','));
-  const pub = await call(`/newspapers/${issue.id}/transitions`, { method: 'POST', token: sa, body: { action: 'approve_publish' } });
+  check('every page of every design has 4 columns', before.every((p) => p.page.grid.columns === 4), before.map((p) => p.page.grid.columns).join(','));
+  // Auto-fill picks stories by estimated length; one may run a few lines over. The designer's Auto
+  // mode fits pages when they are opened — here (no browser) such a story is simply taken off.
+  let pub;
+  for (let tries = 0; tries < 4; tries++) {
+    pub = await call(`/newspapers/${issue.id}/transitions`, { method: 'POST', token: sa, body: { action: 'approve_publish' } });
+    const over = (pub.json?.details ?? []).filter((d) => d.code === 'PRINT-NO-OVERFLOW');
+    if (pub.json?.status === 'PUBLISHED' || !over.length) break;
+    for (const d of over) {
+      const pg = (await call(`/newspapers/${issue.id}/pages/${d.page}`, { token: sa })).json;
+      const group = pg.blocks.find((b) => b.name === d.block)?.content?.slot?.group;
+      if (group) await call(`/newspapers/${issue.id}/pages/${d.page}/unplace`, { method: 'POST', token: sa, body: { group, expectedRevision: pg.page.revision } });
+    }
+    before.length = 0;
+    for (let n = 1; n <= issue.pageCount; n++) before.push((await call(`/newspapers/${issue.id}/pages/${n}`, { token: sa })).json);
+  }
   check('issue published', pub.json?.status === 'PUBLISHED', JSON.stringify(pub.json).slice(0, 300));
 
   section('Reopen (Super Admin only)');
@@ -84,7 +98,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
   const ep = (await call('/public/epaper/en')).json;
   check('readers still see the published e-paper while it is reopened', [...(ep?.items ?? [])].some((c) => c.issueNumber === issue.issueNumber), JSON.stringify(ep?.items?.map((c) => c.issueNumber)));
 
-  section('Inside pages to 5 columns, keeping the stories');
+  section('Inside pages to another design, keeping the stories');
   const preview = five.preview?.pages ?? [];
   for (let n = 2; n <= issue.pageCount; n++) {
     const old = before[n - 1];
@@ -94,7 +108,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
     const after = (await call(`/newspapers/${issue.id}/pages/${n}`, { token: sa })).json;
     const nowStories = new Set(after.blocks.filter((b) => b.articleId).map((b) => b.articleId));
     const missing = [...stories].filter((id) => !nowStories.has(id));
-    check(`page ${n}: 5 columns`, after.page.grid.columns === 5, String(after.page.grid.columns));
+    check(`page ${n}: 4 columns`, after.page.grid.columns === 4, String(after.page.grid.columns));
     check(`page ${n}: its stories are back on it (or reported)`, r.status < 300 && missing.length === (r.json?.kept?.notPlaced?.length ?? 0), `${stories.size} before · ${nowStories.size} after · kept ${JSON.stringify(r.json?.kept)} · missing ${JSON.stringify(old.blocks.filter((b) => missing.includes(b.articleId)).map((b) => [b.name, b.type, b.content?.slot, b.content?.continuation]))}`);
   }
   const p1 = (await call(`/newspapers/${issue.id}/pages/1`, { token: sa })).json;
@@ -123,7 +137,7 @@ const P = 'The corporation approved the plan on Friday after a debate in which c
     for (const b of pg.blocks) if (b.articleId) nowAll.add(b.articleId);
     if (pg.blocks.some((b) => b.xMm + b.widthMm > 254.01 || b.yMm + b.heightMm > 381.01)) sizes.push(`p${n} block outside the page`);
   }
-  check('“Apply to all pages”: every page now 254 × 381 mm, 5 columns, nothing outside the page', all.status < 300 && sizes.every((x) => x === '254×381/5'), sizes.join(' '));
+  check('“Apply to all pages”: every page now 254 × 381 mm, 4 columns, nothing outside the page', all.status < 300 && sizes.every((x) => x === '254×381/4'), sizes.join(' '));
   check('…and the stories are kept (or reported)', [...oldStories].filter((id) => !nowAll.has(id)).length === (all.json?.kept?.notPlaced?.length ?? 0), `${oldStories.size} before · ${nowAll.size} after · ${JSON.stringify(all.json?.kept)}`);
 
   section('Upload an old issue to the e-paper');

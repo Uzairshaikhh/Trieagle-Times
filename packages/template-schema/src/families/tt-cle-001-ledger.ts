@@ -245,13 +245,13 @@ export const TT_CLE_001_LEDGER: FamilySpecInput = {
   name: 'The Ledger',
   category: 'CLASSIC_ENGLISH',
   description:
-    'Six-column classic broadsheet: centred masthead with ears over a double hairline, four-column lead with dominant photograph, two-column right rail with news index, and a full-width bottom advertisement strip.',
-  styleTags: ['broadsheet', 'six-column', 'serif', 'classic', 'right-rail'],
+    'Classic broadsheet in four columns: centred masthead with ears over a double hairline, wide lead with dominant photograph, right rail with news index, and a full-width bottom advertisement strip.',
+  styleTags: ['broadsheet', 'four-column', 'serif', 'classic', 'right-rail'],
   identity: {
     mastheadComposition: 'Centred logo flanked by section ear (left) and registration ear (right); tagline under a double hairline.',
     headlineHierarchy: 'Bold serif lead at 54 pt with fit range 40–66 pt, 30 pt secondary, 20 pt briefs, italic opinion heads.',
-    gridStrategy: '6 columns × 48 modular rows, 4 mm gutters, 4+2 front-page split.',
-    imageStrategy: 'One dominant 4-column photograph per page, captions in sans directly beneath.',
+    gridStrategy: 'Drawn on 6 columns × 48 modular rows; laid out in the house 4 columns, 4 mm gutters.',
+    imageStrategy: 'One dominant photograph per page, captions in sans directly beneath.',
     whitespaceStrategy: 'Tight classic spacing; hairline column rules instead of open gutters.',
     adStrategy: 'Front: full-width bottom strip. Inside: quarter page bottom-right and vertical half. Back: half-width bottom.',
   },

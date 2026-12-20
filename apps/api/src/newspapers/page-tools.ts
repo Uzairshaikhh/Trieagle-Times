@@ -1,9 +1,14 @@
 import { materializePage, type MaterializedPage, type VariantSpec } from '@trieagle/template-schema';
 
 /** An empty page with the design's size, margins and column grid — nothing placed on it. */
+/** What a blank page keeps: the masthead (front page), page strip, imprint and corrections box. */
+export const ESSENTIAL_BLOCKS = new Set(['MASTHEAD', 'FOLIO', 'IMPRINT', 'CORRECTIONS']);
+
+/** An empty page on the design's grid, keeping only its essentials (page strip, and on the front page the masthead). */
 export function blankPage(variant: VariantSpec, role: MaterializedPage['role']): MaterializedPage {
-  const base = materializePage(variant, variant.pages[Math.min(1, variant.pages.length - 1)]!);
-  return { ...base, role, language: null, background: null, sectionLabel: null, blocks: [] };
+  const src = role === 'FRONT' ? 0 : role === 'BACK' ? variant.pages.length - 1 : Math.min(1, variant.pages.length - 1);
+  const base = materializePage(variant, { ...variant.pages[src]!, role });
+  return { ...base, role, language: null, background: null, sectionLabel: null, blocks: base.blocks.filter((b) => ESSENTIAL_BLOCKS.has(b.type)).map((b) => ({ ...b, nextBlockId: null })) };
 }
 
 /**

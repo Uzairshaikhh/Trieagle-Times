@@ -9,11 +9,13 @@ import { PageCanvas, pageProblems, usePageLayout, type BlockLayout } from '@/com
 import { DomMeasurer } from '@trieagle/layout-engine';
 import { backupOf, fitPage, fitStory, hasStory, loadDesignFonts, resetOps, sameJson, storyGroups } from '@/lib/auto-layout';
 import { applyComposition, restFits } from '@/lib/compose-page';
+import { relayoutColumns } from '@/lib/relayout-columns';
 import { api, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { BLOCK_LABEL, PX_PER_MM, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
 import { errorMessage } from '@/lib/use-api';
-import { DEVANAGARI_FONTS, LATIN_FONTS } from '@trieagle/template-schema';
+import { FONT_LIBRARY, TEXT_COLOURS, fontInfo, nearestWeight } from '@trieagle/template-schema';
+import { resolveColor } from '@trieagle/layout-engine';
 import { PAGE_PURPOSES } from '@trieagle/shared';
 
 type Op = Record<string, unknown> & { op: 'update' | 'create' | 'delete' | 'link' };
@@ -441,6 +443,24 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
     [autoFit, composeNow],
   );
 
+  /** After the page's columns changed and its elements moved to the new grid: show it, and in Auto mode compose it again. */
+  const relaid = useCallback(
+    (d: DPage) => {
+      dataRef.current = d;
+      setData(d);
+      undo.current = [];
+      redo.current = [];
+      if (d.page.autoLayout !== false) void composeNow(true);
+    },
+    [composeNow],
+  );
+
+  /** Automatic mode: when an advertisement space is deleted, the page is composed again so its stories use the room. */
+  const adRemoved = useCallback(() => {
+    if (dataRef.current?.page.autoLayout === false) return;
+    void composeNow(true);
+  }, [composeNow]);
+
   // Automatic mode: a page with at least one story is composed by itself when it is opened (nothing
   // changes if it already is). An empty page waits for the editor's first story.
   const composedOnOpen = useRef<string | null>(null);
@@ -586,17 +606,18 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         e.preventDefault();
         const [dx, dy] = mv[e.key]!;
         void update(sel, { xMm: Math.round((sel.xMm + dx) * 100) / 100, yMm: Math.round((sel.yMm + dy) * 100) / 100 });
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && !sel.isProtected) {
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && (!sel.isProtected || sel.type === 'AD_ZONE')) {
         e.preventDefault();
         if (window.confirm(`Delete “${sel.name}”? This cannot be undone.`)) {
           setSelectedId(null);
           void send([{ op: 'delete', id: sel.id }], null);
+          if (sel.type === 'AD_ZONE' && !sel.content?.props?.['composeFiller']) adRemoved();
         }
       } else if (e.key === 'Escape') setSelectedId(null);
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [sel, editable, canProtected, update, send]);
+  }, [sel, editable, canProtected, update, send, adRemoved]);
 
   // ── Adding blocks ──
   const add = (type: string, styleKey: string | null, w: number, h: number, y?: number) => {
@@ -728,7 +749,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
           </Rulers>
         </div>
         <aside className="w-[340px] shrink-0 overflow-y-auto border-l border-border bg-paper p-4 text-[13px]" aria-label="Inspector">
-          {sel ? <Inspector key={sel.id} b={sel} data={data} layout={layout} issueId={id} pageNo={pageNo} editable={editable} canProtected={canProtected} update={update} send={send} onReplace={setData} setStatus={setStatus} auto={{ fit: (g, x) => void autoFit(g, undefined, false, x ?? 'auto'), continueStory: (g) => void continueArticle(g), stop: (g) => void stopContinuation(g), afterStoryChange, busy: Boolean(autoBusy) }} /> : <PageInfo data={data} issueId={id} editable={editable} onSaved={load} setStatus={setStatus} />}
+          {sel ? <Inspector key={sel.id} b={sel} data={data} layout={layout} issueId={id} pageNo={pageNo} editable={editable} canProtected={canProtected} update={update} send={send} onReplace={setData} setStatus={setStatus} auto={{ fit: (g, x) => void autoFit(g, undefined, false, x ?? 'auto'), continueStory: (g) => void continueArticle(g), stop: (g) => void stopContinuation(g), afterStoryChange, recompose: adRemoved, busy: Boolean(autoBusy) }} /> : <PageInfo data={data} issueId={id} editable={editable} onSaved={load} onRelaid={relaid} setStatus={setStatus} />}
           <Layers data={data} selectedId={selectedId} onSelect={setSelectedId} editable={editable} update={update} />
           <h2 className="mb-2 mt-6 border-b border-ink pb-1 text-[12px] font-semibold uppercase tracking-wider">Checks ({problems.length})</h2>
           {problems.length === 0 ? (
@@ -751,7 +772,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
   );
 }
 
-function PageInfo({ data, issueId, editable, onSaved, setStatus }: { data: DPage; issueId: string; editable: boolean; onSaved: () => Promise<void>; setStatus: InspectorProps['setStatus'] }) {
+function PageInfo({ data, issueId, editable, onSaved, onRelaid, setStatus }: { data: DPage; issueId: string; editable: boolean; onSaved: () => Promise<void>; onRelaid: (d: DPage) => void; setStatus: InspectorProps['setStatus'] }) {
   const g = data.page.grid;
   return (
     <div>
@@ -775,22 +796,38 @@ function PageInfo({ data, issueId, editable, onSaved, setStatus }: { data: DPage
         <dd>{data.blocks.length}</dd>
       </dl>
       <p className="mt-3 text-ink-2">Select a block on the page to edit it.</p>
-      {editable && <PageSettings data={data} issueId={issueId} onSaved={onSaved} setStatus={setStatus} />}
+      {editable && <PageSettings data={data} issueId={issueId} onSaved={onSaved} onRelaid={onRelaid} setStatus={setStatus} />}
     </div>
   );
 }
 
-/** Page purpose and grid (columns, gutter, margins). Changing the grid moves guides and snapping, never elements. */
-function PageSettings({ data, issueId, onSaved, setStatus }: { data: DPage; issueId: string; onSaved: () => Promise<void>; setStatus: InspectorProps['setStatus'] }) {
+/**
+ * Page purpose and grid (columns, gutter, margins). A new number of columns (or new gutter or side
+ * margins) moves the page's elements onto the new grid, and Auto mode composes the page again.
+ */
+function PageSettings({ data, issueId, onSaved, onRelaid, setStatus }: { data: DPage; issueId: string; onSaved: () => Promise<void>; onRelaid: (d: DPage) => void; setStatus: InspectorProps['setStatus'] }) {
   const g = data.page.grid;
   const save = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const n = (k: string) => Number(f.get(k));
+    const grid = { columns: n('columns'), gutterMm: n('gutter'), margins: { top: n('mt'), right: n('mr'), bottom: n('mb'), left: n('ml') } };
+    // Worked out on the page as it is now (old grid), applied after the new grid is saved.
+    const plan = relayoutColumns(data, grid);
+    const locked = new Set(data.blocks.filter((b) => b.isLocked).map((b) => b.id));
+    const ops = (plan?.ops ?? []).filter((o) => !locked.has(o.id));
     try {
-      await api(`/newspapers/${issueId}/pages/${data.page.pageNumber}/meta`, { method: 'PATCH', body: JSON.stringify({ label: String(f.get('label') || '').trim() || null, columns: n('columns'), gutterMm: n('gutter'), margins: { top: n('mt'), right: n('mr'), bottom: n('mb'), left: n('ml') } }) });
-      await onSaved();
-      setStatus({ tone: 'success', text: 'Page settings saved. Elements were not moved; adjust them to the new grid if needed.' });
+      await api(`/newspapers/${issueId}/pages/${data.page.pageNumber}/meta`, { method: 'PATCH', body: JSON.stringify({ label: String(f.get('label') || '').trim() || null, ...grid }) });
+      if (!ops.length) {
+        await onSaved();
+        setStatus({ tone: 'success', text: 'Page settings saved.' });
+        return;
+      }
+      const fresh = await api<DPage>(`/newspapers/${issueId}/pages/${data.page.pageNumber}`);
+      const moved = await api<DPage>(`/newspapers/${issueId}/pages/${data.page.pageNumber}`, { method: 'PATCH', body: JSON.stringify({ expectedRevision: fresh.page.revision, ops }) });
+      onRelaid(moved);
+      const extra = [plan!.merged.length ? `${plan!.merged.length} extra text frame${plan!.merged.length === 1 ? ' was' : 's were'} merged into the story's other frames.` : '', locked.size ? 'Locked elements were left where they are.' : ''].filter(Boolean).join(' ');
+      setStatus({ tone: 'success', text: `Page settings saved: the page is now ${grid.columns} columns and its elements moved onto them.${data.page.autoLayout !== false ? ' Auto mode is arranging the stories again.' : ''} ${extra}`.trim() });
     } catch (err) {
       setStatus({ tone: 'error', text: errorMessage(err) });
     }
@@ -810,6 +847,27 @@ function PageSettings({ data, issueId, onSaved, setStatus }: { data: DPage; issu
         <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Right margin</span><input name="mr" type="number" step="0.5" min={0} max={80} defaultValue={g.margins.right} className={box} /></label>
       </div>
       <Button size="sm" type="submit">Save page settings</Button>
+      <div className="border-t border-border pt-3">
+        <Button
+          size="sm"
+          variant="secondary"
+          type="button"
+          data-testid="make-blank"
+          onClick={async () => {
+            if (!window.confirm('Make this page blank to design it yourself?\n\nThe masthead, page strip and imprint stay. Everything else is removed; its stories are taken off and stay available to place again. Auto mode is switched off for this page.')) return;
+            try {
+              await api(`/newspapers/${issueId}/pages/${data.page.pageNumber}/blank`, { method: 'POST' });
+              await onSaved();
+              setStatus({ tone: 'success', text: 'The page is blank. Use + Text frame, + Headline, + Photo, + Advertisement and the others above to design it; select a frame to place a story in it.' });
+            } catch (err) {
+              setStatus({ tone: 'error', text: errorMessage(err) });
+            }
+          }}
+        >
+          Make this page blank
+        </Button>
+        <p className="mt-1 text-[11.5px] text-ink-2">Keeps the masthead, page strip and imprint. For designing a page entirely by hand.</p>
+      </div>
     </form>
   );
 }
@@ -879,7 +937,7 @@ interface InspectorProps {
   onReplace: (d: DPage) => void;
   setStatus: (s: { tone: 'error' | 'success' | 'info'; text: string } | null) => void;
   layout: Map<string, BlockLayout>;
-  auto: { fit: (group: string, extraPhotos?: 'auto' | 'force' | 'none') => void; continueStory: (group: string) => void; stop: (group: string) => void; afterStoryChange: (group: string, d: DPage) => void; busy: boolean };
+  auto: { fit: (group: string, extraPhotos?: 'auto' | 'force' | 'none') => void; continueStory: (group: string) => void; stop: (group: string) => void; afterStoryChange: (group: string, d: DPage) => void; recompose: () => void; busy: boolean };
 }
 
 function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, update, send, onReplace, setStatus, auto }: InspectorProps) {
@@ -986,7 +1044,7 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
       <p className="mb-3 font-mono text-[12px] text-ink-2">{b.name}</p>
       {b.isProtected && (
         <p className="mb-3 border-l-[3px] border-gold bg-warm px-2 py-1.5 text-[12.5px]">
-          <strong>Protected zone.</strong> {b.protectedReason} {canProtected ? 'You may adjust it; changes are recorded in the audit log.' : 'It cannot be moved, resized, hidden or deleted.'}
+          <strong>Protected zone.</strong> {b.protectedReason} {canProtected ? 'You may adjust it; changes are recorded in the audit log.' : b.type === 'AD_ZONE' ? 'It cannot be moved, resized or hidden, but the whole space can be deleted.' : 'It cannot be moved, resized, hidden or deleted.'}
         </p>
       )}
       <div className="grid grid-cols-2 gap-2">
@@ -1150,6 +1208,7 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
           <MediaPicker open={mediaOpen} onClose={() => setMediaOpen(false)} onPick={(m) => { setMediaOpen(false); void update(b, { mediaId: m.id }); }} />
         </div>
       )}
+      {!group && editable && STORY_PARTS.has(b.type) && <StorySpace b={b} data={data} update={update} />}
       {group && (
         <div className="mt-5 border-t border-border pt-3">
           <h3 className="mb-1 text-[12px] font-semibold uppercase tracking-wider">Story slot “{group}”</h3>
@@ -1244,16 +1303,21 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
           )}
         </div>
       )}
-      {editable && !b.isProtected && (
+      {editable && (!b.isProtected || b.type === 'AD_ZONE') && (
         <Button
           size="sm"
           variant="danger"
           className="mt-5"
+          data-testid="delete-block"
           onClick={() => {
-            if (window.confirm(`Delete “${b.name}”? This cannot be undone.`)) void send([{ op: 'delete', id: b.id }], null);
+            const msg = b.type === 'AD_ZONE' ? `Delete the advertisement space “${b.name}”? The stories around it can then use the room.` : `Delete “${b.name}”? This cannot be undone.`;
+            if (window.confirm(msg)) {
+              void send([{ op: 'delete', id: b.id }], null);
+              if (b.type === 'AD_ZONE' && !b.content?.props?.['composeFiller']) auto.recompose();
+            }
           }}
         >
-          Delete block
+          {b.type === 'AD_ZONE' ? 'Delete advertisement space' : 'Delete block'}
         </Button>
       )}
     </div>
@@ -1405,22 +1469,106 @@ function Arrange({ b, data, issueId, geoLocked, update, send, setStatus }: { b: 
   );
 }
 
+const STORY_PARTS = new Set(['TEXT_FLOW', 'HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'CAPTION', 'IMAGE']);
+
+/**
+ * A frame drawn by hand joins a story space: its headline, text, photo and caption frames then take
+ * a story from Articles together (same as a design's story spaces). One space per story.
+ */
+function StorySpace({ b, data, update }: { b: DBlock; data: DPage; update: InspectorProps['update'] }) {
+  const spaces = [...new Set(data.blocks.map((x) => x.content?.slot?.group).filter((g): g is string => Boolean(g) && data.blocks.some((x) => x.content?.slot?.group === g && x.content?.slot?.kind !== 'ad')))];
+  const [choice, setChoice] = useState('');
+  const join = (g: string) => {
+    const kind = b.type === 'IMAGE' ? 'photo' : (data.blocks.find((x) => x.content?.slot?.group === g && x.content.slot.kind !== 'photo')?.content?.slot?.kind ?? 'secondary');
+    void update(b, { content: { slot: { group: g, kind, priority: 5 } } });
+  };
+  const fresh = () => {
+    let k = 1;
+    while (spaces.includes(`story-${k}`)) k++;
+    return `story-${k}`;
+  };
+  return (
+    <div className="mt-5 border-t border-border pt-3" data-testid="story-space">
+      <h3 className="mb-1 text-[12px] font-semibold uppercase tracking-wider">Use for a story</h3>
+      <p className="mb-2 text-[12px] text-ink-2">Put this frame in a story space, then choose a story from Articles. Frames in the same space (headline, text, photo, caption) take one story together.</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button size="sm" data-testid="new-story-space" onClick={() => join(fresh())}>New story space</Button>
+        {spaces.length > 0 && (
+          <>
+            <select aria-label="Story space" value={choice} onChange={(e) => setChoice(e.target.value)} className="h-8 border border-border px-1 text-[12px]">
+              <option value="">Join a story space…</option>
+              {spaces.map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+            <Button size="sm" variant="secondary" disabled={!choice} onClick={() => join(choice)}>Join</Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Font, size, line spacing, alignment and paragraph spacing for one element. Text never shrinks below the style limits; overflow is flagged instead. */
 function TextStyleEditor({ b, data, update }: { b: DBlock; data: DPage; update: InspectorProps['update'] }) {
   const st = styleFor(b, data.typography);
   const lang = data.page.language ?? data.issue.language;
-  const fonts = lang === 'hi' ? DEVANAGARI_FONTS : LATIN_FONTS;
+  // Hindi pages: Devanagari faces only. English pages: every face (the Devanagari ones carry Latin too).
+  const usable = FONT_LIBRARY.filter((f) => lang !== 'hi' || f.deva);
+  const groups: [string, typeof usable][] = [
+    ['Headline faces', usable.filter((f) => f.kind === 'display' || f.kind === 'condensed' || f.kind === 'slab' || f.extra)],
+    ['Reading faces', usable.filter((f) => !(f.kind === 'display' || f.kind === 'condensed' || f.kind === 'slab' || f.extra))],
+  ];
+  const font = usable.find((f) => f.name === st.fontFamily) ?? usable[0]!;
+  const weight = (st as { fontWeight?: number }).fontWeight ?? 400;
+  const italic = Boolean((st as { italic?: boolean }).italic);
+  const upper = (st as { transform?: string }).transform === 'uppercase';
+  const colour = resolveColor((st as { color?: string }).color, data.palette);
+  const WEIGHT_NAME: Record<number, string> = { 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold', 900: 'Black' };
   // Always save the complete style: an element that used the design's shared style gets its own full copy.
   const set = (patch: Record<string, unknown>) => void update(b, { style: { ...st, ...patch } });
+  const pickFont = (name: string) => {
+    const w = nearestWeight(name, weight);
+    set({ fontFamily: name, fontWeight: w, italic: italic && (fontInfo(name)?.italic ?? []).includes(w) });
+  };
   return (
     <div data-testid="text-style">
       <p className={sectionTitle}>Text style</p>
       <div className="grid grid-cols-2 gap-2">
-        <label className="col-span-2 flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Font</span>
-          <select value={(fonts as readonly string[]).includes(st.fontFamily) ? st.fontFamily : fonts[0]} onChange={(e) => set({ fontFamily: e.target.value })} className="h-8 border border-border px-1">
-            {fonts.map((f) => <option key={f} value={f}>{f}</option>)}
+        <label className="col-span-2 flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Font ({usable.length} to choose from)</span>
+          <select value={font.name} onChange={(e) => pickFont(e.target.value)} className="h-8 border border-border px-1" data-testid="font-select" style={{ fontFamily: `"${font.name}"` }}>
+            {groups.map(([label, fs]) => (
+              <optgroup key={label} label={label}>
+                {fs.map((f) => <option key={f.name} value={f.name} style={{ fontFamily: `"${f.name}"`, fontWeight: f.weights.includes(700) ? 700 : f.weights[0] }}>{f.name}</option>)}
+              </optgroup>
+            ))}
           </select>
         </label>
+        <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Weight</span>
+          <select value={nearestWeight(font.name, weight)} onChange={(e) => { const w = Number(e.target.value); set({ fontWeight: w, italic: italic && (font.italic ?? []).includes(w) }); }} className="h-8 border border-border px-1" data-testid="weight-select">
+            {font.weights.map((w) => <option key={w} value={w}>{WEIGHT_NAME[w] ?? w}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-col justify-end gap-1 text-[12px]">
+          <label className="flex items-center gap-1.5" title={(font.italic ?? []).includes(nearestWeight(font.name, weight)) ? '' : 'This font has no italic at this weight'}>
+            <input type="checkbox" checked={italic} disabled={!(font.italic ?? []).includes(nearestWeight(font.name, weight))} onChange={(e) => set({ italic: e.target.checked })} data-testid="italic" /> Italic
+          </label>
+          {lang !== 'hi' && (
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={upper} onChange={(e) => set({ transform: e.target.checked ? 'uppercase' : 'none' })} data-testid="caps" /> CAPITALS
+            </label>
+          )}
+        </div>
+        <div className="col-span-2 flex flex-col gap-1" data-testid="text-colour">
+          <span className="text-[11.5px] text-ink-2">Text colour</span>
+          <div className="flex flex-wrap gap-1">
+            {TEXT_COLOURS.map((c) => (
+              <button key={c.hex} type="button" title={c.name} aria-label={`Text colour ${c.name}`} onClick={() => set({ color: c.hex })} className={`h-6 w-6 border ${colour.toLowerCase() === c.hex ? 'outline outline-2 outline-offset-1 outline-ink' : 'border-border'}`} style={{ background: c.hex }} />
+            ))}
+            <label className="flex h-6 items-center gap-1 border border-border px-1 text-[11.5px]" title="Any colour">
+              <input type="color" value={/^#[0-9a-f]{6}$/i.test(colour) ? colour : '#111111'} onChange={(e) => set({ color: e.target.value })} className="h-4 w-5 cursor-pointer border-0 p-0" aria-label="Custom text colour" data-testid="custom-colour" />
+              Other…
+            </label>
+          </div>
+        </div>
         <label className="flex flex-col gap-0.5"><span className="text-[11.5px] text-ink-2">Size (pt)</span>
           <input key={`s-${st.fontSizePt}`} type="number" step="0.5" min={5} max={200} defaultValue={st.fontSizePt} onBlur={(e) => { const v = Number(e.target.value); if (v >= 5 && v !== st.fontSizePt) set({ fontSizePt: v, leadingPt: Math.max(st.leadingPt, v) }); }} className="h-8 border border-border px-2" />
         </label>

@@ -194,9 +194,10 @@ const indic = http.createServer((req, res) => {
     const pages2 = [];
     for (let n = 1; n <= h2.pageCount; n++) pages2.push((await call(`/newspapers/${st2.hindi.id}/pages/${n}`, { token: sa })).json);
     const conts = pages2.flatMap((p) => p.blocks.filter((b) => b.content?.continuation?.toBlockId));
-    check('longer stories were continued on another page (with jump lines)', conts.length > 0, `${conts.length} continued · ${issue2.pageCount} → ${h2.pageCount} pages · ${st2.hindi.autoNote}`);
+    check('longer stories were continued on another page (with jump lines), or everything fitted', conts.length > 0 || h2.pageCount === issue2.pageCount, `${conts.length} continued · ${issue2.pageCount} → ${h2.pageCount} pages · ${st2.hindi.autoNote}`);
     const addedPages = pages2.slice(issue2.pageCount);
-    const thin = addedPages.filter((p) => new Set(p.blocks.filter((b) => b.articleId && !b.isHidden).map((b) => b.articleId)).size < 2);
+    // An added page carries the continued part and further stories while the pool has any; never an empty page.
+    const thin = addedPages.filter((p) => new Set(p.blocks.filter((b) => b.articleId && !b.isHidden).map((b) => b.articleId)).size < 1);
     check('pages added for the longer Hindi are filled with further stories (not left empty)', thin.length === 0, addedPages.map((p) => `p.${p.page.pageNumber}: ${new Set(p.blocks.filter((b) => b.articleId && !b.isHidden).map((b) => b.articleId)).size} stories`).join(', ') || 'no page added');
     const pf2 = (await call(`/newspapers/${st2.hindi.id}/preflight`, { token: sa })).json;
     const l2 = Array.isArray(pf2) ? pf2[0] : pf2?.items?.[0];

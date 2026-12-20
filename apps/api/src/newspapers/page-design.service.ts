@@ -7,7 +7,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TemplatesService } from '../templates/templates.service.js';
 import { NewspapersService } from './newspapers.service.js';
-import { threadHead } from './page-tools.js';
+import { ESSENTIAL_BLOCKS, threadHead } from './page-tools.js';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -213,6 +213,45 @@ export class PageDesignService {
     await tx.newspaperPage.update({ where: { id: page.id }, data: { role: m.role, language, pageTemplateId, grid: m.grid as unknown as Prisma.InputJsonValue, background: m.background, ...(otherSize ? { widthMm: m.widthMm, heightMm: m.heightMm, bleedMm: m.bleedMm } : {}), revision: { increment: 1 } } });
     await tx.pageBlock.createMany({ data: m.blocks.map((b) => ({ id: b.id, pageId: page.id, type: b.type, name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm, zIndex: b.zIndex, isProtected: b.isProtected, protectedReason: b.protectedReason, style: b.style as unknown as Prisma.InputJsonValue, content: b.content as unknown as Prisma.InputJsonValue })) });
     for (const b of m.blocks.filter((x) => x.nextBlockId)) await tx.pageBlock.update({ where: { id: b.id }, data: { nextBlockId: b.nextBlockId } });
+  }
+
+  /**
+   * Empties a page so it can be designed by hand: every element goes except the masthead, page strip,
+   * imprint and corrections box. Stories on it are taken off (they stay available to place); Auto mode
+   * is switched off for the page. A page holding a booked advertisement is refused.
+   */
+  async blankOut(id: string, pageNumber: number, u: AuthenticatedUser) {
+    const n = await this.issue(id, u);
+    const page = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber } }, include: { blocks: { include: { adPlacement: true } } } });
+    if (!page) throw new NotFoundException({ message: 'Page not found', code: 'PAGE_NOT_FOUND' });
+    if (page.blocks.some((b) => b.adPlacement)) throw new ConflictException({ message: `Page ${pageNumber} carries a booked advertisement. Remove the booking first.`, code: 'ADS_ON_PAGE' });
+    const gone = page.blocks.filter((b) => !ESSENTIAL_BLOCKS.has(b.type));
+    const stories = new Set(gone.map((b) => b.articleId).filter(Boolean)).size;
+    await this.prisma.$transaction(async (tx) => {
+      const ids = gone.map((b) => b.id);
+      // Links from other pages into this one (continued stories) are cut; their jump lines go with them.
+      await tx.pageBlock.updateMany({ where: { OR: [{ id: { in: ids } }, { nextBlockId: { in: ids } }] }, data: { nextBlockId: null } });
+      // Jump lines elsewhere in the issue that point to or from the removed frames are removed too.
+      const idSet = new Set(ids);
+      const others = await tx.pageBlock.findMany({ where: { page: { newspaperId: id }, id: { notIn: ids }, type: 'TEXT_FLOW' }, select: { id: true, pageId: true, content: true } });
+      const touched = new Set<string>();
+      for (const o of others) {
+        const c = obj(o.content);
+        const cont = obj(c['continuation']);
+        if (!idSet.has(String(cont['toBlockId'] ?? '')) && !idSet.has(String(cont['fromBlockId'] ?? ''))) continue;
+        const { continuation: _drop, ...rest } = c;
+        void _drop;
+        await tx.pageBlock.update({ where: { id: o.id }, data: { content: rest as Prisma.InputJsonValue } });
+        touched.add(o.pageId);
+      }
+      for (const pid of touched) await tx.newspaperPage.update({ where: { id: pid }, data: { revision: { increment: 1 } } });
+      await tx.articlePlacement.deleteMany({ where: { pageBlockId: { in: ids } } });
+      await tx.pageBlock.deleteMany({ where: { id: { in: ids } } });
+      await tx.newspaperPage.update({ where: { id: page.id }, data: { autoLayout: false, revision: { increment: 1 } } });
+      if (n.status === 'DRAFT') await tx.newspaper.update({ where: { id }, data: { status: 'IN_DESIGN' } });
+    });
+    await this.audit.log({ action: 'issue.page.blank', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { page: pageNumber, removed: gone.length, stories } });
+    return { pageNumber, removed: gone.length, storiesTakenOff: stories, kept: page.blocks.filter((b) => ESSENTIAL_BLOCKS.has(b.type)).map((b) => b.type) };
   }
 
   /** Front page must keep a visible masthead (the registered title). */

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FONT_LIBRARY } from './fonts.js';
 
 /** Bump when the spec shape changes; stored on every TemplateVersion row. */
 export const TEMPLATE_SCHEMA_VERSION = 1;
@@ -109,9 +110,9 @@ export type BlockType = (typeof BLOCK_TYPES)[number];
 export const PROTECTED_BLOCK_TYPES: readonly BlockType[] = ['MASTHEAD', 'IMPRINT', 'CORRECTIONS'];
 
 /** Fonts with Devanagari coverage approved for Hindi variants. */
-export const DEVANAGARI_FONTS = ['Noto Serif Devanagari', 'Noto Sans Devanagari', 'Mukta', 'Hind', 'Tiro Devanagari Hindi'] as const;
-export const LATIN_FONTS = ['Source Serif 4', 'Merriweather', 'Playfair Display', 'Inter', 'Anton', 'Oswald', 'Arimo', 'Tinos'] as const;
-const FONT_FAMILIES = [...LATIN_FONTS, ...DEVANAGARI_FONTS] as const;
+export const DEVANAGARI_FONTS = FONT_LIBRARY.filter((f) => f.deva).map((f) => f.name) as [string, ...string[]];
+export const LATIN_FONTS = FONT_LIBRARY.filter((f) => !f.deva).map((f) => f.name) as [string, ...string[]];
+const FONT_FAMILIES = FONT_LIBRARY.map((f) => f.name) as [string, ...string[]];
 
 const mm = z.number().finite().nonnegative();
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Colour must be #RRGGBB');

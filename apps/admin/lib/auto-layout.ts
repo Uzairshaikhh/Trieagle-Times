@@ -306,10 +306,15 @@ export function resetOps(data: DPage): { ops: Op[]; inverse: Op[] } {
 
 /** Loads the design's fonts (Latin and Devanagari) before measuring, so nothing is measured in a fallback font. */
 export async function loadDesignFonts(data: DPage) {
-  const families = new Set<string>();
-  for (const s of Object.values(data.typography)) families.add(s.fontFamily);
-  for (const b of data.blocks) if (b.style?.text?.fontFamily) families.add(b.style.text.fontFamily);
+  // Every face, weight and slant the page uses (plus regular and bold), so text is measured in the real font.
+  const faces = new Set<string>();
+  const add = (s: { fontFamily?: string; fontWeight?: number; italic?: boolean } | null | undefined) => {
+    if (!s?.fontFamily) return;
+    for (const w of new Set([400, 700, s.fontWeight ?? 400])) faces.add(`${s.italic ? 'italic ' : ''}${w} 16px "${s.fontFamily}"`);
+  };
+  for (const s of Object.values(data.typography)) add(s);
+  for (const b of data.blocks) add(b.style?.text);
   const sample = data.issue.language === 'hi' ? 'क्षत्रिय ज्ञान श्रृंखला' : 'Hamburgefonstiv';
-  await Promise.all([...families].flatMap((f) => [400, 700].map((w) => document.fonts.load(`${w} 16px "${f}"`, sample).catch(() => []))));
+  await Promise.all([...faces].map((f) => document.fonts.load(f, sample).catch(() => [])));
   await document.fonts.ready;
 }
