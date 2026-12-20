@@ -138,7 +138,7 @@ export class FilesController {
     @Query('sig') sig: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (!/^(thumb|web|print|audio|w(640|1024|1400)|(auto|original):[a-z]{2,12})$/.test(rendition) || !this.storage.verifyFileSignature(id, rendition, Number(exp), sig))
+    if (!/^(thumb|web|print|audio|w(640|828|1024|1400)|(auto|original):[a-z]{2,12})$/.test(rendition) || !this.storage.verifyFileSignature(id, rendition, Number(exp), sig))
       throw new ForbiddenException({ message: 'Link expired or invalid', code: 'BAD_SIGNATURE' });
     if (rendition === 'print') {
       res.setHeader('Content-Type', 'image/jpeg');

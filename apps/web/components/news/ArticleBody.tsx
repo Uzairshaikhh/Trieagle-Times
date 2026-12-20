@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { isExternalHref, isSafeHref } from '@trieagle/shared';
 import { cx } from '@trieagle/ui';
 import Link from 'next/link';
-import type { VideoSource } from '@/lib/site';
+import { phoneSizes, type VideoSource } from '@/lib/site';
 import { VideoPlayer } from './VideoPlayer';
 
 type Mark = { type: 'bold' | 'italic' | 'link'; attrs?: { href?: string } };
@@ -86,7 +86,7 @@ function block(n: Node, key: number, lang: 'en' | 'hi' = 'en'): ReactNode {
       return a.url ? (
         <figure key={key} className="tt-embed-figure" data-embed="image">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={a.url} srcSet={a.srcset ?? undefined} sizes="(min-width:1024px) 720px, 100vw" alt={a.alt ?? ''} width={a.width ?? undefined} height={a.height ?? undefined} loading="lazy" className="h-auto w-full" />
+          <img src={a.url} srcSet={a.srcset ?? undefined} sizes={phoneSizes('(min-width:1024px) 720px, 100vw')} alt={a.alt ?? ''} width={a.width ?? undefined} height={a.height ?? undefined} loading="lazy" className="h-auto w-full" />
           <Caption a={a} lang={lang} />
         </figure>
       ) : null;

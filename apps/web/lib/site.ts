@@ -174,3 +174,5 @@ export interface EpaperIssue extends EpaperCard {
 export async function getAds(lang: LanguageCode, slots: string[]): Promise<Ad[]> {
   return (await getPublic<Ad[]>(`/ads/${lang}?slots=${slots.join(',')}`).catch(() => null)) ?? [];
 }
+
+export { phoneSizes } from './image-sizes';

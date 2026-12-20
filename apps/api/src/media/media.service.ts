@@ -358,7 +358,8 @@ export class MediaService {
     const web = ((m.renditions ?? {}) as { web?: { key: string; width?: number } }).web;
     if (!web?.key) throw new NotFoundException();
     if (!web.width || web.width <= width) return this.storage.get('media', web.key);
-    const key = web.key.replace(/(\.webp)?$/, `-w${width}.webp`);
+    // q70: the smaller website copies (phones, cards) — no visible difference at these sizes, ~25% lighter.
+    const key = web.key.replace(/(\.webp)?$/, `-w${width}q70.webp`);
     try {
       return await this.storage.get('media', key);
     } catch (e) {
@@ -371,7 +372,7 @@ export class MediaService {
         for await (const c of await this.storage.get('media', web.key)) chunks.push(Buffer.from(c as Buffer));
         const data = await sharp(Buffer.concat(chunks), { limitInputPixels: MAX_PIXELS })
           .resize({ width, withoutEnlargement: true, kernel: 'lanczos3' })
-          .webp({ quality: 78, smartSubsample: true })
+          .webp({ quality: 70, smartSubsample: true })
           .toBuffer();
         await this.storage.put('media', key, data, 'image/webp');
         return data;

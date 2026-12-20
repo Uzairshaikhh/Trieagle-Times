@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { LanguageCode } from '@trieagle/shared';
 import { cx } from '@trieagle/ui';
-import type { Card, Img } from '@/lib/site';
+import { phoneSizes, type Card, type Img } from '@/lib/site';
 import { cardDate } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
@@ -16,7 +16,7 @@ export function Picture({ img, ratio = '16/9', priority, sizes, className, useTh
           alt={img.alt}
           width={img.width ?? undefined}
           height={img.height ?? undefined}
-          sizes={sizes ?? (img.srcset ? '(min-width:1024px) 60vw, 100vw' : undefined)}
+          sizes={img.srcset ? phoneSizes(sizes ?? '(min-width:1024px) 60vw, 100vw') : sizes}
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'auto'}
           decoding="async"

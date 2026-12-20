@@ -90,7 +90,7 @@ const meanOf = async (url) => (await sharp(Buffer.from(await (await fetch(`http:
   check('7. processed version saved and active for the website', d.m.activeVersion === 'auto' && d.m.urls.web && (await fetch(`http://localhost:4000${d.m.urls.web}`)).status === 200);
 
   // Responsive sizes for phones and small cards (made on first request, then served from storage).
-  for (const w of [640, 1024, 1400]) {
+  for (const w of [640, 828, 1024, 1400]) {
     const t0 = Date.now(); const res = await fetch(`http://localhost:4000${signed(dark.media.id, `w${w}`)}`); const buf = Buffer.from(await res.arrayBuffer()); const first = Date.now() - t0;
     const md = await sharp(buf).metadata();
     const t1 = Date.now(); const again = Buffer.from(await (await fetch(`http://localhost:4000${signed(dark.media.id, `w${w}`)}`)).arrayBuffer()); const second = Date.now() - t1;

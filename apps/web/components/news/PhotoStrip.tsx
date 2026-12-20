@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LanguageCode } from '@trieagle/shared';
 import type { Img } from '@/lib/site';
+import { phoneSizes } from '@/lib/image-sizes';
 
 /**
  * "More photos" after a story: a row that scrolls sideways (swipe on phones, arrows on computers);
@@ -46,7 +47,7 @@ export function PhotoStrip({ photos, lang }: { photos: { image: Img; caption: st
           <figure key={i} className="w-[78%] shrink-0 snap-start sm:w-[46%] lg:w-[38%]">
             <button type="button" onClick={() => setOpen(i)} className="block w-full overflow-hidden bg-neutral-50" style={{ aspectRatio: '4/3' }} aria-label={`${hi ? 'बड़ा देखें' : 'View larger'}: ${p.image.alt || p.caption || ''}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.image.thumb ?? p.image.url} srcSet={p.image.srcset ?? undefined} sizes="(min-width:1024px) 300px, 78vw" alt={p.image.alt} loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform hover:scale-[1.02]" />
+              <img src={p.image.thumb ?? p.image.url} srcSet={p.image.srcset ?? undefined} sizes={phoneSizes('(min-width:1024px) 300px, 78vw')} alt={p.image.alt} loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform hover:scale-[1.02]" />
             </button>
             {p.caption && <figcaption className="mt-1.5 text-[13px] leading-snug text-ink-2">{p.caption}</figcaption>}
           </figure>

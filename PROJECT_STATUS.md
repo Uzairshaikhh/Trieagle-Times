@@ -2,6 +2,12 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Website speed (2026-12-20)
+- Measured on the live site (Chrome, simulated phone): the server answers in about 10 ms (API) and builds a page in about 60–130 ms, so the time went to downloads on phones.
+- Phones with ~3× screens fetched 1400 px photos for 358 px boxes. `phoneSizes()` (`apps/web/lib/image-sizes.ts`) asks for two thirds of the width there, so the photo comes at about 2×. It is used for story photos, article images, the photo strip and banner ads. There is a new 828 px on-demand copy (`w828`), and on-demand copies are now WebP q70 (stored as `-w{N}q70.webp`).
+- Hindi pages no longer load Mukta 600; semibold uses 700, about 100 KB less.
+- Result, largest content shown: home on normal 4G (9 Mbps) about 1.0 s on a phone and 0.7 s on desktop; Hindi home 2.1 s; article 0.5 s. On slow 4G (1.6 Mbps): home 4.2 s (was 5.6 s), Hindi 4.7 s (was 6.9 s). What remains on slow connections is the home page's own size: about 125 KB compressed HTML with every section, plus about 140 KB of framework JavaScript.
+
 ## Blank pages, changing a page's columns, continued stories stay put (2026-12-18)
 - **Blank page to design by hand:** "Make blank" under each page on the issue screen, or "Make this page blank" in the designer's page settings (`POST /newspapers/:id/pages/:n/blank`). It keeps the masthead, page strip, imprint and corrections box and removes everything else. Stories are taken off and stay available; jump lines pointing to or from removed frames go too; Auto mode is switched off for the page. A booked advertisement on the page is refused. "Blank after" and the "Blank" kind of Add pages now keep the page strip, with Auto mode off.
 - **Frames drawn by hand take stories:** select a headline, text, photo or caption frame, then **Use for a story** → New story space / Join a story space. The frames of one space take one story from Articles together.

@@ -100,12 +100,12 @@ export class PublicContentService {
     };
   }
 
-  /** Width-described candidates: the thumbnail, the on-demand 640/1024/1400 px copies and the full web photo. */
+  /** Width-described candidates: the thumbnail, the on-demand 640/828/1024/1400 px copies and the full web photo. */
   srcset(id: string, webWidth: number | undefined, thumbWidth?: number): string | null {
     if (!webWidth) return null;
     const out: string[] = [];
     if (thumbWidth && thumbWidth < 640 && thumbWidth < webWidth) out.push(`${this.storage.signFilePath(id, 'thumb', PUBLIC_URL_TTL)} ${thumbWidth}w`);
-    for (const w of [640, 1024, 1400]) if (w < webWidth) out.push(`${this.storage.signFilePath(id, `w${w}`, PUBLIC_URL_TTL)} ${w}w`);
+    for (const w of [640, 828, 1024, 1400]) if (w < webWidth) out.push(`${this.storage.signFilePath(id, `w${w}`, PUBLIC_URL_TTL)} ${w}w`);
     out.push(`${this.storage.signFilePath(id, 'web', PUBLIC_URL_TTL)} ${webWidth}w`);
     return out.length > 1 ? out.join(', ') : null;
   }
