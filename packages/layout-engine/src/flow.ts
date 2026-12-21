@@ -2,7 +2,8 @@ import type { FitResult, Frame, Lang, LineBox, Measurer, Overflow, Paragraph, Pl
 
 
 export const PT_PER_MM = 72 / 25.4;
-const EPS = 0.01;
+/** Tolerance (pt) when counting lines that fit: heights are stored to 0.01 mm, so a frame made exactly n lines tall must still hold n lines. */
+const EPS = 0.06;
 
 export interface FlowOptions {
   lang: Lang;

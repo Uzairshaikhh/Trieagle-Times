@@ -2,7 +2,7 @@ import { TEMPLATE_SCHEMA_VERSION, type FamilySpecInput, type LibraryCategory, ty
 import { backPage, frontPage, insidePage, mulberry32, type Shape } from './archetypes.js';
 import { buildPage, type Lang, type PageRecipe } from './grammar.js';
 import { theme as getTheme } from './themes.js';
-import { DRAWN_FOR, HOUSE_COLUMNS, HOUSE_TRIM, scaleDisplay } from './scale.js';
+import { DRAWN_FOR, HOUSE_COLUMNS, HOUSE_TRIM, houseType } from './scale.js';
 
 export interface FamilyDef {
   key: string;
@@ -84,7 +84,7 @@ export function buildFamilyOnce(def: FamilyDef, attempt: number): FamilySpecInpu
     language: lang,
     page: { ...TRIM, margins },
     palette: t.palette,
-    typography: scaleDisplay(lang === 'hi' ? t.hi : t.en),
+    typography: houseType(lang === 'hi' ? t.hi : t.en, lang),
     pages: pages.map((p, i) => buildPage(p, lang, i + 1, headRows)),
   });
   const front = pages[0]!.note ?? 'lead story';

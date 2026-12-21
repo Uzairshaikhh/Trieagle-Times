@@ -143,3 +143,31 @@ describe('fitGroup', () => {
     expect(headlineRange(headSt, 'hi').min).toBeGreaterThanOrEqual(12);
   });
 });
+
+describe('fitGroup — the fitted frame always holds what the fitter measured', () => {
+  it('short and long stories, 1–6 text columns, at house sizes: laying the text out again never overflows', () => {
+    const mono = new MonoMeasurer();
+    const W = 'The municipal corporation approved the revised budget on Friday after a four-hour debate in which councillors raised questions about roads and drains before the monsoon season began this year'.split(' ');
+    const bad: string[] = [];
+    for (const [fs, ld] of [[9.5, 11.5], [9.5, 12.5]] as const)
+      for (const cols of [1, 3, 4, 6])
+        for (const words of [12, 20, 30, 60, 140]) {
+          const body = { fontFamily: 'Source Serif 4', fontWeight: 400, fontSizePt: fs, leadingPt: ld, align: 'justify' as const, firstLineIndentEm: 1 };
+          const P = Array.from({ length: words }, (_, i) => W[i % W.length]).join(' ');
+          const rect = { xMm: 10, yMm: 131, widthMm: 234, heightMm: 89.25 };
+          const img = { xMm: 10, yMm: 27, widthMm: 174.5, heightMm: 96.7 };
+          const r = fitGroup(
+            [
+              { id: 'img', type: 'IMAGE', ...img, base: img, locked: false, hidden: false, baseStyle: null, image: { widthPx: 6000, heightPx: 4000 } },
+              { id: 'text', type: 'TEXT_FLOW', ...rect, base: rect, locked: false, hidden: false, baseStyle: body, paragraphs: [{ text: P }], columns: cols },
+            ],
+            mono,
+            { lang: 'en', gutterMm: 4, continued: false },
+          );
+          const t = r.changes.find((c) => c.id === 'text')!;
+          const again = flowText([{ text: P }], [{ id: 't', widthMm: t.widthMm, heightMm: t.heightMm, columns: t.columns ?? cols, gutterMm: 4 }], t.style ?? body, mono, { lang: 'en' });
+          if (!r.overflow && again.overflow) bad.push(`${fs}/${ld} ${cols} cols ${words} words → ${t.heightMm} mm`);
+        }
+    expect(bad).toEqual([]);
+  });
+});

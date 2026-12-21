@@ -494,8 +494,12 @@ function BlockBody({ b, l, data }: { b: DBlock; l?: BlockLayout; data: DPage }):
     }
     case 'RULE':
       return b.content?.props?.['style'] === 'dotted' ? <div style={{ position: 'relative', top: '50%', borderTop: '0.6mm dotted #333', width: '100%' }} /> : <div style={{ borderTop: '0.3mm solid #171717', width: '100%' }} />;
-    case 'BOX':
-      return <div className="h-full w-full" style={{ border: '0.3mm solid #171717' }} />;
+    case 'BOX': {
+      // A colour block (Fill columns) or an outlined box; colours are checked to be plain #hex.
+      const fill = hexColour(b.content?.props?.['fill']);
+      const border = b.content?.props?.['border'] === false ? undefined : '0.3mm solid #171717';
+      return <div className="h-full w-full" style={{ background: fill ?? undefined, border: fill && b.content?.props?.['border'] !== true ? undefined : border }} />;
+    }
     case 'BREAKING_STRIP':
       return text ? <div className="flex h-full items-center px-[2mm]" style={css(style, lang, data.palette, { background: '#C60202', color: '#fff' })}>{text}</div> : <Placeholder label="Breaking strip" />;
     case 'INDEX_BOX':
@@ -553,7 +557,7 @@ export function PageCanvas({ data, layout, zoom, guides = true, selectedId, inte
         style={{ width: `${W}mm`, height: `${H}mm`, transform: `scale(${zoom})`, transformOrigin: '0 0', position: 'absolute', left: 0, top: 0, background: print ? (page.background ?? '#fff') : '#e9e7e1' }}
       >
         {/* Trim (paper) */}
-        <div onPointerDown={(e) => e.target === e.currentTarget && onBackgroundPointerDown?.()} style={{ position: 'absolute', left: `${b}mm`, top: `${b}mm`, width: `${page.widthMm}mm`, height: `${page.heightMm}mm`, background: page.background ?? '#fff', boxShadow: print ? 'none' : '0 0 0 0.2mm #b9b4a8' }}>
+        <div onPointerDown={(e) => e.target === e.currentTarget && onBackgroundPointerDown?.()} style={{ position: 'absolute', left: `${b}mm`, top: `${b}mm`, width: `${page.widthMm}mm`, height: `${page.heightMm}mm`, background: page.background ?? '#fff', isolation: 'isolate', boxShadow: print ? 'none' : '0 0 0 0.2mm #b9b4a8' }}>
           {!print && referenceOpacity > 0 && data.reference && (
             // eslint-disable-next-line @next/next/no-img-element
             <img data-designer-only data-testid="reference-layer" src={data.reference.url} alt="" aria-hidden draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: referenceOpacity, pointerEvents: 'none', zIndex: 0 }} />
@@ -585,6 +589,8 @@ export function PageCanvas({ data, layout, zoom, guides = true, selectedId, inte
                     height: `${blk.heightMm}mm`,
                     zIndex: bad || selected ? 50 + blk.zIndex : blk.zIndex, // problems are drawn on top so overflow is never hidden
                     opacity: blk.isHidden ? 0.25 : 1,
+                    // A text box or headline filled with a colour (Fill columns / Inspector).
+                    background: blk.type !== 'BOX' ? (hexColour(blk.content?.props?.['fill']) ?? undefined) : undefined,
                     cursor: interactive ? (blk.isLocked || (blk.isProtected && !canEditProtected) ? 'default' : 'move') : undefined,
                     outline: selected ? '0.5mm solid #2a78d6' : bad ? '1mm solid #C60202' : undefined,
                     outlineOffset: '0.3mm',
@@ -614,4 +620,9 @@ export function PageCanvas({ data, layout, zoom, guides = true, selectedId, inte
       </div>
     </div>
   );
+}
+
+/** A plain #rgb / #rrggbb colour, or null (never passes anything else into styles). */
+export function hexColour(v: unknown): string | null {
+  return typeof v === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? v : null;
 }

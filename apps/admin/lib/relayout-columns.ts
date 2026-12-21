@@ -8,7 +8,7 @@
 import type { DPage } from './designer';
 
 type Grid = { columns: number; gutterMm: number; margins: { top: number; right: number; bottom: number; left: number } };
-export type RelayoutOp = { op: 'update'; id: string; patch: { xMm: number; widthMm: number } } | { op: 'delete'; id: string };
+export type RelayoutOp = { op: 'update'; id: string; patch: { xMm: number; widthMm: number; content?: { props: Record<string, unknown> } } } | { op: 'delete'; id: string };
 
 const SNAP = 1.5; // mm: an edge this close to a column line sits on it
 
@@ -80,7 +80,13 @@ export function relayoutColumns(data: DPage, to: Grid): { ops: RelayoutOp[]; mer
     const r = x.ri !== null && x.ri >= 0 && x.ri <= N ? map.get(x.ri) ?? at(x.r) : at(x.r);
     const xMm = r2(to.margins.left + l * P1);
     const widthMm = r2(Math.max(2, (r - l) * P1 - to.gutterMm));
-    if (Math.abs(xMm - x.b.xMm) > 0.01 || Math.abs(widthMm - x.b.widthMm) > 0.01) ops.push({ op: 'update', id: x.b.id, patch: { xMm, widthMm } });
+    // A text frame set in one text column per grid column keeps doing so on the new grid.
+    const cols = x.b.type === 'TEXT_FLOW' ? Number(x.b.content?.props?.['columns'] ?? 0) : 0;
+    const oldSpan = x.li !== null && x.ri !== null ? x.ri - x.li : Math.round(x.r - x.l);
+    const newSpan = Math.max(1, Math.round(r - l));
+    const newCols = cols > 1 ? Math.max(1, cols === oldSpan ? newSpan : Math.min(cols, newSpan)) : cols;
+    const content = cols > 1 && newCols !== cols ? { props: { ...(x.b.content?.props ?? {}), columns: newCols } } : undefined;
+    if (Math.abs(xMm - x.b.xMm) > 0.01 || Math.abs(widthMm - x.b.widthMm) > 0.01 || content) ops.push({ op: 'update', id: x.b.id, patch: { xMm, widthMm, ...(content ? { content } : {}) } });
   }
   return { ops, merged };
 }

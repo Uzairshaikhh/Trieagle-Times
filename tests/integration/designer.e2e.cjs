@@ -177,6 +177,22 @@ const doc = (...ps) => ({ type: 'doc', content: ps.map((t) => ({ type: 'paragrap
   check('the masthead is still there and protected', r.json.blocks.some((b) => b.type === 'MASTHEAD' && b.isProtected));
   check('the deletion is audit-logged', JSON.stringify((await call('/audit?action=designer.protected_zone.edit', { token: sa })).json).includes('ad-front-strip'));
 
+  section('House text size and colour blocks');
+  {
+    const pg = (await call(`/newspapers/${issue.id}/pages/3`, { token: ds })).json;
+    const rr = await call(`/newspapers/${issue.id}/pages/3`, { method: 'PATCH', token: ds, body: { expectedRevision: pg.page.revision, ops: [
+      { op: 'create', type: 'TEXT_FLOW', name: 'house-text', xMm: 10, yMm: 40, widthMm: 55, heightMm: 60, styleKey: 'bodyText' },
+      { op: 'create', type: 'BOX', name: 'colour-col2', xMm: 69.5, yMm: 12, widthMm: 55.5, heightMm: 357, zIndex: -5, content: { props: { fill: '#f3e7c9', background: true, border: false } } },
+    ] } });
+    const ht = rr.json?.blocks?.find((b) => b.name === 'house-text');
+    check('a new text frame is 9.5 pt on 11.5 pt line spacing', ht?.style?.text?.fontSizePt === 9.5 && ht?.style?.text?.leadingPt === 11.5, JSON.stringify(ht?.style?.text ?? rr.json).slice(0, 200));
+    const cb = rr.json?.blocks?.find((b) => b.name === 'colour-col2');
+    check('a colour block is created behind the page (layer −5) with its colour', cb?.zIndex === -5 && cb?.content?.props?.fill === '#f3e7c9');
+    const tpl2 = (await call(`/template-library/${(await call('/templates', { token: sa })).json[0].id}`, { token: sa })).json;
+    const ty = tpl2?.versions?.find((v) => v.isCurrent && v.language === 'en')?.spec?.typography?.bodyText;
+    check('designs set text frames at 9.5 / 11.5', ty?.fontSizePt === 9.5 && ty?.leadingPt === 11.5, JSON.stringify(ty));
+  }
+
   section('A blank page to design by hand');
   r = await call(`/newspapers/${issue.id}/pages/1/blank`, { method: 'POST', token: ds });
   check('page 1 made blank', r.status === 200 && r.json.removed > 0, JSON.stringify(r.json));

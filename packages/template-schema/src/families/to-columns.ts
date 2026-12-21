@@ -41,7 +41,11 @@ export function pageToColumns(page: Page, target: number): Page {
     .filter((b) => !drop.has(b))
     .map((b) => {
       const col = map.get(b.frame.col)!;
-      return { ...b, frame: { ...b.frame, col, span: map.get(b.frame.col + b.frame.span)! - col } };
+      const span = map.get(b.frame.col + b.frame.span)! - col;
+      // A text frame set in one text column per grid column keeps doing so on the new grid.
+      const cols = b.type === 'TEXT_FLOW' ? Number(b.props?.['columns'] ?? 0) : 0;
+      const props = cols > 1 ? { ...b.props, columns: Math.max(1, cols === b.frame.span ? span : Math.min(cols, span)) } : b.props;
+      return { ...b, props, frame: { ...b.frame, col, span } };
     });
   // Threads keep consecutive order after a frame was merged away.
   const byThread = new Map<string, Block[]>();

@@ -104,6 +104,8 @@ export const pageOpSchema = z.discriminatedUnion('op', [
       heightMm: size,
       styleKey: z.string().max(40).nullable().optional(),
       content: content.optional(),
+      /** Stacking order (e.g. a colour block behind the stories); default 5. */
+      zIndex: z.number().int().min(-10).max(100).optional(),
       /** A photo from the library for a new image block. */
       mediaId: z.string().uuid().optional(),
     })

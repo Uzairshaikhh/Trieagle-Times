@@ -10,6 +10,7 @@ import { DomMeasurer } from '@trieagle/layout-engine';
 import { backupOf, fitPage, fitStory, hasStory, loadDesignFonts, resetOps, sameJson, storyGroups } from '@/lib/auto-layout';
 import { applyComposition, restFits } from '@/lib/compose-page';
 import { relayoutColumns } from '@/lib/relayout-columns';
+import { FillColumns, type FillCreate } from '@/components/designer/FillColumns';
 import { api, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { BLOCK_LABEL, PX_PER_MM, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
@@ -619,6 +620,19 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
     return () => window.removeEventListener('keydown', key);
   }, [sel, editable, canProtected, update, send, adRemoved]);
 
+  // ── Fill columns ──
+  const [filling, setFilling] = useState(false);
+  const fill = (ops: FillCreate[], summary: string) => {
+    void send(ops as unknown as Op[], null).then(() => {
+      const made = (dataRef.current?.blocks ?? []).filter((b) => ops.some((o) => o.name === b.name));
+      if (made.length) {
+        setSelectedId(made[0]!.id);
+        undo.current.push(made.map((b) => ({ op: 'delete', id: b.id }) as Op));
+        setStatus({ tone: 'success', text: summary });
+      }
+    });
+  };
+
   // ── Adding blocks ──
   const add = (type: string, styleKey: string | null, w: number, h: number, y?: number) => {
     if (!data) return;
@@ -686,6 +700,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
             <Button size="sm" variant="secondary" onClick={() => add('CAPTION', 'caption', colW * 2 + data.page.grid.gutterMm, 6)}>+ Caption</Button>
             <Button size="sm" variant="secondary" onClick={() => add('RULE', null, colW * 2 + data.page.grid.gutterMm, 2)}>+ Rule</Button>
             <Button size="sm" variant="secondary" onClick={() => add('AD_ZONE', null, colW * 3 + data.page.grid.gutterMm * 2, 60)}>+ Advertisement</Button>
+            <Button size="sm" variant={filling ? 'primary' : 'secondary'} data-testid="fill-columns-open" title="Fill chosen columns with a colour, text box, headline, photo, advertisement space…" onClick={() => setFilling((v) => !v)}>▦ Fill columns</Button>
             <Button size="sm" variant="secondary" data-testid="add-folio" title="Page number, date and section strip (drag it where you want it)" onClick={() => add('FOLIO', 'folio', data.page.widthMm - data.page.grid.margins.left - data.page.grid.margins.right, 6, data.page.grid.margins.top)}>+ Folio</Button>
           </div>
         )}
@@ -704,6 +719,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
           {autoBusy ?? (saving ? 'Saving…' : !ready ? 'Loading fonts…' : editable ? 'All changes saved' : 'Read-only')}
         </span>
       </div>
+      {filling && editable && <FillColumns data={data} onCreate={fill} onClose={() => setFilling(false)} />}
       {conflict && (
         <div className="border-b border-warning bg-warning-tint px-4 py-2 text-[13px]">
           Someone else changed this page. Your last change was not saved. <button className="font-semibold text-navy underline" onClick={() => void load()}>Reload the latest version</button>
@@ -1063,6 +1079,7 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
       </div>
       {editable && <Arrange b={b} data={data} issueId={issueId} geoLocked={geoLocked} update={update} send={send} setStatus={setStatus} />}
       {editable && (textBlock || b.type === 'TEXT_FLOW') && !b.isProtected && <TextStyleEditor b={b} data={data} update={update} />}
+      {editable && !b.isProtected && FILLABLE.has(b.type) && <FillEditor b={b} update={update} />}
       {editable && b.type === 'IMAGE' && b.media && <CropEditor b={b} update={update} />}
       {style && b.type !== 'IMAGE' && b.type !== 'AD_ZONE' && b.type !== 'MASTHEAD' && (
         <p className="mt-3 text-[12px] text-ink-2">
@@ -1465,6 +1482,32 @@ function Arrange({ b, data, issueId, geoLocked, update, send, setStatus }: { b: 
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+const FILLABLE = new Set(['BOX', 'TEXT_FLOW', 'HEADLINE', 'SUBHEADLINE', 'KICKER', 'SECTION_LABEL', 'CAPTION', 'PULL_QUOTE']);
+
+/** Fill colour of a box or text frame (a colour block behind the stories, or a shaded text box). */
+function FillEditor({ b, update }: { b: DBlock; update: InspectorProps['update'] }) {
+  const fill = typeof b.content?.props?.['fill'] === 'string' ? (b.content.props['fill'] as string) : null;
+  const props = (p: Record<string, unknown>) => void update(b, { content: { props: { ...(b.content?.props ?? {}), ...p } } });
+  const swatches = ['#f3e7c9', '#fde2e2', '#dbeafe', '#dcfce7', '#fef3c7', '#ede9fe', ...TEXT_COLOURS.map((c) => c.hex)];
+  return (
+    <div className="mt-3" data-testid="fill-editor">
+      <p className={sectionTitle}>{b.type === 'BOX' ? 'Colour' : 'Background colour'}</p>
+      <div className="flex flex-wrap items-center gap-1">
+        {b.type !== 'BOX' && <button type="button" onClick={() => props({ fill: null })} className={`h-6 border px-1 text-[11px] ${!fill ? 'outline outline-2 outline-offset-1 outline-ink' : 'border-border'}`}>None</button>}
+        {swatches.map((c) => (
+          <button key={c} type="button" aria-label={`Fill ${c}`} onClick={() => props({ fill: c })} className={`h-6 w-6 border ${fill?.toLowerCase() === c ? 'outline outline-2 outline-offset-1 outline-ink' : 'border-border'}`} style={{ background: c }} />
+        ))}
+        <input type="color" value={fill && /^#[0-9a-f]{6}$/i.test(fill) ? fill : '#ffffff'} onChange={(e) => props({ fill: e.target.value })} aria-label="Any fill colour" className="h-6 w-7 cursor-pointer border border-border p-0" />
+      </div>
+      {b.type === 'BOX' && (
+        <label className="mt-1.5 flex items-center gap-1.5 text-[12px]">
+          <input type="checkbox" checked={b.content?.props?.['border'] === true || !fill} onChange={(e) => props({ border: e.target.checked })} /> Outline
+        </label>
+      )}
     </div>
   );
 }

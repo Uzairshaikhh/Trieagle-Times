@@ -162,7 +162,8 @@ export function planCompose(data: DPage, pool: PoolStory[], m: Measurer, designB
   const autoBlocks = data.blocks.filter((b) => b.content?.slot?.group?.startsWith(AUTO_PREFIX));
   // House-ad fillers from an earlier composition are redrawn — unless an advertisement was put in one.
   const oldFillers = data.blocks.filter((b) => b.type === 'AD_ZONE' && b.content?.props?.['composeFiller'] && !b.media);
-  const obstacles = data.blocks.filter((b) => !b.isHidden && !spaceBlocks.has(b.id) && !autoBlocks.includes(b) && !oldFillers.includes(b) && b.type !== 'RULE').map((b) => ({ xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm }));
+  // Colour blocks set behind the stories (Fill columns → background) are not obstacles: stories run over them.
+  const obstacles = data.blocks.filter((b) => !b.isHidden && !spaceBlocks.has(b.id) && !autoBlocks.includes(b) && !oldFillers.includes(b) && b.type !== 'RULE' && !(b.type === 'BOX' && b.content?.props?.['background'] === true)).map((b) => ({ xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm }));
   const lead = sp.find((s) => s.slot.lead);
   const leadStory = lead?.slot.storyId;
   // Stories continued onto (or from) this page are never placed here again as fresh stories.

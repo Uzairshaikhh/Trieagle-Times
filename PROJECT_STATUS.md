@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Fill columns, house text size, fitting fix (2026-12-21)
+- **Fill columns** (designer toolbar). Choose any columns, what to fill them with (colour, text box, headline, photo, advertisement space, caption, rule, outlined box), the height (free space, whole column, or from–to mm) and a colour. Neighbouring columns become one element on the exact column grid. Colour and outline blocks are created at layer −5 with `props.background` and do not block Auto mode composition. Text boxes and headlines can carry `props.fill`. The inspector has a Fill colour control. Colours render only as plain #hex. The page sheet is `isolation: isolate`, so blocks behind are drawn on it, not under it.
+- **House text size:** text frames (bodyText and bodyOpinion) in every design are 9.5 pt on 11.5 pt in English and 9.5 on 12.5 in Hindi; Devanagari needs at least 1.3× (`houseType`/`HOUSE_BODY`). Text frames drawn in any issue get the same size. Text already on existing pages keeps its size until a design is applied again.
+- **Fixes:** converted designs (Ledger, Official) and "change columns" set a text frame's internal text columns to the grid columns it spans, enforced by a design test. Fitted frame heights were rounded down by up to 0.005 mm, losing the last line ("does not fit" with empty space below). Heights now round up and line counting tolerates 0.06 pt; a regression unit test fails on the old code.
+
 ## Website speed (2026-12-20)
 - Measured on the live site (Chrome, simulated phone): the server answers in about 10 ms (API) and builds a page in about 60–130 ms, so the time went to downloads on phones.
 - Phones with ~3× screens fetched 1400 px photos for 358 px boxes. `phoneSizes()` (`apps/web/lib/image-sizes.ts`) asks for two thirds of the width there, so the photo comes at about 2×. It is used for story photos, article images, the photo strip and banner ads. There is a new 828 px on-demand copy (`w828`), and on-demand copies are now WebP q70 (stored as `-w{N}q70.webp`).

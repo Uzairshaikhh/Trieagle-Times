@@ -57,6 +57,6 @@ function buildLibrary(): FamilySpecInput[] {
 /** The publisher's official design(s), shipped alongside the 100-family library (outside its quotas). */
 export const OFFICIAL_DESIGNS: readonly FamilySpecInput[] = [familyToColumns(TT_REF_001_OFFICIAL, HOUSE_COLUMNS)];
 export * from './from-pages.js';
-export { DRAWN_FOR, HOUSE_COLUMNS, HOUSE_TRIM, DISPLAY_SCALE, scaleDisplay } from './families/scale.js';
+export { DRAWN_FOR, HOUSE_BODY, HOUSE_COLUMNS, HOUSE_TRIM, DISPLAY_SCALE, houseType, scaleDisplay } from './families/scale.js';
 export { familyToColumns, pageToColumns } from './families/to-columns.js';
 export * from './fonts.js';

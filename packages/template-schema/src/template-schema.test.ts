@@ -3,6 +3,7 @@ import {
   CATEGORY_QUOTAS,
   DUPLICATE_THRESHOLD,
   TEMPLATE_LIBRARY,
+  OFFICIAL_DESIGNS,
   LIBRARY_DEFS,
   buildFamily,
   TT_CLE_001_LEDGER,
@@ -169,6 +170,21 @@ describe('library audit', () => {
       expect(r.issues.filter((i) => i.level === 'warning')).toEqual([]);
       expect(r.spec!.variants.hi.pages.flatMap((p) => p.blocks).length).toBe(r.spec!.variants.en.pages.flatMap((p) => p.blocks).length);
     }
+  });
+  it('text frames never have more text columns than the grid columns they span (4-column house grid)', () => {
+    for (const f of [...OFFICIAL_DESIGNS, ...TEMPLATE_LIBRARY])
+      for (const l of ['en', 'hi'] as const)
+        for (const p of f.variants[l].pages) {
+          expect(p.grid.columns).toBe(4);
+          for (const b of p.blocks) if (b.type === 'TEXT_FLOW') expect(Number(b.props?.['columns'] ?? 1)).toBeLessThanOrEqual(b.frame.span);
+        }
+  });
+  it('text frames are set at the house size (9.5 pt; 11.5 pt English, 12.5 pt Hindi)', () => {
+    for (const f of [...OFFICIAL_DESIGNS, ...TEMPLATE_LIBRARY])
+      for (const l of ['en', 'hi'] as const) {
+        const t = f.variants[l].typography['bodyText']!;
+        expect([t.fontSizePt, t.leadingPt]).toEqual(l === 'en' ? [9.5, 11.5] : [9.5, 12.5]);
+      }
   });
   it('Hindi variants give headlines more room than English', () => {
     const f = validateFamily(TEMPLATE_LIBRARY[42]!).spec!;

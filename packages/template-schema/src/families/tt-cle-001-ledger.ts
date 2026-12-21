@@ -11,7 +11,7 @@
  * on the shirorekha need more vertical room at equivalent optical size.
  */
 import type { BlockSpec, FamilySpecInput, PageSpec, TextStyle } from '../schema.js';
-import { HOUSE_TRIM, scaleDisplay } from './scale.js';
+import { HOUSE_TRIM, houseType } from './scale.js';
 
 type Lang = 'en' | 'hi';
 type BlockInput = Omit<BlockSpec, 'layer' | 'isProtected' | 'props'> & Partial<Pick<BlockSpec, 'layer' | 'isProtected' | 'props'>>;
@@ -235,7 +235,7 @@ const variant = (lang: Lang) => ({
   language: lang,
   page: PAGE,
   palette: PALETTE,
-  typography: scaleDisplay(lang === 'hi' ? HI_TYPE : EN_TYPE),
+  typography: houseType(lang === 'hi' ? HI_TYPE : EN_TYPE, lang),
   pages: [frontPage(lang), nationalPage(lang), cityPage(lang), backPage(lang)],
 });
 

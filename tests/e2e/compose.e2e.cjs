@@ -158,7 +158,9 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
     if (expect.underPhoto) {
       const beside = frames.find((f) => img && f.xMm >= img.xMm + img.widthMm - 0.5);
       const under = frames.find((f) => img && f.yMm >= img.yMm + img.heightMm - 0.5 && f.widthMm > img.widthMm);
-      check(`${name}: lead text beside the photo and across the full width under it`, Boolean(beside && under), frames.map((f) => `${f.name} ${f.xMm.toFixed(0)},${f.yMm.toFixed(0)} ${f.widthMm.toFixed(0)}×${f.heightMm.toFixed(0)}`).join(' | '));
+      // A lead short enough to fit beside its photo needs no text under it (the blank-space check covers the rest).
+      const besideAll = beside && img && beside.yMm + beside.heightMm >= img.yMm + img.heightMm - 1;
+      check(`${name}: lead text beside the photo and across the full width under it (or fully beside it)`, Boolean(beside && (under || besideAll)), frames.map((f) => `${f.name} ${f.xMm.toFixed(0)},${f.yMm.toFixed(0)} ${f.widthMm.toFixed(0)}×${f.heightMm.toFixed(0)}`).join(' | '));
     }
     if (img && lead.photoAspect) {
       // The photo is set at the design's photo frame (cropped to fill it, never stretched).
@@ -314,6 +316,58 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
     const pre5 = (await call(`/newspapers/${r.issue.id}/preflight`, { method: 'POST', token: sa })).json;
     check('no overset or overlapping text on the 5 columns', !JSON.stringify(pre5 ?? {}).match(/PRINT-NO-OVERFLOW|OVERLAP/), JSON.stringify(pre5?.results?.issues ?? pre5).slice(0, 300));
     await page.screenshot({ path: path.join(OUT, '4c-five-columns.png'), fullPage: true });
+
+    section('Fill columns (designer)');
+    await page.getByTestId('fill-columns-open').click();
+    const panel = page.getByTestId('fill-columns');
+    // Column 1 is chosen by default: switch to column 2 only, colour, whole column.
+    await panel.getByTestId('fill-col-1').uncheck({ force: true });
+    await panel.getByTestId('fill-col-2').check({ force: true });
+    await panel.getByTestId('fill-kind').selectOption('colour');
+    await panel.getByTestId('fill-range').selectOption('whole');
+    await panel.getByTestId('fill-make').click();
+    await page.getByText(/Colour added in column 2/).waitFor({ timeout: 30000 });
+    await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+    let fc = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+    const g5b = fc.page.grid, Pc = (fc.page.widthMm - g5b.margins.left - g5b.margins.right + g5b.gutterMm) / g5b.columns;
+    const colour = fc.blocks.find((b) => b.type === 'BOX' && b.name.startsWith('colour-col2'));
+    check('a colour fills exactly column 2, top to bottom, behind the page', colour && Math.abs(colour.xMm - (g5b.margins.left + Pc)) < 0.1 && Math.abs(colour.widthMm - (Pc - g5b.gutterMm)) < 0.1 && Math.abs(colour.yMm - g5b.margins.top) < 0.1 && colour.zIndex === -5, JSON.stringify(colour && { x: colour.xMm, w: colour.widthMm, y: colour.yMm, z: colour.zIndex }));
+    const bg = await page.locator(`[data-block="${colour?.name}"] > div`).evaluate((el) => getComputedStyle(el).backgroundColor).catch(() => '');
+    check('…and is drawn in its colour', /rgb\(243, 231, 201\)/.test(bg), bg);
+    // …and is really visible (not hidden behind the white page): sample the pixel in an empty part of column 2.
+    const seen = await page.evaluate((nm) => {
+      const el = document.querySelector(`[data-block="${nm}"]`);
+      if (!el) return 'missing';
+      const r = el.getBoundingClientRect();
+      // Where nothing else is on top, the colour block itself must be hit, never the white page sheet behind it.
+      let sheet = 0, own = 0;
+      for (let y = r.top + 2; y < r.bottom; y += 4) {
+        const top = document.elementFromPoint(r.left + r.width / 2, y);
+        if (top === el.parentElement) sheet++;
+        else if (top && (top === el || el.contains(top))) own++;
+      }
+      return sheet ? `hidden behind the page (${sheet})` : own ? 'visible' : 'covered by other elements';
+    }, colour?.name);
+    check('…and can be seen on the page (not hidden behind it)', seen === 'visible', seen);
+    await panel.getByTestId('fill-col-2').uncheck({ force: true });
+    await panel.getByTestId('fill-col-3').check({ force: true });
+    await panel.getByTestId('fill-col-4').check({ force: true });
+    await panel.getByTestId('fill-kind').selectOption('headline');
+    await panel.getByTestId('fill-range').selectOption('custom');
+    await panel.getByRole('spinbutton', { name: 'From (mm)' }).fill('100');
+    await panel.getByRole('spinbutton', { name: 'To (mm)' }).fill('120');
+    await panel.getByTestId('fill-make').click();
+    await page.getByText(/Headline added in columns 3–4/).waitFor({ timeout: 30000 });
+    await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+    fc = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+    const hl = fc.blocks.find((b) => b.type === 'HEADLINE' && b.name.startsWith('headline-col34'));
+    check('a headline spans exactly columns 3–4 from 100 to 120 mm', hl && Math.abs(hl.xMm - (g5b.margins.left + 2 * Pc)) < 0.1 && Math.abs(hl.widthMm - (2 * Pc - g5b.gutterMm)) < 0.1 && Math.abs(hl.yMm - 100) < 0.1 && Math.abs(hl.heightMm - 20) < 0.1, JSON.stringify(hl && { x: hl.xMm, w: hl.widthMm, y: hl.yMm, h: hl.heightMm }));
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+    await page.waitForTimeout(1500);
+    await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+    fc = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+    check('undo removes what Fill columns added', !fc.blocks.some((b) => b.name.startsWith('headline-col34')));
+    await page.screenshot({ path: path.join(OUT, '4d-fill-columns.png'), fullPage: true });
   }
   await cleanup(r.issue, s1);
 

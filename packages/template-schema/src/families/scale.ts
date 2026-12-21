@@ -27,3 +27,17 @@ export function scaleDisplay<T extends Record<string, TextStyle>>(typography: T,
 
 /** Every page of every library design is laid out in this many columns (the publisher's choice). */
 export const HOUSE_COLUMNS = 4;
+
+/**
+ * House size for text in text frames (story body and opinion body), whatever the design: 9.5 pt on
+ * 11.5 pt line spacing in English. Hindi keeps 9.5 pt with 12.5 pt spacing — Devanagari needs at least
+ * 1.3× line spacing or its vowel signs above and below the line collide.
+ */
+export const HOUSE_BODY = { en: { fontSizePt: 9.5, leadingPt: 11.5 }, hi: { fontSizePt: 9.5, leadingPt: 12.5 } } as const;
+const BODY_KEYS = ['bodyText', 'bodyOpinion'];
+
+export function houseType<T extends Record<string, TextStyle>>(typography: T, lang: 'en' | 'hi'): T {
+  const out: Record<string, TextStyle> = { ...scaleDisplay(typography) };
+  for (const k of BODY_KEYS) if (out[k]) out[k] = { ...out[k]!, ...HOUSE_BODY[lang] };
+  return out as T;
+}

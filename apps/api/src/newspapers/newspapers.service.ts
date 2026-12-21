@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@trieagle/database';
-import { materializePage, variantSpecSchema, type VariantSpec } from '@trieagle/template-schema';
+import { HOUSE_BODY, materializePage, variantSpecSchema, type VariantSpec } from '@trieagle/template-schema';
 import { bodyToParagraphs } from '@trieagle/validation';
 import { canEditIssue, defaultPeriodEnd, periodProblem } from '@trieagle/shared';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -356,7 +356,9 @@ export class NewspapersService {
         } else if (op.op === 'create') {
           if (!inBounds(op)) throw new BadRequestException({ message: `“${op.name}” would extend beyond the page and bleed.`, code: 'OUT_OF_BOUNDS' });
           const variant = n.templateVersion ? variantSpecSchema.safeParse(n.templateVersion.spec).data : undefined;
-          const text = op.styleKey && variant ? (variant.typography[op.styleKey] ?? null) : null;
+          const base = op.styleKey && variant ? (variant.typography[op.styleKey] ?? null) : null;
+          // New text frames are set at the house size (9.5 pt; 11.5 pt line spacing, 12.5 in Hindi) in every issue.
+          const text = base && (op.styleKey === 'bodyText' || op.styleKey === 'bodyOpinion') ? { ...base, ...HOUSE_BODY[(p.language ?? n.language) === 'hi' ? 'hi' : 'en'] } : base;
           if (op.styleKey && !text) throw new BadRequestException({ message: `Unknown text style “${op.styleKey}”`, code: 'INVALID_STYLE' });
           if (op.mediaId) {
             if (op.type !== 'IMAGE') throw new BadRequestException({ message: 'Photos go in image blocks', code: 'NOT_AN_IMAGE_BLOCK' });
@@ -364,7 +366,7 @@ export class NewspapersService {
             if (!m) throw new BadRequestException({ message: 'Choose a photo from the media library', code: 'INVALID_MEDIA' });
           }
           const created = await tx.pageBlock.create({
-            data: { id: randomUUID(), pageId: p.id, type: op.type, name: op.name, ...(op.mediaId ? { mediaId: op.mediaId } : {}), xMm: op.xMm, yMm: op.yMm, widthMm: op.widthMm, heightMm: op.heightMm, zIndex: 5, style: { key: op.styleKey ?? null, text } as Prisma.InputJsonValue, content: { props: {}, slot: null, thread: null, layer: 'base', ...(op.content ?? {}) } as Prisma.InputJsonValue },
+            data: { id: randomUUID(), pageId: p.id, type: op.type, name: op.name, ...(op.mediaId ? { mediaId: op.mediaId } : {}), xMm: op.xMm, yMm: op.yMm, widthMm: op.widthMm, heightMm: op.heightMm, zIndex: op.zIndex ?? 5, style: { key: op.styleKey ?? null, text } as Prisma.InputJsonValue, content: { props: {}, slot: null, thread: null, layer: 'base', ...(op.content ?? {}) } as Prisma.InputJsonValue },
           });
           blocks.set(created.id, created);
         } else if (op.op === 'delete') {

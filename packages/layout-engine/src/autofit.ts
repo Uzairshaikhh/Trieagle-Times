@@ -373,7 +373,8 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
   for (const b of blocks) {
     if (b.locked || b.pinned) continue;
     const g = res.geo.get(b.id)!;
-    const ch: BlockChange = { id: b.id, xMm: r2(g.xMm), yMm: r2(g.yMm), widthMm: r2(g.widthMm), heightMm: r2(g.heightMm), hidden: g.hidden };
+    // Heights round up (never lose the last line of a frame made exactly n lines tall).
+    const ch: BlockChange = { id: b.id, xMm: r2(g.xMm), yMm: r2(g.yMm), widthMm: r2(g.widthMm), heightMm: Math.ceil(g.heightMm * 100 - 1e-6) / 100, hidden: g.hidden };
     if (g.style) ch.style = g.style;
     if (g.columns) ch.columns = g.columns;
     changes.push(ch);
