@@ -394,6 +394,50 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
       check('…and the lines that do not fit are shown', (await page.locator('[data-testid="overset-tag"]').count()) > 0);
       await call(`/articles/${longOne.id}`, { method: 'DELETE', token: sa });
     }
+
+    section('Icons and copy / paste (designer)');
+    {
+      await page.getByTestId('icon-open').click();
+      const ip = page.getByTestId('icon-picker');
+      await ip.getByTestId('icon-whatsapp').click();
+      await ip.getByTestId('icon-label').fill('+91 98765 43210');
+      await ip.getByTestId('icon-size').selectOption('10');
+      await ip.getByTestId('icon-add').click();
+      await page.getByText(/WhatsApp icon added/).waitFor({ timeout: 30000 });
+      await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+      let p1i = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+      const ic = p1i.blocks.find((b) => b.type === 'BOX' && b.content?.props?.icon === 'whatsapp');
+      check('a WhatsApp icon with its number is added (10 mm high)', ic && ic.heightMm === 10 && ic.content.props.label === '+91 98765 43210', JSON.stringify(ic && { h: ic.heightMm, w: ic.widthMm, props: ic.content.props }));
+      const drawn = await page.locator(`[data-block="${ic?.name}"] svg path`).count();
+      const lbl = await page.locator(`[data-block="${ic?.name}"]`).innerText().catch(() => '');
+      check('…drawn as a vector icon with the text beside it', drawn === 1 && lbl.includes('98765'), `${drawn} path · ${lbl}`);
+      // Copy it, paste on page 2.
+      await page.locator(`[data-block="${ic.name}"]`).click({ force: true });
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+c' : 'Control+c');
+      await page.getByText(/Copied “/).waitFor({ timeout: 10000 });
+      await page.goto(`${ADMIN}/issues/${r.issue.id}/pages/2`);
+      await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+      await page.evaluate(() => window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: new DataTransfer() })));
+      await page.getByText(/Pasted “/).waitFor({ timeout: 30000 });
+      await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+      const p2i = (await call(`/newspapers/${r.issue.id}/pages/2`, { token: sa })).json;
+      const pasted = p2i.blocks.find((b) => b.type === 'BOX' && b.content?.props?.icon === 'whatsapp');
+      check('copy on page 1, paste on page 2: the same icon, size and text', pasted && pasted.heightMm === 10 && pasted.content.props.label === '+91 98765 43210' && pasted.name.includes('copy'), JSON.stringify(pasted && { name: pasted.name, h: pasted.heightMm }));
+      // An image copied from elsewhere (clipboard) is pasted onto the page.
+      const png = (await sharp({ create: { width: 600, height: 400, channels: 3, background: '#3b5998' } }).png().toBuffer()).toString('base64');
+      await page.evaluate((b64) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], 'logo.png', { type: 'image/png' }));
+        window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt }));
+      }, png);
+      await page.getByText(/Image pasted/).waitFor({ timeout: 60000 });
+      await page.getByText('All changes saved').waitFor({ timeout: 60000 });
+      const p2j = (await call(`/newspapers/${r.issue.id}/pages/2`, { token: sa })).json;
+      const img = p2j.blocks.find((b) => b.type === 'IMAGE' && b.name.startsWith('pasted-image'));
+      check('an image pasted from the clipboard lands on the page (and in the media library)', img && img.media?.id && Math.abs(img.heightMm / img.widthMm - 400 / 600) < 0.02, JSON.stringify(img && { w: img.widthMm, h: img.heightMm, media: Boolean(img.media) }));
+      await page.screenshot({ path: path.join(OUT, '4e-icons-paste.png'), fullPage: true });
+    }
   }
   await cleanup(r.issue, s1);
 

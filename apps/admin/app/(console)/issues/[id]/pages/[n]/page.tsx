@@ -11,6 +11,8 @@ import { backupOf, fitPage, fitStory, hasStory, loadDesignFonts, resetOps, sameJ
 import { applyComposition, restFits } from '@/lib/compose-page';
 import { relayoutColumns } from '@/lib/relayout-columns';
 import { FillColumns, type FillCreate } from '@/components/designer/FillColumns';
+import { IconControls, IconPicker, iconWidth, type IconSettings } from '@/components/designer/IconPicker';
+import { uploadMedia } from '@/components/MediaPicker';
 import { api, ApiError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 import { BLOCK_LABEL, PX_PER_MM, effectivePpi, styleFor, type DBlock, type DPage } from '@/lib/designer';
@@ -576,6 +578,84 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
     };
   }, [zoom, snapTo, update]);
 
+  // ── Copy and paste (also between pages and issues: kept in this browser) ──
+  const CLIP = 'tt-designer-clipboard';
+  const copyBlock = useCallback((b: DBlock) => {
+    if (!CREATABLE.includes(b.type)) {
+      setStatus({ tone: 'info', text: `“${b.name}” cannot be copied (masthead, imprint and similar parts are one per page).` });
+      return;
+    }
+    // A copy is a stand-alone element: story links and automatic-layout notes stay behind.
+    const props = Object.fromEntries(Object.entries(b.content?.props ?? {}).filter(([k]) => !/^(auto|compose|extraPhoto)/.test(k)));
+    const clip = { v: 1, type: b.type, name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm, zIndex: b.zIndex, styleKey: b.style?.key ?? null, style: b.style?.text ?? null, mediaId: b.media?.id ?? null, content: { text: b.content?.text ?? null, paragraphs: b.content?.paragraphs ?? null, props, crop: b.content?.crop ?? null } };
+    try {
+      localStorage.setItem(CLIP, JSON.stringify(clip));
+      setStatus({ tone: 'success', text: `Copied “${b.name}”. Paste with ${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}+V — on this page or any other.` });
+    } catch {
+      setStatus({ tone: 'error', text: 'Could not copy (browser storage is full or blocked).' });
+    }
+  }, []);
+  const pasteBlock = useCallback(async () => {
+    const d = dataRef.current;
+    if (!d) return;
+    let clip: { type: string; name: string; xMm: number; yMm: number; widthMm: number; heightMm: number; zIndex: number; styleKey: string | null; style: Record<string, unknown> | null; mediaId: string | null; content: Record<string, unknown> } | null = null;
+    try {
+      clip = JSON.parse(localStorage.getItem(CLIP) ?? 'null');
+    } catch {
+      clip = null;
+    }
+    if (!clip) return setStatus({ tone: 'info', text: 'Nothing copied yet: select an element and press ⌘/Ctrl+C first.' });
+    const fits = (x: number, y: number) => x >= 0 && y >= 0 && x + clip!.widthMm <= d.page.widthMm && y + clip!.heightMm <= d.page.heightMm;
+    let x = clip.xMm, y = clip.yMm;
+    // Pasted on top of the original (same place on this page): moved a little so both can be seen.
+    while (d.blocks.some((b) => Math.abs(b.xMm - x) < 0.5 && Math.abs(b.yMm - y) < 0.5) && fits(x + 5, y + 5)) { x += 5; y += 5; }
+    if (!fits(x, y)) { x = d.page.grid.margins.left; y = d.page.grid.margins.top; }
+    const name = `${clip.name.replace(/-copy(-\d+)?$/, '')}-copy-${Math.floor(Math.random() * 900 + 100)}`.slice(0, 60);
+    const content = Object.fromEntries(Object.entries(clip.content).filter(([, v]) => v !== null && v !== undefined));
+    await send([{ op: 'create', type: clip.type, name, xMm: x, yMm: y, widthMm: clip.widthMm, heightMm: clip.heightMm, styleKey: clip.styleKey && d.typography[clip.styleKey] ? clip.styleKey : null, zIndex: clip.zIndex, ...(clip.mediaId && clip.type === 'IMAGE' ? { mediaId: clip.mediaId } : {}), content: { ...content, slot: null } } as Op], null);
+    const made = dataRef.current?.blocks.find((b) => b.name === name);
+    if (!made) return;
+    if (clip.style) await send([{ op: 'update', id: made.id, patch: { style: clip.style } } as Op], null);
+    setSelectedId(made.id);
+    undo.current.push([{ op: 'delete', id: made.id } as Op]);
+    setStatus({ tone: 'success', text: `Pasted “${clip.name}”.` });
+  }, [send]);
+  const pasteImage = useCallback(async (file: File) => {
+    const d = dataRef.current;
+    if (!d) return;
+    setStatus({ tone: 'info', text: 'Uploading the pasted image…' });
+    try {
+      const { media } = await uploadMedia(file, { altTextEn: 'Pasted image', altTextHi: 'चिपकाई गई तस्वीर' });
+      const g = d.page.grid;
+      const colW = (d.page.widthMm - g.margins.left - g.margins.right - g.gutterMm * (g.columns - 1)) / g.columns;
+      const w = Math.min(colW * 2 + g.gutterMm, d.page.widthMm - g.margins.left - g.margins.right);
+      const ratio = media.widthPx && media.heightPx ? media.heightPx / media.widthPx : 2 / 3;
+      const name = `pasted-image-${Math.floor(Math.random() * 900 + 100)}`;
+      await send([{ op: 'create', type: 'IMAGE', name, xMm: g.margins.left, yMm: g.margins.top + 20, widthMm: Math.round(w * 100) / 100, heightMm: Math.round(Math.max(5, w * ratio) * 100) / 100, mediaId: media.id, content: { props: { imageFit: 'fit' } } } as Op], null);
+      const made = dataRef.current?.blocks.find((b) => b.name === name);
+      if (made) {
+        setSelectedId(made.id);
+        undo.current.push([{ op: 'delete', id: made.id } as Op]);
+      }
+      setStatus({ tone: 'success', text: 'Image pasted (also saved in the Media Library). Drag it where you want it.' });
+    } catch (err) {
+      setStatus({ tone: 'error', text: errorMessage(err) });
+    }
+  }, [send]);
+  useEffect(() => {
+    if (!editable) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t?.closest?.('input, textarea, select, [contenteditable]')) return;
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+      e.preventDefault();
+      if (file) void pasteImage(file);
+      else void pasteBlock();
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [editable, pasteBlock, pasteImage]);
+
   // ── Keyboard ──
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -595,6 +675,11 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
           });
           void send(ops, inv, e.shiftKey ? 'redo' : 'undo');
         }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && sel) {
+        e.preventDefault();
+        copyBlock(sel);
         return;
       }
       if (!sel || !editable) {
@@ -618,7 +703,20 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [sel, editable, canProtected, update, send, adRemoved]);
+  }, [sel, editable, canProtected, update, send, adRemoved, copyBlock]);
+
+  // ── Icons ──
+  const [iconOpen, setIconOpen] = useState(false);
+  const addIcon = (op: Parameters<Parameters<typeof IconPicker>[0]['onCreate']>[0], summary: string) => {
+    void send([op as unknown as Op], null).then(() => {
+      const made = dataRef.current?.blocks.find((b) => b.name === op.name);
+      if (made) {
+        setSelectedId(made.id);
+        undo.current.push([{ op: 'delete', id: made.id } as Op]);
+        setStatus({ tone: 'success', text: summary });
+      }
+    });
+  };
 
   // ── Fill columns ──
   const [filling, setFilling] = useState(false);
@@ -700,6 +798,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
             <Button size="sm" variant="secondary" onClick={() => add('CAPTION', 'caption', colW * 2 + data.page.grid.gutterMm, 6)}>+ Caption</Button>
             <Button size="sm" variant="secondary" onClick={() => add('RULE', null, colW * 2 + data.page.grid.gutterMm, 2)}>+ Rule</Button>
             <Button size="sm" variant="secondary" onClick={() => add('AD_ZONE', null, colW * 3 + data.page.grid.gutterMm * 2, 60)}>+ Advertisement</Button>
+            <Button size="sm" variant={iconOpen ? 'primary' : 'secondary'} data-testid="icon-open" title="Instagram, Facebook, X, YouTube, WhatsApp… icons with your handle" onClick={() => setIconOpen((v) => !v)}>+ Icon</Button>
             <Button size="sm" variant={filling ? 'primary' : 'secondary'} data-testid="fill-columns-open" title="Fill chosen columns with a colour, text box, headline, photo, advertisement space…" onClick={() => setFilling((v) => !v)}>▦ Fill columns</Button>
             <Button size="sm" variant="secondary" data-testid="add-folio" title="Page number, date and section strip (drag it where you want it)" onClick={() => add('FOLIO', 'folio', data.page.widthMm - data.page.grid.margins.left - data.page.grid.margins.right, 6, data.page.grid.margins.top)}>+ Folio</Button>
           </div>
@@ -720,6 +819,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         </span>
       </div>
       {filling && editable && <FillColumns data={data} onCreate={fill} onClose={() => setFilling(false)} />}
+      {iconOpen && editable && <IconPicker data={data} onCreate={addIcon} onClose={() => setIconOpen(false)} />}
       {conflict && (
         <div className="border-b border-warning bg-warning-tint px-4 py-2 text-[13px]">
           Someone else changed this page. Your last change was not saved. <button className="font-semibold text-navy underline" onClick={() => void load()}>Reload the latest version</button>
@@ -1079,7 +1179,8 @@ function Inspector({ b, data, layout, issueId, pageNo, editable, canProtected, u
       </div>
       {editable && <Arrange b={b} data={data} issueId={issueId} geoLocked={geoLocked} update={update} send={send} setStatus={setStatus} />}
       {editable && (textBlock || b.type === 'TEXT_FLOW') && !b.isProtected && <TextStyleEditor b={b} data={data} update={update} />}
-      {editable && !b.isProtected && FILLABLE.has(b.type) && <FillEditor b={b} update={update} />}
+      {editable && b.type === 'BOX' && b.content?.props?.['icon'] ? <IconEditor b={b} update={update} /> : null}
+      {editable && !b.isProtected && FILLABLE.has(b.type) && !b.content?.props?.['icon'] && <FillEditor b={b} update={update} />}
       {editable && b.type === 'IMAGE' && b.media && <CropEditor b={b} update={update} />}
       {style && b.type !== 'IMAGE' && b.type !== 'AD_ZONE' && b.type !== 'MASTHEAD' && (
         <p className="mt-3 text-[12px] text-ink-2">
@@ -1482,6 +1583,21 @@ function Arrange({ b, data, issueId, geoLocked, update, send, setStatus }: { b: 
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Change an icon on the page: which icon, its colour, the text beside it and its size. */
+function IconEditor({ b, update }: { b: DBlock; update: InspectorProps['update'] }) {
+  const p = b.content?.props ?? {};
+  const value: IconSettings = { icon: String(p['icon']), iconColor: typeof p['iconColor'] === 'string' ? (p['iconColor'] as string) : null, label: String(p['label'] ?? ''), heightMm: Math.round(b.heightMm) };
+  return (
+    <div className="mt-3" data-testid="icon-editor">
+      <p className={sectionTitle}>Icon</p>
+      <IconControls
+        value={value}
+        onChange={(v) => void update(b, { heightMm: v.heightMm, widthMm: iconWidth(v.heightMm, v.label.trim()), content: { props: { ...p, icon: v.icon, iconColor: v.iconColor, label: v.label.trim() || null } } })}
+      />
     </div>
   );
 }

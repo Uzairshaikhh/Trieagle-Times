@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { pageIcon } from '@/lib/icons';
 import { DomMeasurer, type Measurer, fontStack, paragraphStyle, checkBlock, dropCapCss, dropCapParts, fitHeadline, flowText, runCss, runText, textCss, type FlowResult, type PlacedColumn, type TextStyleLike } from '@trieagle/layout-engine';
 import { renderImprint, missingImprintFields } from '@trieagle/ui';
 import { periodLabel } from '@trieagle/shared';
@@ -495,6 +496,22 @@ function BlockBody({ b, l, data }: { b: DBlock; l?: BlockLayout; data: DPage }):
     case 'RULE':
       return b.content?.props?.['style'] === 'dotted' ? <div style={{ position: 'relative', top: '50%', borderTop: '0.6mm dotted #333', width: '100%' }} /> : <div style={{ borderTop: '0.3mm solid #171717', width: '100%' }} />;
     case 'BOX': {
+      // An icon ("+ Icon"): the mark drawn as a vector at the box height, optionally with a label beside it.
+      const icon = pageIcon(b.content?.props?.['icon']);
+      if (icon) {
+        const colour = hexColour(b.content?.props?.['iconColor']) ?? icon.brand;
+        const label = String(b.content?.props?.['label'] ?? '').slice(0, 80);
+        const bg = hexColour(b.content?.props?.['fill']);
+        const labelColour = hexColour(b.content?.props?.['labelColor']) ?? '#171717';
+        return (
+          <div className="flex h-full w-full items-center" style={{ gap: '1.2mm', background: bg ?? undefined, overflow: 'hidden', whiteSpace: 'nowrap' }} lang={lang}>
+            <svg viewBox="0 0 24 24" style={{ height: '100%', width: 'auto', flex: 'none' }} role="img" aria-label={icon.label}>
+              <path d={icon.path} fill={colour} />
+            </svg>
+            {label && <span style={{ fontFamily: fontStack(lang === 'hi' ? 'Mukta' : 'Inter'), fontWeight: 600, fontSize: `${(b.heightMm * 0.62 * 72) / 25.4}pt`, lineHeight: 1, color: labelColour }}>{label}</span>}
+          </div>
+        );
+      }
       // A colour block (Fill columns) or an outlined box; colours are checked to be plain #hex.
       const fill = hexColour(b.content?.props?.['fill']);
       const border = b.content?.props?.['border'] === false ? undefined : '0.3mm solid #171717';

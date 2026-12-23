@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Icons and copy / paste in the designer (2026-12-23)
+- **+ Icon** (toolbar): Instagram, Facebook, X, YouTube, WhatsApp, Telegram, Threads (Simple Icons, CC0; the marks stay their owners' trademarks), plus website, email, phone and location (drawn for the project). Options: brand colour, black, white or any colour; text beside the icon (e.g. a handle or number); size 5–20 mm. Stored as a BOX with `props.icon / iconColor / label` and drawn as SVG, so it prints as vectors. When an icon is selected, the inspector has an Icon editor. LinkedIn is not offered (removed from Simple Icons at LinkedIn's request).
+- **Copy / paste:** ⌘/Ctrl+C copies the selected element; ⌘/Ctrl+V pastes it on any page or issue (kept in this browser's storage). A copy is stand-alone: story links and automatic-layout notes stay behind. An image pasted from the clipboard is uploaded to the Media Library and placed on the page.
+- Tests: `compose.e2e` adds a WhatsApp icon with a number, copies it to page 2, and pastes an image from the clipboard.
+
 ## Stories are never squeezed to fit (2026-12-23)
 - Publisher's rule: when a story is longer than its space, its text keeps the design's size, line spacing and paragraph spacing. The page shows "N lines do not fit"; the way out is to shorten the story or Continue article. Auto fit (`fitGroup`) and Compose page (`composePage`) no longer try smaller or tighter body variants, no longer push the headline to its minimum to make room, and no longer enlarge headlines or add paragraph or line spacing for short stories. Only the photo may give or take room.
 - Headlines still fill their own box within the design's size range (part of each design); they are never changed to fit the story text. Column balancing at the foot of the columns is unchanged.
