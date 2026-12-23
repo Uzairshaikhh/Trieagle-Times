@@ -487,16 +487,18 @@ export function composePage(input: ComposeInput, m: Measurer): ComposeResult {
       continue;
     }
     const box = { ...box0, yMm: top };
-    const tryStory = (s: ComposeStory, maxH: number, fillTo?: number) => layoutStory(s, slot, slot.styles, box, maxH, m, lang, gutter, { lead: isLead, pattern: slot.fixed ? 'text' : slot.pattern, fillTo, allowOverflow: isLead || Boolean(slot.fixed) });
-
     // Choose the story: the one placed here first, then the most important that fits completely.
     const preferred = slot.storyId ? pool.find((p) => p.id === slot.storyId) : null;
+    // The story the editor placed in a space always stays there (publisher's rule, 2026-12-23): when it
+    // is longer than the space it keeps its type and the lines that do not fit are reported — it is
+    // never taken off the page or swapped for another story.
+    const tryStory = (s: ComposeStory, maxH: number, fillTo?: number) => layoutStory(s, slot, slot.styles, box, maxH, m, lang, gutter, { lead: isLead, pattern: slot.fixed ? 'text' : slot.pattern, fillTo, allowOverflow: isLead || Boolean(slot.fixed) || s === preferred });
     const candidates = slot.fixed ? ([preferred].filter(Boolean) as ComposeStory[]) : isLead ? ([preferred ?? pool[0]].filter(Boolean) as ComposeStory[]) : [...(preferred ? [preferred] : []), ...pool.filter((p) => p !== preferred && free(p, slot.group))];
     let chosen: { story: ComposeStory; lay: StoryLayout } | null = null;
     if (isLead || later || slot.fixed) {
       for (const s of candidates) {
         const lay = tryStory(s, avail);
-        if (lay && (isLead || slot.fixed || !lay.overflowLines)) {
+        if (lay && (isLead || slot.fixed || s === preferred || !lay.overflowLines)) {
           chosen = { story: s, lay };
           break;
         }
@@ -506,9 +508,9 @@ export function composePage(input: ComposeInput, m: Measurer): ComposeResult {
       // too small for another story counts as waste; each step down the priority list costs 6 mm.
       let best: { story: ComposeStory; lay: StoryLayout; score: number } | null = null;
       let tried = 0;
-      // The story already in this space stays when it still fits completely (editor's choice; stable).
+      // The story already in this space stays (editor's choice) — also when it is too long for it.
       const kept = preferred ? tryStory(preferred, avail) : null;
-      if (preferred && kept && !kept.overflowLines) best = { story: preferred, lay: kept, score: -Infinity };
+      if (preferred && kept) best = { story: preferred, lay: kept, score: -Infinity };
       for (const [rank, s] of best ? [] : candidates.entries()) {
         if (tried >= 6) break;
         const lay = tryStory(s, avail);
@@ -572,7 +574,12 @@ export function composePage(input: ComposeInput, m: Measurer): ComposeResult {
     const roomBelow = bottom - (top + lay.heightMm);
     const fillAll = !later || (isLead && roomBelow < MIN_BELOW_LEAD);
     const placed: ComposedStory[] = [{ storyId: chosen.story.id, group: slot.group, baseGroup: slot.group, pattern: slot.pattern, rect: { ...box0, yMm: top, heightMm: lay.heightMm }, blocks: lay.blocks, overflowLines: lay.overflowLines }];
-    if (lay.overflowLines) notes.push(slot.fixed ? `The continued story is still longer than its space here: ${lay.overflowLines} more lines — it continues on a later page.` : `The lead story is longer than the page allows even at the smallest readable size: ${lay.overflowLines} more lines — use “Continue article” to carry it to another page.`);
+    if (lay.overflowLines)
+      notes.push(
+        slot.fixed
+          ? `The continued story is still longer than its space here: ${lay.overflowLines} more lines — it continues on a later page.`
+          : `${isLead ? 'The lead story' : `The story in “${slot.group}”`} is longer than its space: ${lay.overflowLines} line${lay.overflowLines === 1 ? '' : 's'} do not fit (the text keeps its size) — shorten it or use “Continue article”.`,
+      );
     let y = top + lay.heightMm;
     if (fillAll && !lay.overflowLines) {
       // Stack further stories in the room left (complete stories only).

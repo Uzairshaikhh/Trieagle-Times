@@ -163,3 +163,17 @@ describe('composePage — a continued story stays where it is', () => {
     for (const b of a.blocks) if (b.rect.xMm + b.rect.widthMm > 54) expect(bottom(b.rect)).toBeLessThanOrEqual(180);
   });
 });
+
+describe('composePage — the editor’s story never vanishes', () => {
+  it('a story placed in a space stays there even when it is too long (overflow reported, type unchanged)', () => {
+    const placed = story('LONG', 40, [1200, 800]);
+    const slots = [leadSlot, lower('story-img-3', 10, 84.3), { ...lower('story-img-4', 97.8, 128.3), storyId: 'LONG' }, lower('story-img-5', 229.6, 40.4)];
+    const r = composePage(input([story('A', 3, [1600, 900]), placed, story('B', 2, null), story('C', 2, null)], slots), m);
+    const s = r.stories.find((x) => x.storyId === 'LONG');
+    expect(s?.group).toBe('story-img-4');
+    expect(s!.overflowLines).toBeGreaterThan(0);
+    const text = s!.blocks.find((b) => b.role === 'text1' || b.role === 'text2');
+    expect(text?.style?.fontSizePt ?? body.fontSizePt).toBe(body.fontSizePt);
+    expect(r.notes.join(' ')).toMatch(/do not fit \(the text keeps its size\)/);
+  });
+});

@@ -314,7 +314,10 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
     // Auto mode composes the page again on the new columns: the lead stays; other stories may change to what fits best.
     check('the lead story is still on the page, and the page still has its stories', (!leadId || storiesAfter.has(leadId)) && storiesAfter.size >= Math.min(2, storiesBefore.size), `${storiesBefore.size} → ${storiesAfter.size}`);
     const pre5 = (await call(`/newspapers/${r.issue.id}/preflight`, { method: 'POST', token: sa })).json;
-    check('no overset or overlapping text on the 5 columns', !JSON.stringify(pre5 ?? {}).match(/PRINT-NO-OVERFLOW|OVERLAP/), JSON.stringify(pre5?.results?.issues ?? pre5).slice(0, 300));
+    // Stories are kept and never squeezed (publisher's rule): on fewer/narrower columns a story may run over —
+    // that is reported as lines that do not fit. Nothing may ever overlap.
+    const errs5 = (pre5?.results?.items ?? []).filter((i) => i.level === 'error' && i.code !== 'REGISTRATION_UNVERIFIED'); // the test publication is never verified
+    check('no overlapping elements on the 5 columns; anything too long is reported as lines that do not fit', errs5.every((i) => i.code === 'PRINT-NO-OVERFLOW') && !errs5.some((i) => /overlap/i.test(i.message)), errs5.map((i) => `${i.code}: ${i.message}`).join(' | ').slice(0, 400));
     await page.screenshot({ path: path.join(OUT, '4c-five-columns.png'), fullPage: true });
 
     section('Fill columns (designer)');
@@ -368,6 +371,29 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
     fc = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
     check('undo removes what Fill columns added', !fc.blocks.some((b) => b.name.startsWith('headline-col34')));
     await page.screenshot({ path: path.join(OUT, '4d-fill-columns.png'), fullPage: true });
+
+    section('A story placed by the editor never vanishes (too long for its space)');
+    {
+      const pgB = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+      // A space that is not the lead, and a story far too long for it.
+      const sp = pgB.blocks.find((b) => b.type === 'TEXT_FLOW' && b.content?.slot?.group && b.content.slot.kind !== 'lead' && !b.isHidden)?.content.slot.group;
+      const longOne = await story('en', 'Editor placed this very long story', repeat(EN, 40), null);
+      const pl = await call(`/newspapers/${r.issue.id}/pages/1/place`, { method: 'POST', token: sa, body: { group: sp, articleId: longOne.id, expectedRevision: pgB.page.revision } });
+      check('the long story is placed in a lower space', pl.status < 300 && Boolean(sp), `${pl.status} ${sp}`);
+      await page.goto(`${ADMIN}/issues/${r.issue.id}/pages/1`);
+      await page.locator('[data-block="masthead"]').waitFor({ timeout: 60000 });
+      await page.getByTestId('compose-page').click();
+      await page.waitForTimeout(1500);
+      await page.getByText('All changes saved').waitFor({ timeout: 120000 });
+      await page.waitForTimeout(2000);
+      const after = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+      const its = after.blocks.filter((b) => b.articleId === longOne.id);
+      check('after “Compose page” the editor’s story is still on the page (never taken off)', its.length > 0, JSON.stringify(after.blocks.filter((b) => b.articleId).map((b) => b.content?.slot?.group)));
+      const txt = its.find((b) => b.type === 'TEXT_FLOW' && (b.content?.paragraphs?.length ?? 0) > 0);
+      check('…at the design text size (9.5 pt)', txt?.style?.text?.fontSizePt === 9.5, JSON.stringify(txt?.style?.text?.fontSizePt));
+      check('…and the lines that do not fit are shown', (await page.locator('[data-testid="overset-tag"]').count()) > 0);
+      await call(`/articles/${longOne.id}`, { method: 'DELETE', token: sa });
+    }
   }
   await cleanup(r.issue, s1);
 
