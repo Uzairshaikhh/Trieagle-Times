@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Stories are never squeezed to fit (2026-12-23)
+- Publisher's rule: when a story is longer than its space, its text keeps the design's size, line spacing and paragraph spacing. The page shows "N lines do not fit"; the way out is to shorten the story or Continue article. Auto fit (`fitGroup`) and Compose page (`composePage`) no longer try smaller or tighter body variants, no longer push the headline to its minimum to make room, and no longer enlarge headlines or add paragraph or line spacing for short stories. Only the photo may give or take room.
+- Headlines still fill their own box within the design's size range (part of each design); they are never changed to fit the story text. Column balancing at the foot of the columns is unchanged.
+- Tests: `autofit.test.ts` (long and slightly long stories keep 9.5/leading/spacing; the overflow is reported, never dropped); `auto-layout.e2e` (placing in Auto mode keeps the design size).
+
 ## Fill columns, house text size, fitting fix (2026-12-21)
 - **Fill columns** (designer toolbar). Choose any columns, what to fill them with (colour, text box, headline, photo, advertisement space, caption, rule, outlined box), the height (free space, whole column, or from–to mm) and a colour. Neighbouring columns become one element on the exact column grid. Colour and outline blocks are created at layer −5 with `props.background` and do not block Auto mode composition. Text boxes and headlines can carry `props.fill`. The inspector has a Fill colour control. Colours render only as plain #hex. The page sheet is `isolation: isolate`, so blocks behind are drawn on it, not under it.
 - **House text size:** text frames (bodyText and bodyOpinion) in every design are 9.5 pt on 11.5 pt in English and 9.5 on 12.5 in Hindi; Devanagari needs at least 1.3× (`houseType`/`HOUSE_BODY`). Text frames drawn in any issue get the same size. Text already on existing pages keeps its size until a design is applied again.

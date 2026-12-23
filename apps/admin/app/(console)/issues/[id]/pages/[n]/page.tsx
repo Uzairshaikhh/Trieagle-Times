@@ -210,7 +210,7 @@ export default function DesignerPage({ params }: { params: Promise<{ id: string;
         undoCreated(r.ops);
       }
       const longOnes = r.fits.filter((f) => f.needsContinuation).map((f) => `“${f.group.name}”`);
-      setStatus({ tone: longOnes.length ? 'info' : 'success', text: `${r.fits.length} stor${r.fits.length === 1 ? 'y' : 'ies'} laid out.${longOnes.length ? ` Too long even at the smallest readable size: ${longOnes.join(', ')} — use Continue article (or Balance newspaper).` : ''}` });
+      setStatus({ tone: longOnes.length ? 'info' : 'success', text: `${r.fits.length} stor${r.fits.length === 1 ? 'y' : 'ies'} laid out.${longOnes.length ? ` Too long for its space (the text keeps its size): ${longOnes.join(', ')} — use Continue article (or Balance newspaper).` : ''}` });
     } finally {
       setAutoBusy(null);
     }

@@ -1,7 +1,7 @@
 /**
  * Automatic Hindi edition: publishing an English issue makes the Hindi issue by itself — same
  * pages and design (Hindi variant), stories and page text in Hindi, Devanagari faces, every page
- * fitted (longer Hindi text tightened / continued, a page added if needed), published with the
+ * fitted (longer Hindi text continued, a page added if needed; type never shrunk), published with the
  * normal checks, and shown in the Hindi e-paper. Plus the layout token's limits.
  * Needs API (:4000) and admin (:3001) on a FRESHLY SEEDED database, and Chrome.
  *   node tests/integration/hindi-edition.e2e.cjs

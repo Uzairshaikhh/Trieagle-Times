@@ -189,7 +189,9 @@ function layoutStory(story: ComposeStory, slot: ComposeSlot, styles: ComposeStyl
     const maxLines = opts.lead ? 3 : 3;
     // At most three lines, and never more than about a fifth of the story's room.
     const height = budget ?? Math.min(maxLines * mm(range.max * (base.leadingPt / base.fontSizePt)), Math.max(mm(range.min * (base.leadingPt / base.fontSizePt)) * 2, maxH * 0.2));
-    const size = tune.headlineMin ? range.min : fitHeadline(upper(story.headline, base), { ...base, fit: { minSizePt: range.min, maxSizePt: range.max } }, { widthMm: w, heightMm: height }, m, lang).fontSizePt;
+    // The headline fills its own box within the design's size range (as designed); it is never made
+    // smaller to squeeze a story in, nor larger to fill spare room (publisher's rule, 2026-12-23).
+    const size = fitHeadline(upper(story.headline, base), { ...base, fit: { minSizePt: range.min, maxSizePt: range.max } }, { widthMm: w, heightMm: height }, m, lang).fontSizePt;
     const style: TextStyleLike = { ...base, fontSizePt: size, leadingPt: r2(size * (base.leadingPt / base.fontSizePt)), fit: { minSizePt: size, maxSizePt: size } };
     return { style, h: Math.max(mm(style.leadingPt), textH(story.headline, style, w, 0.6)) };
   }
@@ -352,12 +354,10 @@ function layoutStory(story: ComposeStory, slot: ComposeSlot, styles: ComposeStyl
   let tune = base;
   let h = minHeight(tune);
   if (h === null && (opts.lead || opts.allowOverflow)) {
-    // Too long: tighten within readability limits, smaller photo, smallest headline in range.
+    // Too long: only the photo gives room. The text keeps the design's size and line spacing; what
+    // still does not fit is reported (N lines), never squeezed in.
     const plan: Tune[] = [];
-    for (const v of bodyVariants(styles.body, lang).slice(1)) plan.push({ ...base, body: v });
-    const tight = plan[plan.length - 1]?.body ?? styles.body;
-    for (const s of [0.4, 0.32, 0.25]) plan.push({ ...base, body: tight, photoShare: s });
-    plan.push({ ...base, body: tight, photoShare: 0.25, headlineMin: true });
+    for (const s of [0.4, 0.32, 0.25]) plan.push({ ...base, photoShare: s });
     for (const t of plan) {
       h = minHeight(t);
       if (h !== null) {
@@ -385,24 +385,10 @@ function layoutStory(story: ComposeStory, slot: ComposeSlot, styles: ComposeStyl
       }
       if (lo > 0) tune = { ...tune, photoGrowMm: lo, photoShare: Math.max(tune.photoShare, 0.6) };
     }
-    if (at(H, { ...tune, headlineBig: true }).ok) tune = { ...tune, headlineBig: true };
     // A real gap (22 mm or more) gets a pull quote — one sentence of the story, in the design's style.
     const roomLeft = H - (minHeight(tune) ?? H);
     if (quoteText && roomLeft >= 18 && at(H, { ...tune, quote: true }).ok) tune = { ...tune, quote: true };
-    for (const extra of [4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5]) {
-      if (at(H, { ...tune, paraExtraPt: extra }).ok) {
-        tune = { ...tune, paraExtraPt: extra };
-        break;
-      }
-    }
-    // Then the text set a little more openly (more leading, same type size) to fill the column.
-    const maxLead = Math.max(0.25, Math.min(2.25, tune.body.leadingPt * 0.18));
-    for (let extra = maxLead; extra > 0.01; extra -= 0.25) {
-      if (at(H, { ...tune, leadingExtraPt: r2(extra) }).ok) {
-        tune = { ...tune, leadingExtraPt: r2(extra) };
-        break;
-      }
-    }
+    // No extra paragraph spacing or line spacing: the text keeps the design's settings.
     // Text frames end where the text ends (balanced columns), not at the bottom of the room.
     const used = minHeight(tune) ?? H;
     const w = widowFree(used, tune);

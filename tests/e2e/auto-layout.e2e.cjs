@@ -169,7 +169,7 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
   check('…and its text takes the photo space (moved up or widened)', sportText.yMm < sportTextBefore.yMm - 1 || sportText.widthMm > sportTextBefore.widthMm + 1, `${sportTextBefore.xMm},${sportTextBefore.yMm} ${sportTextBefore.widthMm}w → ${sportText.xMm},${sportText.yMm} ${sportText.widthMm}w`);
   await page.screenshot({ path: path.join(OUT, 'auto-layout-page4-en.png') });
   const errs4 = await errorsInChecks();
-  // A story too long for its space even at the smallest readable size is never squeezed: it is reported, with the way out.
+  // A story too long for its space is never squeezed: it is reported, with the way out.
   const st4 = await status();
   const told = (e) => /overset/.test(e) && [...st4.matchAll(/[“”"]([^“”"]+)[“”"]/g)].some((mm) => e.includes(`${mm[1]}-`)) && /Continue article/.test(st4);
   check('page 4: no overlaps; any story too long for its space is reported with “Continue article”', !errs4.some((e) => /overlap|beyond the frame/.test(e)) && errs4.filter((e) => /overset|does not fit/.test(e)).every(told), `${errs4.join(' | ')} · ${st4}`);
@@ -253,8 +253,10 @@ const repeat = (ps, n) => Array.from({ length: n }, (_, i) => ps[i % ps.length])
   await settle();
   let p1 = await pageOf(issue, 1);
   let head = blockOf(p1, 'lead-text-1');
-  check('placing in automatic mode fits it at once (body tightened within limits)', head.style.text.fontSizePt <= (headBase.style?.text?.fontSizePt ?? 9.6) + 0.01 && head.style.text.fontSizePt >= 8, `${head.style.text.fontSizePt} pt, leading ${head.style.text.leadingPt}`);
-  check('leading stays readable (≥ 1.12 × size)', head.style.text.leadingPt >= head.style.text.fontSizePt * 1.12 - 0.01);
+  // Publisher's rule (2026-12-23): a story that does not fit is never squeezed — the text keeps the design's size and spacing.
+  const t0 = headBase.style?.text ?? {};
+  check('placing in automatic mode keeps the text at the design size and line spacing (never shrunk to fit)', head.style.text.fontSizePt === (t0.fontSizePt ?? 9.5) && head.style.text.leadingPt === (t0.leadingPt ?? 11.5), `${head.style.text.fontSizePt} pt, leading ${head.style.text.leadingPt} (design ${t0.fontSizePt}/${t0.leadingPt})`);
+  check('…and no extra paragraph spacing is added', (head.style.text.paragraphSpacePt ?? 0) === (t0.paragraphSpacePt ?? 0), `${head.style.text.paragraphSpacePt}`);
   check('headline size pinned to what was measured', blockOf(p1, 'lead-head').style.text.fit.minSizePt === blockOf(p1, 'lead-head').style.text.fontSizePt);
   check('designer offers “Continue article” with the number of lines left over', await page.locator('[data-testid="auto-controls"]').getByText(/lines? do not fit here/).isVisible());
   await page.getByRole('button', { name: 'Continue article on another page', exact: true }).click();

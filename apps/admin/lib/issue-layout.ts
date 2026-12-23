@@ -1,6 +1,6 @@
 /**
  * Lays out a whole issue without a person: every page in order, each story fitted in its own
- * space (tightened within the design's limits), and a story that still does not fit continued
+ * space (the text keeps the design's size and spacing), and a story that does not fit is continued
  * on a later page with a free story space — or on a page added at the end. Same rules and the
  * same text measuring as the designer's "Balance newspaper". Used by the automatic Hindi edition
  * (run in the server's own browser).

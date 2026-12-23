@@ -252,9 +252,11 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
   // 2. Headline: the largest size in range that fits the template's headline height.
   let headlinePt: number | null = null;
   if (canHeadline && headline && headBase && range) {
+    // The headline fills its own box within the design's size range (as designed). It is never made smaller
+    // to squeeze the story in, nor larger to fill spare room (publisher's rule, 2026-12-23).
     const f = fitHeadline(headline.text ?? '', { ...headBase, fit: { minSizePt: range.min, maxSizePt: range.max } }, { widthMm: widen.get(headline.id)?.widthMm ?? headline.base.widthMm, heightMm: headline.base.heightMm }, measurer, opts.lang);
     headlinePt = f.fontSizePt;
-    if (!f.ok) notes.push('The headline is long for its space: set at the smallest allowed size and given more height.');
+    if (!f.ok) notes.push('The headline is long for its space: set at the smallest size of its range and given more height.');
   }
   let st: State = { body: canStyleBody ? bodyBase : null, headlinePt, imageScale: 1, paraExtraPt: 0 };
   let res = layout(st);
@@ -262,25 +264,17 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
 
   // 3. Too long: tighten step by step (never below the readability limits).
   if (over(res) && !opts.continued) {
-    const variants = canStyleBody && bodyBase ? bodyVariants(bodyBase, opts.lang, opts.minBodyPt) : [null];
-    const leadOnly = variants.filter((v) => !v || v.fontSizePt === bodyBase!.fontSizePt);
-    const sized = variants.filter((v) => v && v.fontSizePt < bodyBase!.fontSizePt);
+    // Only the photo gives room; the text keeps the design's size, line spacing and spacing (publisher's
+    // rule, 2026-12-23). What still does not fit is reported as lines that do not fit, never squeezed in.
     const plan: State[] = [];
-    for (const v of leadOnly) plan.push({ ...st, body: v });
-    const tight = leadOnly[leadOnly.length - 1] ?? null;
-    if (canImage) for (const s of [0.9, 0.8]) plan.push({ ...st, body: tight, imageScale: s });
-    for (const v of sized) plan.push({ ...st, body: v, imageScale: canImage ? 0.8 : 1 });
-    const smallest = sized[sized.length - 1] ?? tight;
-    if (canImage) for (const s of [0.7, 0.6]) plan.push({ ...st, body: smallest, imageScale: s });
-    if (canHeadline && range) plan.push({ ...st, body: smallest, imageScale: canImage ? 0.6 : 1, headlinePt: range.min });
+    if (canImage) for (const s of [0.9, 0.8, 0.7, 0.6]) plan.push({ ...st, imageScale: s });
     for (const p of plan) {
       const r = layout(p);
       st = p;
       res = r;
       if (!over(r)) break;
     }
-    if (over(res)) notes.push(`The story is longer than its space even at the smallest readable size: ${res.flow!.overflow!.lines} more lines (${res.flow!.overflow!.words} words) — continue it on another page.`);
-    else if (st.body && bodyBase && st.body.fontSizePt < bodyBase.fontSizePt) notes.push(`Body text set at ${st.body.fontSizePt} pt (design: ${bodyBase.fontSizePt} pt) so the whole story fits.`);
+    if (over(res)) notes.push(`The story is longer than its space: ${res.flow!.overflow!.lines} line${res.flow!.overflow!.lines === 1 ? '' : 's'} (${res.flow!.overflow!.words} words) do not fit — shorten it or continue it on another page. The text keeps its size.`);
   }
 
   // 4. Short: use the space well without blowing the text up.
@@ -306,26 +300,7 @@ export function fitGroup(input: AutoBlock[], measurer: Measurer, opts: FitOption
         notes.push('Short story: the photograph was given more room.');
       }
     }
-    if (canHeadline && rangeBig && res.flow!.fill < 0.8 && st.headlinePt !== null && st.headlinePt < rangeBig.max) {
-      for (let size = rangeBig.max; size > st.headlinePt; size -= 0.5) {
-        const r = fits({ ...st, headlinePt: size });
-        if (r) {
-          st = { ...st, headlinePt: size };
-          res = r;
-          break;
-        }
-      }
-    }
-    if (canStyleBody && res.flow!.fill < 0.85) {
-      for (const extra of [2, 1.5, 1, 0.5]) {
-        const r = fits({ ...st, paraExtraPt: extra });
-        if (r && r.flow!.fill <= 1) {
-          st = { ...st, paraExtraPt: extra };
-          res = r;
-          break;
-        }
-      }
-    }
+    // The headline is not enlarged and no paragraph spacing is added: the text keeps the design's settings.
     // Balanced columns: the text frames end together instead of one full column and an empty one.
     const lastFrames = chain.filter((f) => !f.locked);
     if (res.flow!.fill < 0.97 && lastFrames.length) {

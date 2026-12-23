@@ -31,29 +31,30 @@ describe('fitGroup', () => {
     expect(r.changes.find((c) => c.id === 't1')!.style!.fontSizePt).toBe(9.5);
   });
 
-  it('a long story is tightened within limits, and what still does not fit is reported, never dropped', () => {
+  it('a long story keeps the design type (size, line spacing, spacing); what does not fit is reported, never dropped', () => {
     const long = paras(60);
     const r = fitGroup(lead({ paragraphs: long }), m, { lang: 'en', gutterMm: 4 });
-    const st = r.changes.find((c) => c.id === 't1')!.style!;
-    expect(st.fontSizePt).toBeLessThan(9.5);
-    expect(st.fontSizePt).toBeGreaterThanOrEqual(8);
-    expect(st.leadingPt).toBeGreaterThanOrEqual(st.fontSizePt * 1.12 - 0.01);
+    const st = r.changes.find((c) => c.id === 't1')!.style ?? body;
+    expect(st.fontSizePt).toBe(9.5);
+    expect(st.leadingPt).toBe(body.leadingPt);
+    expect(st.paragraphSpacePt ?? 0).toBe(body.paragraphSpacePt ?? 0);
     expect(r.overflow).not.toBeNull();
     expect(r.split).toEqual({ paragraph: r.overflow!.paragraph, offset: r.overflow!.offset });
     // Text before the split + text after = the whole story.
     const geo = new Map(r.changes.map((c) => [c.id, c]));
     const flow = flowText(long, ['t1', 't2'].map((id) => ({ id, widthMm: geo.get(id)!.widthMm, heightMm: geo.get(id)!.heightMm, columns: 2, gutterMm: 4 })), st, m, { lang: 'en' });
     expect(flow.overflow).toEqual(r.overflow);
-    expect(r.notes.join(' ')).toMatch(/continue it on another page/);
+    expect(r.notes.join(' ')).toMatch(/do not fit — shorten it or continue it on another page/);
   });
 
-  it('a slightly long story fits by tightening, without shrinking type first', () => {
-    // Find a length that overflows at the design style but fits with tighter spacing.
-    let n = 14;
-    let r = fitGroup(lead({ paragraphs: paras(n) }), m, { lang: 'en', gutterMm: 4 });
-    while (r.changes.find((c) => c.id === 't1')!.style!.paragraphSpacePt === 2 && n < 40) r = fitGroup(lead({ paragraphs: paras(++n) }), m, { lang: 'en', gutterMm: 4 });
-    expect(r.overflow).toBeNull();
-    expect(r.changes.find((c) => c.id === 't1')!.style!.fontSizePt).toBe(9.5);
+  it('a slightly long story is never squeezed: the photo may give room, the type never changes', () => {
+    for (let n = 10; n <= 30; n += 2) {
+      const r = fitGroup(lead({ paragraphs: paras(n) }), m, { lang: 'en', gutterMm: 4 });
+      const st = r.changes.find((c) => c.id === 't1')!.style ?? body;
+      expect([st.fontSizePt, st.leadingPt, st.paragraphSpacePt ?? 0]).toEqual([9.5, body.leadingPt, body.paragraphSpacePt ?? 0]);
+      const head = r.changes.find((c) => c.id === 'head');
+      if (head?.style) expect(head.style.fontSizePt).toBeGreaterThanOrEqual(26); // the headline's own range, never below it
+    }
   });
 
   it('a short story gets a bigger photo and balanced columns, never bigger body text', () => {
