@@ -403,7 +403,9 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
         await page.locator('[data-block="masthead"] [data-testid="masthead-banner"] img').waitFor({ timeout: 30000 });
         await page.waitForFunction(() => { const i = document.querySelector('[data-block="masthead"] [data-testid="masthead-banner"] img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 30000 });
         const m = await page.locator('[data-block="masthead"] [data-testid="masthead-banner"] img').evaluate((i) => { const r = i.getBoundingClientRect(); const mb = i.closest('[data-block]').getBoundingClientRect(); return { nw: i.naturalWidth, nh: i.naturalHeight, w: r.width, h: r.height, mw: mb.width }; });
-        check(`${label}: the banner fills the masthead width at its natural shape (never stretched)`, m.nw === 2172 && Math.abs(m.w / m.h - 2172 / 724) < 0.03 && Math.abs(m.w - m.mw) < 2, JSON.stringify(m));
+        const geo = (await call(`/newspapers/${(await page.url()).split('/issues/')[1].split('/')[0]}/pages/1`, { token: sa })).json.blocks.find((x) => x.type === 'MASTHEAD');
+      check(`${label}: masthead at X 10, Y 12, 234 mm wide; banner box 53.55 mm + 6 mm date line`, geo && geo.xMm === 10 && geo.yMm === 12 && geo.widthMm === 234 && Math.abs(geo.heightMm - (53.55 + 6 + 1.5)) < 0.02, JSON.stringify(geo && { x: geo.xMm, y: geo.yMm, w: geo.widthMm, h: geo.heightMm }));
+      check(`${label}: the banner fills the masthead width at its natural shape (never stretched)`, m.nw === 2764 && Math.abs(m.w / m.h - 2764 / 632) < 0.04 && Math.abs(m.w - m.mw) < 2, JSON.stringify(m));
         const strip = await page.locator('[data-block="masthead"] [data-testid="masthead-banner"] > div').innerText();
         check(`${label}: the strip under it carries issue, date and pages`, /Issue \d+/.test(strip) && /Pages \d+/.test(strip) && /December 2026/.test(strip), strip.replace(/\s+/g, ' '));
       };

@@ -11,6 +11,8 @@ const files = [
   ['brand/derived/trieagle-times-logo.transparent.webp', 'trieagle-times-logo.webp'],
   ['brand/derived/trieagle-times-logo.white.png', 'trieagle-times-logo-white-bg.png'],
   ['brand/masters/trieagle-times-masthead.reference.png', 'masthead-reference.png'],
+  // The publisher's masthead banner for front pages (master kept untouched; JPEG q92 4:4:4 for pages and print).
+  ['brand/derived/masthead-banner.jpg', 'masthead-banner.jpg'],
 ];
 for (const app of ['web', 'admin']) {
   const out = join(root, 'apps', app, 'public', 'brand');

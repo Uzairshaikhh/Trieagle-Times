@@ -233,7 +233,7 @@ export class NewspapersService {
       typography: variant?.typography ?? {},
       profile: pub,
       social: await this.mastheadSocial(),
-      mastheadBanner: MASTHEAD_BANNER_ON ? { url: MASTHEAD_BANNER.path, widthPx: MASTHEAD_BANNER.widthPx, heightPx: MASTHEAD_BANNER.heightPx, stripMm: MASTHEAD_BANNER.stripMm } : null,
+      mastheadBanner: MASTHEAD_BANNER_ON ? { url: MASTHEAD_BANNER.path, widthPx: MASTHEAD_BANNER.widthPx, heightPx: MASTHEAD_BANNER.heightPx, boxWidthMm: MASTHEAD_BANNER.boxWidthMm, boxHeightMm: MASTHEAD_BANNER.boxHeightMm, stripMm: MASTHEAD_BANNER.stripMm } : null,
       reference: ref?.mediaId ? { title: ref.title, url: this.storage.signFilePath(ref.mediaId, 'web', SCREEN_URL_TTL) } : null,
       blocks: blocks.map((b) => {
         const out = this.blockOut(b, arts, rendition);

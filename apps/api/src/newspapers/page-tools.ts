@@ -26,11 +26,14 @@ export function threadHead<T extends { id: string; type: string; nextBlockId: st
 /**
  * The publisher's masthead banner (designed by the publisher, 2026-12-24): used on every front page,
  * full width at its natural shape (never stretched), with a thin strip under it for the issue's date,
- * number, pages and price. Served by the admin app (`/brand/masthead-banner.jpg`, 2172 × 724 px).
+ * number, pages and price. Served by the admin app (`/brand/masthead-banner.jpg`, 2764 × 632 px).
  */
-export const MASTHEAD_BANNER = { path: '/brand/masthead-banner.jpg', widthPx: 2172, heightPx: 724, stripMm: 7, gapMm: 1.5 } as const;
-/** Off until the publisher's final banner image is in place (2026-12-24: a new version is coming). */
-export const MASTHEAD_BANNER_ON = false;
+/** The banner box on a 234 mm masthead is exactly 234 × 53.55 mm (publisher's size, 2764 × 632 px at 300 dpi); the date line is 6 mm. */
+export const MASTHEAD_BANNER = { path: '/brand/masthead-banner.jpg', widthPx: 2764, heightPx: 632, boxWidthMm: 234, boxHeightMm: 53.55, stripMm: 6, gapMm: 1.5 } as const;
+/** Height of the banner box for a masthead `w` mm wide (53.55 mm at the house width of 234 mm). */
+export const bannerHeightMm = (w: number) => Math.round(((w * MASTHEAD_BANNER.boxHeightMm) / MASTHEAD_BANNER.boxWidthMm) * 100) / 100;
+/** The publisher's final banner (2026-12-24, 2764 × 632 px) is in place. */
+export const MASTHEAD_BANNER_ON = true;
 
 type R = { id: string; type: string; xMm: number; yMm: number; widthMm: number; heightMm: number };
 
@@ -44,7 +47,7 @@ export function bannerLayout<T extends R>(blocks: T[], page: { heightMm: number;
   if (!MASTHEAD_BANNER_ON) return null;
   const m = blocks.find((b) => b.type === 'MASTHEAD');
   if (!m) return null;
-  const want = Math.round((m.widthMm * (MASTHEAD_BANNER.heightPx / MASTHEAD_BANNER.widthPx) + MASTHEAD_BANNER.stripMm + MASTHEAD_BANNER.gapMm) * 100) / 100;
+  const want = Math.round((bannerHeightMm(m.widthMm) + MASTHEAD_BANNER.stripMm + MASTHEAD_BANNER.gapMm) * 100) / 100;
   if (Math.abs(want - m.heightMm) < 0.5) return null;
   const oldBottom = m.yMm + m.heightMm;
   const newBottom = m.yMm + want;

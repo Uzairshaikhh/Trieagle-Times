@@ -64,7 +64,7 @@ export interface DPage {
   /** Masthead corner: social networks (in order), the shared handle and the website. */
   social?: { networks: string[]; handle: string; website: string };
   /** The publisher's masthead banner for front pages (full width, natural shape) and the strip under it. */
-  mastheadBanner?: { url: string; widthPx: number; heightPx: number; stripMm: number } | null;
+  mastheadBanner?: { url: string; widthPx: number; heightPx: number; boxWidthMm?: number; boxHeightMm?: number; stripMm: number } | null;
   /** Original artwork of the design page (reference layer, designer only). */
   reference?: { title: string; url: string } | null;
   blocks: DBlock[];
