@@ -419,7 +419,7 @@ function BannerMasthead({ b, data }: { b: DBlock; data: DPage }) {
   const p = data.profile;
   const lang = data.issue.language;
   const hi = lang === 'hi';
-  // Exactly the publisher's banner box: 234 × 53.55 mm at the house width (in proportion otherwise).
+  // The publisher's banner box at its true shape: 234 × 77.84 mm at the house width (in proportion otherwise).
   const imgH = bn.boxWidthMm && bn.boxHeightMm ? (b.widthMm * bn.boxHeightMm) / bn.boxWidthMm : (b.widthMm * bn.heightPx) / bn.widthPx;
   const items = [
     data.issue.volumeNumber ? (hi ? `वर्ष ${data.issue.volumeNumber}` : `Vol. ${data.issue.volumeNumber}`) : null,
@@ -432,7 +432,7 @@ function BannerMasthead({ b, data }: { b: DBlock; data: DPage }) {
     <div className="flex h-full w-full flex-col" lang={lang} data-testid="masthead-banner" style={{ background: '#fff' }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={bn.url} alt="Trieagle Times" draggable={false} style={{ width: '100%', height: `${imgH}mm`, objectFit: 'contain', flex: 'none', display: 'block' }} />
-      <div className="flex items-center justify-between" style={{ height: `${bn.stripMm}mm`, flex: 'none', borderBottom: '0.5mm solid #0b2545', color: '#0b2545', padding: '0 1mm', fontFamily: fontStack(hi ? 'Mukta' : 'Arimo'), fontWeight: 700, fontSize: '9pt', whiteSpace: 'nowrap', overflow: 'hidden', gap: '3mm' }}>
+      <div className="flex items-center justify-between" style={{ height: `${bn.stripMm}mm`, flex: 'none', background: '#0b2545', color: '#ffffff', padding: '0 2.5mm', fontFamily: fontStack(hi ? 'Mukta' : 'Arimo'), fontWeight: 700, fontSize: '9.5pt', whiteSpace: 'nowrap', overflow: 'hidden', gap: '3mm' }}>
         <span>{items.join('  |  ')}</span>
         {p?.editorName && <span>{hi ? 'संपादक' : 'Editor'}: {p.editorName}</span>}
       </div>
