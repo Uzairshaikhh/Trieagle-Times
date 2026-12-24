@@ -324,6 +324,7 @@ function OfficialMasthead({ b, data }: { b: DBlock; data: DPage }) {
               )}
             </>
           )}
+          <SocialCorner b={b} data={data} align="left" size={3.6} />
         </div>
       </div>
       {stripH > 0 && (
@@ -376,7 +377,70 @@ function BlueFolio({ data }: { data: DPage }) {
   );
 }
 
+/**
+ * Top-right corner of the masthead: the paper's social logos with its handle, and its website
+ * (vector icons, so they print sharp). Shown by default; `props.showSocial: false` hides it.
+ */
+function SocialCorner({ b, data, align = 'right', size = 3.4 }: { b: DBlock; data: DPage; align?: 'left' | 'right'; size?: number }) {
+  const s = data.social;
+  if (!s || b.content?.props?.['showSocial'] === false) return null;
+  const hi = data.issue.language === 'hi';
+  const text = { fontFamily: fontStack(hi ? 'Mukta' : 'Inter'), fontWeight: 600, fontSize: `${(size * 0.78 * 72) / 25.4}pt`, lineHeight: 1, color: '#171717', whiteSpace: 'nowrap' } as React.CSSProperties;
+  const glyph = (k: string) => {
+    const i = pageIcon(k);
+    return i ? <svg key={k} viewBox="0 0 24 24" style={{ height: `${size}mm`, width: `${size}mm`, flex: 'none' }} role="img" aria-label={i.label}><path d={i.path} fill={i.brand} /></svg> : null;
+  };
+  const row = { display: 'flex', alignItems: 'center', gap: '0.9mm', justifyContent: align === 'right' ? 'flex-end' : 'flex-start' } as React.CSSProperties;
+  return (
+    <div data-testid="masthead-social" style={{ display: 'flex', flexDirection: 'column', gap: '0.9mm', alignItems: align === 'right' ? 'flex-end' : 'flex-start', marginTop: '1.4mm' }}>
+      {s.networks.length > 0 && (
+        <div style={row}>
+          {s.networks.map(glyph)}
+          <span style={{ ...text, marginLeft: '0.6mm' }}>{s.handle}</span>
+        </div>
+      )}
+      {s.website && (
+        <div style={row}>
+          {glyph('website')}
+          <span style={{ ...text, marginLeft: '0.6mm' }}>{s.website}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The publisher's masthead banner (their own design: logo, sections, RNI, tagline, website and social
+ * handles): full width at its natural shape — never stretched — with a thin strip under it for what a
+ * banner cannot carry: date, volume, issue number, pages, price and editor.
+ */
+function BannerMasthead({ b, data }: { b: DBlock; data: DPage }) {
+  const bn = data.mastheadBanner!;
+  const p = data.profile;
+  const lang = data.issue.language;
+  const hi = lang === 'hi';
+  const imgH = (b.widthMm * bn.heightPx) / bn.widthPx;
+  const items = [
+    data.issue.volumeNumber ? (hi ? `वर्ष ${data.issue.volumeNumber}` : `Vol. ${data.issue.volumeNumber}`) : null,
+    hi ? `अंक ${data.issue.issueNumber}` : `Issue ${data.issue.issueNumber}`,
+    [cityOf(data), periodLabel(data.issue.issueDate, data.issue.periodEnd, lang, { weekday: true })].filter(Boolean).join(', '),
+    hi ? `कुल पृष्ठ ${data.issue.pageCount}` : `Pages ${data.issue.pageCount}`,
+    p?.coverPrice ? `${hi ? 'मूल्य' : 'Price'} ${p.coverPrice}` : null,
+  ].filter(Boolean);
+  return (
+    <div className="flex h-full w-full flex-col" lang={lang} data-testid="masthead-banner" style={{ background: '#fff' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={bn.url} alt="Trieagle Times" draggable={false} style={{ width: '100%', height: `${imgH}mm`, objectFit: 'contain', flex: 'none', display: 'block' }} />
+      <div className="flex items-center justify-between" style={{ height: `${bn.stripMm}mm`, flex: 'none', borderBottom: '0.5mm solid #0b2545', color: '#0b2545', padding: '0 1mm', fontFamily: fontStack(hi ? 'Mukta' : 'Arimo'), fontWeight: 700, fontSize: '9.5pt', whiteSpace: 'nowrap', overflow: 'hidden', gap: '3mm' }}>
+        <span>{items.join('  |  ')}</span>
+        {p?.editorName && <span>{hi ? 'संपादक' : 'Editor'}: {p.editorName}</span>}
+      </div>
+    </div>
+  );
+}
+
 function Masthead({ b, data }: { b: DBlock; data: DPage }) {
+  if (data.mastheadBanner && b.content?.props?.['banner'] !== false) return <BannerMasthead b={b} data={data} />;
   if (b.content?.props?.['composition'] === 'trieagle-official') return <OfficialMasthead b={b} data={data} />;
   const p = data.profile;
   const lang = data.issue.language;
@@ -408,6 +472,7 @@ function Masthead({ b, data }: { b: DBlock; data: DPage }) {
               )}
             </div>
           )}
+          <SocialCorner b={b} data={data} />
         </div>
       </div>
       {p?.tagline && (

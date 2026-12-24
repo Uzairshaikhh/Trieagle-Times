@@ -8,7 +8,7 @@ export const ESSENTIAL_BLOCKS = new Set(['MASTHEAD', 'FOLIO', 'IMPRINT', 'CORREC
 export function blankPage(variant: VariantSpec, role: MaterializedPage['role']): MaterializedPage {
   const src = role === 'FRONT' ? 0 : role === 'BACK' ? variant.pages.length - 1 : Math.min(1, variant.pages.length - 1);
   const base = materializePage(variant, { ...variant.pages[src]!, role });
-  return { ...base, role, language: null, background: null, sectionLabel: null, blocks: base.blocks.filter((b) => ESSENTIAL_BLOCKS.has(b.type)).map((b) => ({ ...b, nextBlockId: null })) };
+  return withBanner({ ...base, role, language: null, background: null, sectionLabel: null, blocks: base.blocks.filter((b) => ESSENTIAL_BLOCKS.has(b.type)).map((b) => ({ ...b, nextBlockId: null })) });
 }
 
 /**
@@ -21,4 +21,50 @@ export function threadHead<T extends { id: string; type: string; nextBlockId: st
   const heads = texts.filter((t) => !texts.some((o) => o.nextBlockId === t.id));
   const paras = (b: T) => ((b.content as { paragraphs?: unknown[] } | null)?.paragraphs?.length ?? 0) > 0;
   return heads.find(paras) ?? heads.find((h) => h.nextBlockId) ?? heads.find((h) => !h.isHidden) ?? heads[0] ?? texts[0] ?? null;
+}
+
+/**
+ * The publisher's masthead banner (designed by the publisher, 2026-12-24): used on every front page,
+ * full width at its natural shape (never stretched), with a thin strip under it for the issue's date,
+ * number, pages and price. Served by the admin app (`/brand/masthead-banner.jpg`, 2172 × 724 px).
+ */
+export const MASTHEAD_BANNER = { path: '/brand/masthead-banner.jpg', widthPx: 2172, heightPx: 724, stripMm: 7, gapMm: 1.5 } as const;
+/** Off until the publisher's final banner image is in place (2026-12-24: a new version is coming). */
+export const MASTHEAD_BANNER_ON = false;
+
+type R = { id: string; type: string; xMm: number; yMm: number; widthMm: number; heightMm: number };
+
+/**
+ * Makes room for the banner: the masthead takes the banner's height (width ÷ aspect + strip), and
+ * everything below it keeps its arrangement, moved down and set into the remaining height in proportion
+ * (stories then refit in their spaces — type is never shrunk). Returns the new rectangles by id, or null
+ * when the page has no masthead or it already has the right height.
+ */
+export function bannerLayout<T extends R>(blocks: T[], page: { heightMm: number; margins: { bottom: number } }): Map<string, { xMm: number; yMm: number; widthMm: number; heightMm: number }> | null {
+  if (!MASTHEAD_BANNER_ON) return null;
+  const m = blocks.find((b) => b.type === 'MASTHEAD');
+  if (!m) return null;
+  const want = Math.round((m.widthMm * (MASTHEAD_BANNER.heightPx / MASTHEAD_BANNER.widthPx) + MASTHEAD_BANNER.stripMm + MASTHEAD_BANNER.gapMm) * 100) / 100;
+  if (Math.abs(want - m.heightMm) < 0.5) return null;
+  const oldBottom = m.yMm + m.heightMm;
+  const newBottom = m.yMm + want;
+  const limit = page.heightMm - page.margins.bottom;
+  const k = (limit - newBottom) / Math.max(1, limit - oldBottom);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const out = new Map<string, { xMm: number; yMm: number; widthMm: number; heightMm: number }>();
+  out.set(m.id, { xMm: m.xMm, yMm: m.yMm, widthMm: m.widthMm, heightMm: want });
+  for (const b of blocks) {
+    if (b.id === m.id || b.yMm < oldBottom - 0.5 || b.yMm >= limit) continue; // only what lies below the masthead, inside the type area
+    const y = newBottom + (b.yMm - oldBottom) * k;
+    const bottom = Math.min(limit, newBottom + (Math.min(limit, b.yMm + b.heightMm) - oldBottom) * k);
+    out.set(b.id, { xMm: b.xMm, yMm: r2(y), widthMm: b.widthMm, heightMm: r2(Math.max(2, bottom - y)) });
+  }
+  return out;
+}
+
+/** The same for a page about to be written from a design (new issues, a design applied to page 1). */
+export function withBanner(m: MaterializedPage): MaterializedPage {
+  const map = bannerLayout(m.blocks.map((b) => ({ ...b, id: b.id })), { heightMm: m.heightMm, margins: m.grid.margins });
+  if (!map) return m;
+  return { ...m, blocks: m.blocks.map((b) => (map.has(b.id) ? { ...b, ...map.get(b.id)! } : b)) };
 }

@@ -109,6 +109,23 @@ export function PageDesignPanel({ issueId, editionId, pageCount, run, busy, canS
           {keptMsg}
         </p>
       )}
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={busy}
+          data-testid="masthead-banner"
+          onClick={() =>
+            void run(async () => {
+              const r = await api<{ message: string }>(`/newspapers/${issueId}/masthead-banner`, { method: 'POST' });
+              setKeptMsg(r.message);
+            }, 'Masthead banner checked on page 1.')
+          }
+        >
+          Use the masthead banner on page 1
+        </Button>
+        <span className="text-[12px] text-ink-2">New issues get it automatically; this updates an issue made before.</span>
+      </div>
       <div className="mt-4 flex flex-wrap items-end gap-2">
         <label className="flex flex-col">
           Page

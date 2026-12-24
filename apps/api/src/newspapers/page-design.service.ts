@@ -7,7 +7,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TemplatesService } from '../templates/templates.service.js';
 import { NewspapersService } from './newspapers.service.js';
-import { ESSENTIAL_BLOCKS, threadHead } from './page-tools.js';
+import { ESSENTIAL_BLOCKS, bannerLayout, threadHead, withBanner } from './page-tools.js';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -201,7 +201,8 @@ export class PageDesignService {
   }
 
   /** Replaces one page's blocks with a materialised design page. Placed stories on that page are taken off it. */
-  private async writePage(tx: Tx, page: { id: string; pageNumber: number; widthMm: number; heightMm: number }, m: MaterializedPage, pageTemplateId: string | null, language: 'en' | 'hi' | null, resize = false) {
+  private async writePage(tx: Tx, page: { id: string; pageNumber: number; widthMm: number; heightMm: number }, m0: MaterializedPage, pageTemplateId: string | null, language: 'en' | 'hi' | null, resize = false) {
+    const m = withBanner(m0);
     const otherSize = Math.abs(m.widthMm - page.widthMm) > 0.5 || Math.abs(m.heightMm - page.heightMm) > 0.5;
     if (otherSize && !resize)
       throw new BadRequestException({ message: `This design is ${m.widthMm} × ${m.heightMm} mm but the issue's pages are ${page.widthMm} × ${page.heightMm} mm. All pages of an issue must have the same size — use “Apply to all pages” to give the whole issue the new size.`, code: 'TRIM_MISMATCH' });
@@ -252,6 +253,25 @@ export class PageDesignService {
     });
     await this.audit.log({ action: 'issue.page.blank', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { page: pageNumber, removed: gone.length, stories } });
     return { pageNumber, removed: gone.length, storiesTakenOff: stories, kept: page.blocks.filter((b) => ESSENTIAL_BLOCKS.has(b.type)).map((b) => b.type) };
+  }
+
+  /**
+   * Gives an existing issue's front page the publisher's masthead banner: the masthead takes the banner's
+   * height and everything below moves down in proportion (stories refit; type is never shrunk).
+   */
+  async applyBanner(id: string, u: AuthenticatedUser) {
+    await this.issue(id, u);
+    const page = await this.prisma.newspaperPage.findUnique({ where: { newspaperId_pageNumber: { newspaperId: id, pageNumber: 1 } }, include: { blocks: true } });
+    if (!page) throw new NotFoundException({ message: 'Page 1 not found', code: 'PAGE_NOT_FOUND' });
+    const grid = obj(page.grid) as { margins?: { bottom?: number } };
+    const map = bannerLayout(page.blocks, { heightMm: page.heightMm, margins: { bottom: Number(grid.margins?.bottom ?? 12) } });
+    if (!map) return { changed: false, message: page.blocks.some((b) => b.type === 'MASTHEAD') ? 'Page 1 already has the masthead banner.' : 'Page 1 has no masthead.' };
+    await this.prisma.$transaction(async (tx) => {
+      for (const [bid, r] of map) await tx.pageBlock.update({ where: { id: bid }, data: r });
+      await tx.newspaperPage.update({ where: { id: page.id }, data: { revision: { increment: 1 } } });
+    });
+    await this.audit.log({ action: 'issue.masthead.banner', actorId: u.id, entityType: 'Newspaper', entityId: id, metadata: { moved: map.size } });
+    return { changed: true, message: 'Page 1 now has the masthead banner; the rest of the page moved down to make room. Open page 1 so Auto mode refits its stories.' };
   }
 
   /** Front page must keep a visible masthead (the registered title). */

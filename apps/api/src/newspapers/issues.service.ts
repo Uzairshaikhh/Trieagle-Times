@@ -3,7 +3,7 @@ import { generateScheduledIssues, type Prisma } from '@trieagle/database';
 import { ISSUE_MAX_PAGES, canEditIssue, checkIssueTransition, issueActionsFor, periodLabel, type IssueStatusKey } from '@trieagle/shared';
 import { nextDocumentNumber } from '../commercial/sequence.js';
 import { materializePage, variantSpecSchema, type MaterializedPage } from '@trieagle/template-schema';
-import { ESSENTIAL_BLOCKS, blankPage, threadHead } from './page-tools.js';
+import { ESSENTIAL_BLOCKS, blankPage, threadHead, withBanner } from './page-tools.js';
 import { extraPhotosOf } from './extra-photos.js';
 import { bodyToParagraphs } from '@trieagle/validation';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -382,7 +382,8 @@ export class IssuesService {
   }
 
   /** Writes a materialised page as page `pageNumber` (blocks first, then thread links). */
-  private async createPage(tx: Prisma.TransactionClient, id: string, pageNumber: number, p: MaterializedPage, pageTemplateId: string | null, label: string | null) {
+  private async createPage(tx: Prisma.TransactionClient, id: string, pageNumber: number, p0: MaterializedPage, pageTemplateId: string | null, label: string | null) {
+    const p = withBanner(p0);
     const page = await tx.newspaperPage.create({ data: { newspaperId: id, pageNumber, role: p.role, language: p.language, label, pageTemplateId, widthMm: p.widthMm, heightMm: p.heightMm, bleedMm: p.bleedMm, grid: p.grid as unknown as Prisma.InputJsonValue, background: p.background } });
     if (p.blocks.length) await tx.pageBlock.createMany({ data: p.blocks.map((b) => ({ id: b.id, pageId: page.id, type: b.type, name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm, zIndex: b.zIndex, isProtected: b.isProtected, protectedReason: b.protectedReason, style: b.style as unknown as Prisma.InputJsonValue, content: b.content as unknown as Prisma.InputJsonValue })) });
     for (const b of p.blocks.filter((x) => x.nextBlockId)) await tx.pageBlock.update({ where: { id: b.id }, data: { nextBlockId: b.nextBlockId } });
@@ -538,7 +539,14 @@ export class IssuesService {
     const pageTpl = page.pageTemplateId ? await this.prisma.pageTemplate.findUnique({ where: { id: page.pageTemplateId }, include: { templateVersion: true } }) : null;
     const variant = pageTpl ? variantSpecSchema.safeParse(pageTpl.templateVersion.spec).data : undefined;
     const spec = variant?.pages[pageTpl!.pageIndex];
-    if (variant && spec) design = materializePage(variant, spec).blocks.map((b) => ({ name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm }));
+    if (variant && spec) {
+      const m0 = materializePage(variant, spec);
+      // When this page carries the masthead banner, the design's boxes moved down with it (same rule as on the page).
+      const mast = page.blocks.find((b) => b.type === 'MASTHEAD');
+      const m0Mast = m0.blocks.find((b) => b.type === 'MASTHEAD');
+      const banner = mast && m0Mast && Math.abs(mast.heightMm - m0Mast.heightMm) > 0.5 ? withBanner(m0) : m0;
+      design = banner.blocks.map((b) => ({ name: b.name, xMm: b.xMm, yMm: b.yMm, widthMm: b.widthMm, heightMm: b.heightMm }));
+    }
     const since = new Date(Math.min(n.issueDate.getTime(), Date.now()) - 3 * 86_400_000);
     const until = n.periodEnd ? new Date(n.periodEnd.getTime() + 86_400_000) : null;
     const here = new Map<string, { group: string; priority: number }>();

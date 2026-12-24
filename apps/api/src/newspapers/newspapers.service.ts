@@ -8,7 +8,7 @@ import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { blankPage, threadHead } from './page-tools.js';
+import { MASTHEAD_BANNER, MASTHEAD_BANNER_ON, blankPage, threadHead, withBanner } from './page-tools.js';
 import { extraPhotosOf } from './extra-photos.js';
 import { pageOpSchema, type CreateIssueDto, type PageOp, type WriteStoryDto } from './newspapers.dto.js';
 
@@ -125,7 +125,7 @@ export class NewspapersService {
       if (idx === null) return blankPage(variant, role ?? 'INSIDE');
       const spec = variant.pages[idx]!;
       const r = role ?? (want !== L && spec.role === 'BACK' ? 'INSIDE' : spec.role);
-      return materializePage(variant, { ...spec, role: r });
+      return withBanner(materializePage(variant, { ...spec, role: r }));
     });
     const issue = await this.prisma.$transaction(async (tx) => {
       const n = await tx.newspaper.create({
@@ -189,6 +189,25 @@ export class NewspapersService {
     return p;
   }
 
+  /**
+   * Social handles and website for the masthead's top-right corner: the networks saved in Settings →
+   * Social links (Instagram, Facebook, YouTube… in that order), the handle read from those links, and
+   * the site's domain. Until links are saved, the paper's own: @trieagletimes and trieagletimes.com.
+   */
+  private async mastheadSocial() {
+    const row = await this.prisma.systemSetting.findUnique({ where: { key: 'site.social' } }).catch(() => null);
+    const links = (row?.value ?? {}) as Partial<Record<string, string>>;
+    const order = ['instagram', 'facebook', 'youtube', 'x', 'threads', 'telegram', 'whatsapp'];
+    const saved = order.filter((k) => typeof links[k] === 'string' && links[k]);
+    const handleOf = (url?: string) => {
+      const m = url ? /^https:\/\/[^/]+\/(?:@)?([A-Za-z0-9._]{2,40})\/?$/.exec(url) : null;
+      return m ? `@${m[1]}` : null;
+    };
+    const handle = handleOf(links['instagram']) ?? saved.map((k) => handleOf(links[k])).find(Boolean) ?? '@trieagletimes';
+    const website = (process.env['SITE_DOMAIN'] ?? '').replace(/^www\./, '') || 'trieagletimes.com';
+    return { networks: saved.length ? saved.filter((k) => ['instagram', 'facebook', 'youtube', 'x', 'threads'].includes(k)).slice(0, 4) : ['instagram', 'facebook', 'youtube'], handle, website };
+  }
+
   /** Page with blocks, the template's palette and typography, and placement freshness. */
   async page(newspaperId: string, pageNumber: number, rendition: 'web' | 'print' = 'web', u?: AuthenticatedUser) {
     const n = await this.issueFor(newspaperId);
@@ -213,6 +232,8 @@ export class NewspapersService {
       palette: variant?.palette ?? {},
       typography: variant?.typography ?? {},
       profile: pub,
+      social: await this.mastheadSocial(),
+      mastheadBanner: MASTHEAD_BANNER_ON ? { url: MASTHEAD_BANNER.path, widthPx: MASTHEAD_BANNER.widthPx, heightPx: MASTHEAD_BANNER.heightPx, stripMm: MASTHEAD_BANNER.stripMm } : null,
       reference: ref?.mediaId ? { title: ref.title, url: this.storage.signFilePath(ref.mediaId, 'web', SCREEN_URL_TTL) } : null,
       blocks: blocks.map((b) => {
         const out = this.blockOut(b, arts, rendition);

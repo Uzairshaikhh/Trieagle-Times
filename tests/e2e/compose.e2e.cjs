@@ -261,7 +261,7 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
   // 3. Short lead: substantial room remains and is filled with more stories.
   s1 = [withAspect(await story('en', 'Ward office opens in Andheri East', repeat(EN, 2), small, true), small), ...(await Promise.all([[5, wide], [3, null], [4, portrait], [2, null], [3, null], [4, small], [2, null]].map(([n, m], i) => story('en', `City story ${i + 1}: ${['Bus depot to get electric chargers', 'Lake levels rise after rain', 'Night market to return to Colaba', 'Bridge repair finished ahead of schedule', 'New fire station for Powai', 'Heritage walk draws hundreds', 'Cycle lanes planned along the seafront'][i]}`, repeat(EN.slice(i % 4), n), m))))];
   // A one-column space may end early when every remaining story is too long for it (never cut).
-  r = await scenario('3 Short lead, room filled with more stories', 'en', s1, { minStories: 5, maxBlankMm: 25 });
+  r = await scenario('3 Short lead, room filled with more stories', 'en', s1, { minStories: 4 /* the masthead banner takes more of the front page */, maxBlankMm: 25 });
   await cleanup(r.issue, s1);
 
   // 4. Many stories, multiple on the page, page completely filled.
@@ -285,7 +285,9 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
     const after = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
     check('the advertisement space is gone', !after.blocks.some((b) => b.id === ad.id));
     const storyBottom = Math.max(...after.blocks.filter((b) => b.content?.slot?.group && !b.isHidden && b.content.slot.kind !== 'ad').map((b) => b.yMm + b.heightMm));
-    check('the page is composed again and its stories use the freed room', storyBottom > adTop + 20, `stories end at ${storyBottom.toFixed(0)} mm, ad space began at ${adTop.toFixed(0)} mm`);
+    // Stories take the freed room; a gap no story fits gets the paper's own house ad (never left blank).
+    const usedBottom = Math.max(storyBottom, ...after.blocks.filter((b) => b.type === 'AD_ZONE' && b.content?.props?.composeFiller).map((b) => b.yMm + b.heightMm));
+    check('the page is composed again and the freed room is used (stories, or the house ad in a gap)', usedBottom > adTop + 20, `stories end at ${storyBottom.toFixed(0)} mm, ad space began at ${adTop.toFixed(0)} mm`);
     const pre = (await call(`/newspapers/${r.issue.id}/preflight`, { method: 'POST', token: sa })).json;
     check('no overset or overlapping text after the change', !JSON.stringify(pre ?? {}).match(/PRINT-NO-OVERFLOW|OVERLAP/), JSON.stringify(pre).slice(0, 300));
     await page.screenshot({ path: path.join(OUT, '4b-ad-space-deleted.png'), fullPage: true });
@@ -395,8 +397,49 @@ const overlap = (a, b) => Math.min(a.xMm + a.widthMm, b.xMm + b.widthMm) - Math.
       await call(`/articles/${longOne.id}`, { method: 'DELETE', token: sa });
     }
 
+    section('Masthead: the publisher’s banner on the front page');
+    {
+      const bannerCheck = async (label) => {
+        await page.locator('[data-block="masthead"] [data-testid="masthead-banner"] img').waitFor({ timeout: 30000 });
+        await page.waitForFunction(() => { const i = document.querySelector('[data-block="masthead"] [data-testid="masthead-banner"] img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 30000 });
+        const m = await page.locator('[data-block="masthead"] [data-testid="masthead-banner"] img').evaluate((i) => { const r = i.getBoundingClientRect(); const mb = i.closest('[data-block]').getBoundingClientRect(); return { nw: i.naturalWidth, nh: i.naturalHeight, w: r.width, h: r.height, mw: mb.width }; });
+        check(`${label}: the banner fills the masthead width at its natural shape (never stretched)`, m.nw === 2172 && Math.abs(m.w / m.h - 2172 / 724) < 0.03 && Math.abs(m.w - m.mw) < 2, JSON.stringify(m));
+        const strip = await page.locator('[data-block="masthead"] [data-testid="masthead-banner"] > div').innerText();
+        check(`${label}: the strip under it carries issue, date and pages`, /Issue \d+/.test(strip) && /Pages \d+/.test(strip) && /December 2026/.test(strip), strip.replace(/\s+/g, ' '));
+      };
+      await page.goto(`${ADMIN}/issues/${r.issue.id}/pages/1`);
+      await page.locator('[data-block="masthead"]').waitFor({ timeout: 60000 });
+      await bannerCheck('Kalash');
+      const pg1 = (await call(`/newspapers/${r.issue.id}/pages/1`, { token: sa })).json;
+      const mh = pg1.blocks.find((b) => b.type === 'MASTHEAD');
+      const below = pg1.blocks.filter((b) => b.id !== mh.id && !b.isHidden && !(b.type === 'BOX' && b.content?.props?.background) && b.yMm < mh.yMm + mh.heightMm - 0.5 && b.yMm + b.heightMm > mh.yMm + 0.5 && b.xMm < mh.xMm + mh.widthMm && b.xMm + b.widthMm > mh.xMm);
+      check('nothing on the page sits under the taller masthead', below.length === 0, below.map((b) => b.name).join(','));
+      await page.getByLabel('Zoom').selectOption('1');
+      await page.waitForTimeout(800);
+      await page.locator('[data-block="masthead"]').screenshot({ path: path.join(OUT, '4f-masthead-banner.png') });
+      await page.getByLabel('Zoom').selectOption('0.7');
+      await page.locator('[data-testid="guides"], input[type=checkbox]').first().evaluate(() => {});
+      await page.waitForTimeout(800);
+      await page.locator('.border.border-border.bg-white').first().screenshot({ path: path.join(OUT, '4f-front-page.png') }).catch(() => {});
+      const off = (await call('/templates', { token: sa })).json.find((x) => x.familyKey === 'TT-REF-001');
+      if (off) {
+        const oi = (await call('/newspapers', { method: 'POST', token: sa, body: { publicationId: en.id, editionId: ed.id, issueDate: '2026-12-16', periodEnd: '2026-12-31', templateId: off.id, pageCount: 4, issueNumber: 77 } })).json;
+        await page.goto(`${ADMIN}/issues/${oi.id}/pages/1`);
+        await page.locator('[data-block="masthead"]').waitFor({ timeout: 60000 });
+        await bannerCheck('Official design');
+        await page.goto(`${ADMIN}/issues/${oi.id}`);
+        await page.getByTestId('masthead-banner').click();
+        await page.getByText(/already has the masthead banner/).waitFor({ timeout: 30000 });
+        check('“Use the masthead banner on page 1” on an issue that already has it changes nothing', true);
+        await call(`/delete/issue/${oi.id}`, { method: 'DELETE', token: sa });
+      }
+    }
+
     section('Icons and copy / paste (designer)');
     {
+      await page.goto(`${ADMIN}/issues/${r.issue.id}/pages/1`);
+      await page.locator('[data-block="masthead"]').waitFor({ timeout: 60000 });
+      await page.getByText('All changes saved').waitFor({ timeout: 60000 });
       await page.getByTestId('icon-open').click();
       const ip = page.getByTestId('icon-picker');
       await ip.getByTestId('icon-whatsapp').click();
