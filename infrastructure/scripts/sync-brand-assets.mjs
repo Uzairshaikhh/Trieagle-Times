@@ -11,7 +11,8 @@ const files = [
   ['brand/derived/trieagle-times-logo.transparent.webp', 'trieagle-times-logo.webp'],
   ['brand/derived/trieagle-times-logo.white.png', 'trieagle-times-logo-white-bg.png'],
   ['brand/masters/trieagle-times-masthead.reference.png', 'masthead-reference.png'],
-  // The publisher's masthead banner for front pages (master kept untouched; JPEG q92 4:4:4 for pages and print).
+  // The publisher's masthead banner for front pages: master = their file 3.0.png untouched; derived = its sharp
+  // design (x 430–2330, 1900 × 632 px) as JPEG q92 4:4:4, drawn at its true shape on the page.
   ['brand/derived/masthead-banner.jpg', 'masthead-banner.jpg'],
 ];
 for (const app of ['web', 'admin']) {

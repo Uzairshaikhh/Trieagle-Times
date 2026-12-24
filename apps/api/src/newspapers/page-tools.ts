@@ -29,10 +29,12 @@ export function threadHead<T extends { id: string; type: string; nextBlockId: st
  * number, pages and price. Served by the admin app (`/brand/masthead-banner.jpg`, 2764 × 632 px).
  */
 /** The banner box on a 234 mm masthead is exactly 234 × 53.55 mm (publisher's size, 2764 × 632 px at 300 dpi); the date line is 6 mm. */
-export const MASTHEAD_BANNER = { path: '/brand/masthead-banner.jpg', widthPx: 2764, heightPx: 632, boxWidthMm: 234, boxHeightMm: 53.55, stripMm: 6, gapMm: 1.5 } as const;
+// Banner art: the sharp design of the publisher's file 3.0.png (pixels 430–2330 of 2764; the blurred filler at
+// both sides is left out), 1900 × 632 px — drawn at its true shape (~161 × 53.55 mm, centred) in the box.
+export const MASTHEAD_BANNER = { path: '/brand/masthead-banner.jpg', widthPx: 1900, heightPx: 632, boxWidthMm: 234, boxHeightMm: 53.55, stripMm: 6, gapMm: 1.5 } as const;
 /** Height of the banner box for a masthead `w` mm wide (53.55 mm at the house width of 234 mm). */
 export const bannerHeightMm = (w: number) => Math.round(((w * MASTHEAD_BANNER.boxHeightMm) / MASTHEAD_BANNER.boxWidthMm) * 100) / 100;
-/** The publisher's final banner (2026-12-24, 2764 × 632 px) is in place. */
+/** The publisher's banner (2026-12-24, from 3.0.png) is in place. */
 export const MASTHEAD_BANNER_ON = true;
 
 type R = { id: string; type: string; xMm: number; yMm: number; widthMm: number; heightMm: number };
@@ -49,18 +51,66 @@ export function bannerLayout<T extends R>(blocks: T[], page: { heightMm: number;
   if (!m) return null;
   const want = Math.round((bannerHeightMm(m.widthMm) + MASTHEAD_BANNER.stripMm + MASTHEAD_BANNER.gapMm) * 100) / 100;
   if (Math.abs(want - m.heightMm) < 0.5) return null;
+  return moveBelow(blocks, m, want, page.heightMm - page.margins.bottom);
+}
+
+/**
+ * Elements that keep their exact size when the room under the masthead changes: headlines, labels,
+ * captions, bylines, rules, icons and advertisement spaces. Story text frames, photos and other boxes
+ * give up (or take) the room instead — text that then does not fit is reported, never printed over.
+ */
+const FIXED_SIZE = new Set(['HEADLINE', 'SUBHEADLINE', 'KICKER', 'BYLINE', 'CAPTION', 'SECTION_LABEL', 'PULL_QUOTE', 'RULE', 'AD_ZONE', 'FOLIO', 'IMPRINT', 'CORRECTIONS', 'BREAKING_STRIP']);
+
+/**
+ * Gives the masthead height `want` and moves everything below it: a vertical map in which the bands
+ * covered by fixed-size elements keep their length and the rest stretches or shrinks to absorb the
+ * difference (falls back to an even scale when nothing can give room).
+ */
+function moveBelow<T extends R>(blocks: T[], m: T, want: number, limit: number) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
   const oldBottom = m.yMm + m.heightMm;
   const newBottom = m.yMm + want;
-  const limit = page.heightMm - page.margins.bottom;
-  const k = (limit - newBottom) / Math.max(1, limit - oldBottom);
-  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const below = blocks.filter((b) => b.id !== m.id && b.yMm >= oldBottom - 0.5 && b.yMm < limit);
+  // Bands (y-intervals, clipped to the type area) that must keep their length.
+  const fixed = below
+    .filter((b) => FIXED_SIZE.has(b.type) || (b.type === 'BOX' && !(b as unknown as { content?: { props?: { background?: boolean } } }).content?.props?.background))
+    .map((b) => [Math.max(oldBottom, b.yMm), Math.min(limit, b.yMm + b.heightMm)] as [number, number])
+    .filter(([a, c]) => c > a)
+    .sort((p, q) => p[0] - q[0]);
+  const bands: [number, number][] = [];
+  for (const [a, c] of fixed) {
+    const last = bands[bands.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], c);
+    else bands.push([a, c]);
+  }
+  const L = limit - oldBottom;
+  const F = bands.reduce((t, [a, c]) => t + (c - a), 0);
+  const S = L - F;
+  const target = limit - newBottom;
+  const k = S > 1 && target - F > 0 ? (target - F) / S : null; // slope outside fixed bands
+  const kAll = target / Math.max(1, L);
+  /** Where a point `y` (below the old masthead) lands. */
+  const at = (y: number) => {
+    if (y <= oldBottom) return newBottom - (oldBottom - y);
+    if (k === null) return newBottom + (Math.min(y, limit) - oldBottom) * kAll + Math.max(0, y - limit);
+    let out = newBottom;
+    let cur = oldBottom;
+    for (const [a, c] of bands) {
+      if (y <= a) break;
+      out += (Math.min(y, a) - cur) * k; // free stretch before this band
+      out += Math.min(y, c) - a; // the band keeps its length
+      cur = c;
+      if (y <= c) return out;
+    }
+    return out + (Math.min(y, limit) - cur) * k + Math.max(0, y - limit);
+  };
   const out = new Map<string, { xMm: number; yMm: number; widthMm: number; heightMm: number }>();
   out.set(m.id, { xMm: m.xMm, yMm: m.yMm, widthMm: m.widthMm, heightMm: want });
-  for (const b of blocks) {
-    if (b.id === m.id || b.yMm < oldBottom - 0.5 || b.yMm >= limit) continue; // only what lies below the masthead, inside the type area
-    const y = newBottom + (b.yMm - oldBottom) * k;
-    const bottom = Math.min(limit, newBottom + (Math.min(limit, b.yMm + b.heightMm) - oldBottom) * k);
-    out.set(b.id, { xMm: b.xMm, yMm: r2(y), widthMm: b.widthMm, heightMm: r2(Math.max(2, bottom - y)) });
+  for (const b of below) {
+    const y = at(b.yMm);
+    const keep = FIXED_SIZE.has(b.type);
+    const h = keep ? b.heightMm : at(b.yMm + b.heightMm) - y;
+    out.set(b.id, { xMm: b.xMm, yMm: r2(y), widthMm: b.widthMm, heightMm: r2(Math.max(2, Math.min(h, limit - y))) });
   }
   return out;
 }
