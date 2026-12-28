@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { Button, cx } from '@trieagle/ui';
 import { PageHeader } from './PageHeader';
 import { LangBadge, Notice, Pagination, STATUS_LABEL, StatusBadge, td, th } from './Kit';
-import { fmtDateTime, useApi } from '@/lib/use-api';
+import { errorMessage, fmtDateTime, useApi } from '@/lib/use-api';
+import { api } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth-context';
 
 interface Row {
@@ -59,7 +60,26 @@ export function ArticleList({ mine = false }: { mine?: boolean }) {
     if (from) params.set('from', from);
     if (to) params.set('to', to);
   }
-  const { data, error, loading } = useApi<ListResponse>(`/articles?${params}`);
+  const { data, error, loading, reload } = useApi<ListResponse>(`/articles?${params}`);
+  const superAdmin = can('roles.manage');
+  // Drafts and rejected stories (never published) can be deleted by editors with the right; the Super Admin may delete any story.
+  const deletable = (a: Row) => superAdmin || (can('articles.delete') && ['DRAFT', 'REJECTED'].includes(a.status) && !a.publishedAt);
+  const [delErr, setDelErr] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const removeRow = async (a: Row) => {
+    const draft = ['DRAFT', 'REJECTED'].includes(a.status);
+    if (!window.confirm(`Delete ${draft ? 'the draft' : 'the story'} “${a.headline}” permanently?${a.status === 'PUBLISHED' ? '\n\nIt disappears from the website at once (with its automatic Hindi version).' : ''}\n\nThis cannot be undone.`)) return;
+    setDeleting(a.id);
+    setDelErr(null);
+    try {
+      await api(`/articles/${a.id}`, { method: 'DELETE' });
+      await reload();
+    } catch (e) {
+      setDelErr(`“${a.headline}”: ${errorMessage(e)}`);
+    } finally {
+      setDeleting(null);
+    }
+  };
   const { data: cats } = useApi<Cat[]>(can('categories.read') ? '/categories' : null);
   const total = data ? Object.values(data.statusCounts).reduce((a, b) => a + b, 0) : 0;
   const reset = (fn: () => void) => {
@@ -133,7 +153,7 @@ export function ArticleList({ mine = false }: { mine?: boolean }) {
           </select>
         )}
       </div>
-      <Notice>{error}</Notice>
+      <Notice>{error ?? delErr}</Notice>
       <table className="w-full border-collapse bg-paper">
         <thead>
           <tr>
@@ -142,6 +162,7 @@ export function ArticleList({ mine = false }: { mine?: boolean }) {
             <th className={th}>Section</th>
             <th className={th}>{mine ? 'Words' : 'Author'}</th>
             <th className={th}>Updated</th>
+            <th className={th}><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody className={cx(loading && 'opacity-60')}>
@@ -169,6 +190,13 @@ export function ArticleList({ mine = false }: { mine?: boolean }) {
               <td className={td}>{a.category.translations.find((t) => t.language === 'en')?.name ?? a.category.slug}</td>
               <td className={cx(td, 'text-ink-2')}>{mine ? a.wordCount : a.author.displayName}</td>
               <td className={cx(td, 'whitespace-nowrap text-ink-2 tabular-nums')}>{fmtDateTime(a.updatedAt)}</td>
+              <td className={cx(td, 'whitespace-nowrap text-right')}>
+                {deletable(a) && (
+                  <Button size="sm" variant="ghost" className="text-danger" disabled={deleting === a.id} onClick={() => void removeRow(a)} data-testid={`delete-article-${a.id}`} aria-label={`Delete “${a.headline}”`}>
+                    {deleting === a.id ? 'Deleting…' : ['DRAFT', 'REJECTED'].includes(a.status) ? 'Delete draft' : 'Delete'}
+                  </Button>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

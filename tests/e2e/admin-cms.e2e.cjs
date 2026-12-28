@@ -268,6 +268,29 @@ async function uiLogin(page, email, password, secret) {
   await s.screenshot({ path: path.join(OUT, 'articles.png'), fullPage: true });
   check('article list shows the published story', true);
 
+  // ── Deleting a draft straight from the article list ─────────
+  {
+    const cats = (await call('/categories', { token: edAuth.token })).json;
+    const d = (await call('/articles', { method: 'POST', token: edAuth.token, body: { language: 'en', headline: 'Draft to be deleted from the list', categoryId: cats[0].id } })).json;
+    // Editors have no delete right (Super Admin / Admin only): no delete buttons for them.
+    const ep = await newPage(edCtx);
+    await ep.goto(ADMIN + '/articles');
+    await ep.getByText('Draft to be deleted from the list').waitFor();
+    check('an editor (no delete right) sees no delete buttons', (await ep.locator('[data-testid^="delete-article-"]').count()) === 0);
+    await ep.close();
+    // The Super Admin deletes the draft from the list.
+    const sp = await newPage(saCtx);
+    await sp.goto(ADMIN + '/articles');
+    await sp.getByText('Draft to be deleted from the list').waitFor();
+    const delBtn = sp.getByTestId(`delete-article-${d.id}`);
+    check('a draft has “Delete draft” in the article list', (await delBtn.innerText()) === 'Delete draft');
+    sp.once('dialog', (dlg) => dlg.accept());
+    await delBtn.click();
+    await sp.getByText('Draft to be deleted from the list').waitFor({ state: 'detached', timeout: 15000 });
+    check('the draft is deleted and leaves the list', (await call(`/articles/${d.id}`, { token: sa.token })).status === 404);
+    await sp.close();
+  }
+
   check('no client-side JavaScript errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   console.log(`\nScreenshots: ${OUT}`);
   console.log(`${pass} passed, ${fail} failed`);
