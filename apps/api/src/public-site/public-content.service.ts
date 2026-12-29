@@ -154,6 +154,8 @@ export class PublicContentService {
       sources,
       width: v.widthPx,
       height: v.heightPx,
+      // Smaller copies for tiles: a 168 px short or a 400 px card no longer downloads the 1024 px picture.
+      thumbnailSrcset: poster ? [640, 828, 1024].map((w) => `${this.storage.signFilePath(poster, `w${w}`, PUBLIC_URL_TTL)} ${w}w`).join(', ') : null,
       thumbnail: poster ? this.storage.signFilePath(poster, 'w1024', PUBLIC_URL_TTL) : (v.thumbnailUrl ?? (v.provider === 'YOUTUBE' && v.externalId ? youTubeThumbnail(v.externalId) : null)),
       durationSec: v.durationSec,
       publishedAt: v.publishedAt?.toISOString() ?? null,

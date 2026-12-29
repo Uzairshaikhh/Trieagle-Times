@@ -2,6 +2,11 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Speed check (2026-12-29): live
+- Measured live (simulated slow 4G phone): homepage shows in 0.6 s (LCP 0.58 s), e-paper in 1.0 s, layout shift 0. Server answers in about 0.2 s.
+- Video and short tiles now get `thumbnailSrcset` (640/828/1024 px copies) with fitting `sizes` (`public-content.service.ts`, `Blocks.tsx`, `ShortsFeed.tsx`), so a 168 px short no longer downloads the 1024 px picture (~280 KB each, 12 on the homepage).
+- English e-paper language tabs use the device font for the Hindi label (`tt-sysfont`), saving a 100 KB Hindi font download on English e-paper pages.
+
 ## Delete draft articles (2026-12-28): live
 - Articles and My Stories lists have a "Delete draft" button on each draft or rejected story that has never been published (`ArticleList.tsx`, `data-testid="delete-article-{id}"`). It asks first, then calls `DELETE /articles/:id`; the automatic Hindi version goes with it. The Super Admin also sees "Delete" on other stories. Users without `articles.delete` (editors, reporters) see no button. A story placed on a newspaper page must be taken off the page first; the list shows the reason. Tests: `admin-cms.e2e` 37/37.
 

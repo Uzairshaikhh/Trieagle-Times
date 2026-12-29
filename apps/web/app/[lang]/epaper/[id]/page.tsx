@@ -37,7 +37,7 @@ export default async function EpaperIssuePage({ params }: { params: Promise<{ la
           <nav aria-label={hi ? 'ब्रेडक्रम्ब' : 'Breadcrumb'}><Link href={`/${lang}/epaper`} className="hover:text-brand-red-fg">{t(lang).ui.epaper}</Link> › {e.edition.name}</nav>
           <div className="flex gap-3">
             <Link href={`/${lang}/epaper`} className="font-semibold hover:text-brand-red-fg">{hi ? 'अन्य संस्करण' : 'Other editions'}</Link>
-            <Link href={`/${hi ? 'en' : 'hi'}/epaper`} lang={hi ? 'en' : 'hi'} className="font-semibold hover:text-brand-red-fg">{hi ? 'English E-Paper' : 'हिंदी ई-पेपर'}</Link>
+            <Link href={`/${hi ? 'en' : 'hi'}/epaper`} lang={hi ? 'en' : 'hi'} className={`font-semibold hover:text-brand-red-fg ${hi ? '' : 'tt-sysfont'}`}>{hi ? 'English E-Paper' : 'हिंदी ई-पेपर'}</Link>
           </div>
         </div>
         <h1 className="font-serif text-[26px] font-bold leading-tight sm:text-[30px]">{e.edition.name} · {dateLabel(e, lang)}</h1>

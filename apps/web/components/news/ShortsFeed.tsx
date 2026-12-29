@@ -244,7 +244,7 @@ export function ShortsFeed({ initial, lang, pages }: { initial: VideoCard[]; lan
                     <span className="relative block h-[96px] w-[54px] shrink-0 overflow-hidden rounded-md bg-shade">
                       {x.thumbnail && (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={x.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+                        <img src={x.thumbnail} srcSet={x.thumbnailSrcset ?? undefined} sizes="54px" alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition group-hover:scale-105" />
                       )}
                     </span>
                     <span className="min-w-0">

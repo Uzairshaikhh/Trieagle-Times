@@ -67,6 +67,7 @@ export interface VideoCard {
   width: number | null;
   height: number | null;
   thumbnail: string | null;
+  thumbnailSrcset?: string | null;
   durationSec: number | null;
   publishedAt: string | null;
   views: number;

@@ -108,7 +108,7 @@ export function VideoTile({ v, large, tone = 'light' }: { v: VideoCard; large?: 
   return (
     <Link href={v.path} className="group block">
       <span className="relative block overflow-hidden bg-shade" style={{ aspectRatio: '16/9' }}>
-        {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-opacity group-hover:opacity-90" />}
+        {v.thumbnail && <img src={v.thumbnail} srcSet={v.thumbnailSrcset ?? undefined} sizes={large ? '(min-width:1024px) 760px, 100vw' : '(min-width:1024px) 400px, (min-width:640px) 50vw, 100vw'} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-opacity group-hover:opacity-90" />}
         <PlayBadge d={duration(v.durationSec)} />
       </span>
       <h3 className={cx('mt-2 font-serif font-semibold group-hover:underline', large ? 'text-[22px] leading-snug' : 'text-[15.5px] leading-snug', tone === 'dark' ? 'text-white' : 'text-ink')}>{v.title}</h3>
@@ -120,7 +120,7 @@ export function ShortTile({ v }: { v: VideoCard }) {
   return (
     <Link href={`/${v.path.split('/')[1]}/shorts?start=${encodeURIComponent(v.slug)}`} className="group block w-[150px] shrink-0 snap-start sm:w-[168px]">
       <span className="relative block overflow-hidden bg-shade" style={{ aspectRatio: '9/16' }}>
-        {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
+        {v.thumbnail && <img src={v.thumbnail} srcSet={v.thumbnailSrcset ?? undefined} sizes="168px" alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />}
         <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/90 to-transparent p-2.5 pt-10">
           <span className="line-clamp-3 font-serif text-[14px] font-semibold leading-snug text-white">{v.title}</span>
         </span>
