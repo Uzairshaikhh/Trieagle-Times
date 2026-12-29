@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Res, StreamableFile, UploadedFile, UseInterceptors, ForbiddenException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, StreamableFile, UploadedFile, UseInterceptors, ForbiddenException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { refuseDirectOpen } from '../common/http/direct-open.js';
 import { memoryStorage } from 'multer';
 import { CurrentUser, Public, RequireAnyPermission, RequirePermissions } from '../common/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -137,7 +138,9 @@ export class FilesController {
     @Query('exp') exp: string,
     @Query('sig') sig: string,
     @Res({ passthrough: true }) res: Response,
+    @Req() req: Request,
   ) {
+    refuseDirectOpen(req.headers, res);
     if (!/^(thumb|web|print|audio|w(640|828|1024|1400)|(auto|original):[a-z]{2,12})$/.test(rendition) || !this.storage.verifyFileSignature(id, rendition, Number(exp), sig))
       throw new ForbiddenException({ message: 'Link expired or invalid', code: 'BAD_SIGNATURE' });
     if (rendition === 'print') {

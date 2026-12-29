@@ -197,6 +197,7 @@ export function ShortsFeed({ initial, lang, pages }: { initial: VideoCard[]; lan
                   muted={muted}
                   loop
                   playsInline
+                  controlsList="nodownload"
                   autoPlay
                   preload="auto"
                   onPlay={() => countView(v.id)}
@@ -290,6 +291,7 @@ export function ShortsFeed({ initial, lang, pages }: { initial: VideoCard[]; lan
                       muted={muted}
                       loop
                       playsInline
+                      controlsList="nodownload"
                       preload={i === active ? 'auto' : 'metadata'}
                       onPlay={() => countView(v.id)}
                       onClick={() => setPaused((p) => !p)}

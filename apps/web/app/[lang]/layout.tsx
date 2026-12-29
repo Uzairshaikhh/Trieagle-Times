@@ -6,6 +6,7 @@ import { themeInitScript } from '@trieagle/ui';
 import '../globals.css';
 import '@/lib/fonts';
 import { parseLang } from '@/lib/i18n';
+import { MediaGuard } from '@/components/news/MediaGuard';
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 
@@ -51,6 +52,7 @@ export default async function RootLayout({ children, params }: { children: React
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:bg-paper focus:px-3 focus:py-2">
           {lang === 'hi' ? 'मुख्य सामग्री पर जाएँ' : 'Skip to main content'}
         </a>
+        <MediaGuard />
         {children}
       </body>
     </html>

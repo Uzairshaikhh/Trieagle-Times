@@ -94,3 +94,8 @@ article.group img.tt-zoom { will-change: transform; }
 /* The one Hindi word on English pages (the language switch) uses the device's own Devanagari font,
    so English readers don't download the 100 KB Hindi web font for a single label. */
 .tt-sysfont { font-family: system-ui, -apple-system, 'Segoe UI', 'Nirmala UI', sans-serif !important; }
+
+/* Pictures and videos can't be long-pressed, dragged or selected to save them (see MediaGuard). */
+img, video, picture, canvas { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
+/* Printing or "Save as PDF" of a web page leaves the pictures and videos out; the e-paper has its own PDF download. */
+@media print { img, video, picture, canvas, iframe, [data-media] { visibility: hidden !important; } }

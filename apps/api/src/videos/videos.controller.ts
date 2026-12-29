@@ -8,6 +8,7 @@ import { StorageService } from '../storage/storage.service.js';
 import { VideoUploadsService } from './video-uploads.service.js';
 import { ExternalVideoDto, InitUploadDto, VideoListQuery, VideoMetaDto, VideoTransitionDto } from './videos.dto.js';
 import { VideosService } from './videos.service.js';
+import { refuseDirectOpen } from '../common/http/direct-open.js';
 
 @ApiTags('videos')
 @ApiBearerAuth()
@@ -89,6 +90,7 @@ export class VideosController {
   /** Streams a web rendition with HTTP Range support (seeking; never a forced full download). */
   @Public() @SkipThrottle() @Get('public/video-file/:id/:name')
   async stream(@Param('id', ParseUUIDPipe) id: string, @Param('name') name: string, @Query('exp') exp: string | undefined, @Query('sig') sig: string | undefined, @Req() req: Request, @Res() res: Response) {
+    refuseDirectOpen(req.headers, res);
     const { key, isPublic } = await this.videos.streamable(id, name.slice(0, 10), exp, sig);
     const total = await this.storage.size('media', key);
     const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));

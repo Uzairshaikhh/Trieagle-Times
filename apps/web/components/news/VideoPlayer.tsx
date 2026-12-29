@@ -67,6 +67,7 @@ export function VideoPlayer({ id, title, sources, embedUrl, poster, width, heigh
         src={src.url}
         poster={poster ?? undefined}
         controls
+        controlsList="nodownload"
         playsInline
         preload="metadata"
         autoPlay={autoPlay}
