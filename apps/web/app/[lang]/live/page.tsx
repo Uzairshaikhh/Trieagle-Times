@@ -5,6 +5,7 @@ import { SectionHeader } from '@/components/news/Blocks';
 import { getPublic } from '@/lib/site';
 import { timeAgo } from '@/lib/format';
 import { parseLang } from '@/lib/i18n';
+import { Watermark } from '@/components/news/Watermark';
 
 export const dynamic = 'force-dynamic';
 interface Item { slug: string; path: string; title: string; summary: string | null; isLive: boolean; cover: string | null; updatedAt: string }
@@ -31,7 +32,7 @@ export default async function LiveList({ params }: { params: Promise<{ lang: str
                 </div>
                 {b.cover && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={b.cover} alt="" className="aspect-video w-full object-cover" />
+                  <span className="tt-wm-box block"><img src={b.cover} alt="" className="block aspect-video w-full object-cover" /><Watermark /></span>
                 )}
               </Link>
             </li>

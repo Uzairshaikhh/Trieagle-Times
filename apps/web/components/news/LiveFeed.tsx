@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '@trieagle/ui';
+import { Watermark } from '@/components/news/Watermark';
 
 export interface LiveUpdate {
   id: string;
@@ -73,7 +74,7 @@ export function LiveFeed({ lang, slug, initial, live, serverTime }: { lang: 'en'
               <p className="mt-1.5 whitespace-pre-line font-serif text-[17px] leading-relaxed">{u.body}</p>
               {u.image && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={u.image} alt="" loading="lazy" className="mt-3 w-full max-w-2xl" />
+                <span className="tt-wm-box mt-3 block max-w-2xl"><img src={u.image} alt="" loading="lazy" className="block w-full" /><Watermark /></span>
               )}
               {u.video && <Link href={u.video.path} className="mt-3 inline-flex items-center gap-2 rounded-full bg-brand-navy px-4 py-1.5 text-[13px] font-semibold text-white">▶ {u.video.title}</Link>}
             </li>

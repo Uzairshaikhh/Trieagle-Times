@@ -4,6 +4,7 @@ import { cx } from '@trieagle/ui';
 import Link from 'next/link';
 import { phoneSizes, type VideoSource } from '@/lib/site';
 import { VideoPlayer } from './VideoPlayer';
+import { Watermark } from '@/components/news/Watermark';
 
 type Mark = { type: 'bold' | 'italic' | 'link'; attrs?: { href?: string } };
 type EmbedAttrs = {
@@ -86,16 +87,17 @@ function block(n: Node, key: number, lang: 'en' | 'hi' = 'en'): ReactNode {
       return a.url ? (
         <figure key={key} className="tt-embed-figure" data-embed="image">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={a.url} srcSet={a.srcset ?? undefined} sizes={phoneSizes('(min-width:1024px) 720px, 100vw')} alt={a.alt ?? ''} width={a.width ?? undefined} height={a.height ?? undefined} loading="lazy" className="h-auto w-full" />
+          <span className="tt-wm-box block"><img src={a.url} srcSet={a.srcset ?? undefined} sizes={phoneSizes('(min-width:1024px) 720px, 100vw')} alt={a.alt ?? ''} width={a.width ?? undefined} height={a.height ?? undefined} loading="lazy" className="block h-auto w-full" /><Watermark /></span>
           <Caption a={a} lang={lang} />
         </figure>
       ) : null;
     case 'gallery':
       return a.path ? (
         <figure key={key} className="tt-embed-figure" data-embed="gallery">
-          <Link href={a.path} className="group relative block overflow-hidden bg-shade">
+          <Link href={a.path} className="tt-wm-box group relative block overflow-hidden bg-shade">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {a.cover && <img src={a.cover} alt="" loading="lazy" className="tt-zoom aspect-[16/9] w-full object-cover opacity-90" />}
+            {a.cover && <Watermark top />}
             <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-4 pt-14 text-white">
               <span className="kicker text-[#ffb4b4]">{lang === 'hi' ? 'फ़ोटो गैलरी' : 'Photo gallery'} · {a.count}</span>
               <span className="mt-1 block font-serif text-[21px] font-bold leading-snug group-hover:underline">{a.title}</span>

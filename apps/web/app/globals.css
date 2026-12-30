@@ -99,3 +99,13 @@ article.group img.tt-zoom { will-change: transform; }
 img, video, picture, canvas { -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
 /* Printing or "Save as PDF" of a web page leaves the pictures and videos out; the e-paper has its own PDF download. */
 @media print { img, video, picture, canvas, iframe, [data-media] { visibility: hidden !important; } }
+
+/* Photo watermark (components/news/Watermark.tsx): scales with the photo's width. */
+.tt-wm-box { position: relative; container-type: inline-size; }
+.tt-wm { position: absolute; right: 8px; z-index: 2; pointer-events: none; user-select: none; -webkit-user-select: none;
+  font-family: var(--font-serif, Georgia, serif); font-weight: 700; font-size: 10px; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase;
+  color: rgb(255 255 255 / 0.82); text-shadow: 0 1px 2px rgb(0 0 0 / 0.6), 0 0 1px rgb(0 0 0 / 0.5); white-space: nowrap; }
+.tt-wm-top { top: 6px; } .tt-wm-bottom { bottom: 6px; }
+@supports (font-size: 1cqw) { .tt-wm { font-size: clamp(8px, 2.3cqw, 17px); right: clamp(5px, 1.8cqw, 16px); } .tt-wm-top { top: clamp(4px, 1.6cqw, 14px); } .tt-wm-bottom { bottom: clamp(4px, 1.6cqw, 14px); } }
+.tt-wm-lg { font-size: 18px !important; top: auto !important; bottom: 18px !important; right: 22px !important; position: fixed; z-index: 101; }
+@media print { .tt-wm { display: none; } }

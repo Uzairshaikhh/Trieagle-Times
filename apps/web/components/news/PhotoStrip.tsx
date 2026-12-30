@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LanguageCode } from '@trieagle/shared';
 import type { Img } from '@/lib/site';
 import { phoneSizes } from '@/lib/image-sizes';
+import { Watermark } from '@/components/news/Watermark';
 
 /**
  * "More photos" after a story: a row that scrolls sideways (swipe on phones, arrows on computers);
@@ -45,9 +46,10 @@ export function PhotoStrip({ photos, lang }: { photos: { image: Img; caption: st
       <div ref={row} className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:thin]">
         {photos.map((p, i) => (
           <figure key={i} className="w-[78%] shrink-0 snap-start sm:w-[46%] lg:w-[38%]">
-            <button type="button" onClick={() => setOpen(i)} className="block w-full overflow-hidden bg-neutral-50" style={{ aspectRatio: '4/3' }} aria-label={`${hi ? 'बड़ा देखें' : 'View larger'}: ${p.image.alt || p.caption || ''}`}>
+            <button type="button" onClick={() => setOpen(i)} className="tt-wm-box block w-full overflow-hidden bg-neutral-50" style={{ aspectRatio: '4/3' }} aria-label={`${hi ? 'बड़ा देखें' : 'View larger'}: ${p.image.alt || p.caption || ''}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.image.thumb ?? p.image.url} srcSet={p.image.srcset ?? undefined} sizes={phoneSizes('(min-width:1024px) 300px, 78vw')} alt={p.image.alt} loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform hover:scale-[1.02]" />
+              <Watermark />
             </button>
             {p.caption && <figcaption className="mt-1.5 text-[13px] leading-snug text-ink-2">{p.caption}</figcaption>}
           </figure>
@@ -63,6 +65,7 @@ export function PhotoStrip({ photos, lang }: { photos: { image: Img; caption: st
             {photos.length > 1 && <button type="button" aria-label={hi ? 'पिछली' : 'Previous'} onClick={() => setOpen((i) => ((i ?? 0) - 1 + photos.length) % photos.length)} className="text-[36px] text-white">‹</button>}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={cur.image.url} alt={cur.image.alt} className="max-h-full max-w-full object-contain" />
+            <Watermark className="tt-wm-lg" />
             {photos.length > 1 && <button type="button" aria-label={hi ? 'अगली' : 'Next'} onClick={() => setOpen((i) => ((i ?? 0) + 1) % photos.length)} className="text-[36px] text-white">›</button>}
           </div>
           {cur.caption && <p className="mx-auto mt-3 max-w-3xl text-center text-[14px] text-white/90" onClick={(e) => e.stopPropagation()}>{cur.caption}</p>}

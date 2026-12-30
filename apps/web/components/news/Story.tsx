@@ -4,11 +4,12 @@ import { cx } from '@trieagle/ui';
 import { phoneSizes, type Card, type Img } from '@/lib/site';
 import { cardDate } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import { Watermark } from '@/components/news/Watermark';
 
 /** Fixed-ratio image box: never stretches, crops with object-cover, lazy unless `priority`. */
-export function Picture({ img, ratio = '16/9', priority, sizes, className, useThumb }: { img: Img | null; ratio?: string; priority?: boolean; sizes?: string; className?: string; useThumb?: boolean }) {
+export function Picture({ img, ratio = '16/9', priority, sizes, className, useThumb, markTop }: { img: Img | null; ratio?: string; priority?: boolean; sizes?: string; className?: string; useThumb?: boolean; markTop?: boolean }) {
   return (
-    <span className={cx('relative block overflow-hidden bg-neutral-50', className)} style={{ aspectRatio: ratio }}>
+    <span className={cx('tt-wm-box relative block overflow-hidden bg-neutral-50', className)} style={{ aspectRatio: ratio }}>
       {img && (
         <img
           src={useThumb && img.thumb ? img.thumb : img.url}
@@ -24,6 +25,7 @@ export function Picture({ img, ratio = '16/9', priority, sizes, className, useTh
           style={img.focal ? { objectPosition: `${Math.round(img.focal.x * 100)}% ${Math.round(img.focal.y * 100)}%` } : undefined}
         />
       )}
+      {img && <Watermark top={markTop} />}
     </span>
   );
 }

@@ -2,6 +2,10 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Photo watermark (2026-12-30): live
+- "TRIEAGLE TIMES" mark over every photo on the public site (`components/news/Watermark.tsx`, CSS `.tt-wm` in `globals.css`): white serif capitals with a shadow, sized to the photo (container units), bottom-right (top-right on shorts, gallery covers and photo tiles, whose text sits at the bottom; fixed corner in the full-screen viewer). It's a layer, not burned into files: print, e-paper, admin, link previews and stored photos stay clean; remove by deleting the component uses. Not on ads, logos, reporter photos or e-paper pages. Hidden when printing.
+- Deploy: new `/root/swap-deploy-webonly.sh` swaps only the web container (zero downtime).
+
 ## Picture and video protection (2026-12-29): live
 - Publisher's request: readers can read, comment and download the e-paper PDF, but not save pictures or videos. `MediaGuard` (web layout) blocks the right-click / long-press menu and dragging on img/video/picture/canvas, Ctrl/Cmd+S, and (best effort, Windows Chrome/Edge) clears the clipboard after Print Screen. CSS turns off the iOS long-press callout and hides media when a page is printed or saved as PDF. Text stays selectable.
 - Videos and shorts: `controlsList="nodownload"`. Server: `refuseDirectOpen` (`common/http/direct-open.ts`) answers 403 VIEW_ON_SITE when a picture (`/files/...`) or video (`/public/video-file/...`) address is opened on its own in a tab (Sec-Fetch-Dest document + Sec-Fetch-Site none/cross-site), with `Vary: Sec-Fetch-Dest` so the browser can't reuse its cached copy. Pages, the admin (same-site) and crawlers or link previews (no Sec-Fetch headers) are unaffected. The e-paper PDF download is untouched.

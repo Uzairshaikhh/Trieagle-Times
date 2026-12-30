@@ -7,6 +7,7 @@ import { CopyLink } from '@/components/news/client';
 import { getPublic } from '@/lib/site';
 import { longDateTime } from '@/lib/format';
 import { parseLang } from '@/lib/i18n';
+import { Watermark } from '@/components/news/Watermark';
 
 export const dynamic = 'force-dynamic';
 type P = Promise<{ lang: string; slug: string }>;
@@ -50,7 +51,7 @@ export default async function LivePage({ params }: { params: P }) {
         </div>
         {b.cover && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={b.cover} alt="" className="mt-6 w-full max-w-3xl" />
+          <span className="tt-wm-box mt-6 block max-w-3xl"><img src={b.cover} alt="" className="block w-full" /><Watermark /></span>
         )}
         <div className="mt-8">
           <LiveFeed lang={lang} slug={b.slug} initial={b.updates} live={b.isLive} serverTime={b.serverTime} />

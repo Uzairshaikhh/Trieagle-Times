@@ -7,6 +7,7 @@ import { duration } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { AdTrack } from './client';
 import { FeatureStory, HorizontalStory, Kicker, Meta, Picture, TextStory, ThumbStory, accentFor } from './Story';
+import { Watermark } from '@/components/news/Watermark';
 
 export function SectionHeader({ title, href, lang, tone = 'light', as: Tag = 'h2' }: { title: string; href?: string; lang: LanguageCode; tone?: 'light' | 'dark'; as?: 'h1' | 'h2' }) {
   const slug = href?.split('/')[2]?.split('?')[0];
@@ -107,7 +108,8 @@ function PlayBadge({ d }: { d: string | null }) {
 export function VideoTile({ v, large, tone = 'light' }: { v: VideoCard; large?: boolean; tone?: 'light' | 'dark' }) {
   return (
     <Link href={v.path} className="group block">
-      <span className="relative block overflow-hidden bg-shade" style={{ aspectRatio: '16/9' }}>
+      <span className="tt-wm-box relative block overflow-hidden bg-shade" style={{ aspectRatio: '16/9' }}>
+        {v.thumbnail && <Watermark />}
         {v.thumbnail && <img src={v.thumbnail} srcSet={v.thumbnailSrcset ?? undefined} sizes={large ? '(min-width:1024px) 760px, 100vw' : '(min-width:1024px) 400px, (min-width:640px) 50vw, 100vw'} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-opacity group-hover:opacity-90" />}
         <PlayBadge d={duration(v.durationSec)} />
       </span>
@@ -119,7 +121,8 @@ export function VideoTile({ v, large, tone = 'light' }: { v: VideoCard; large?: 
 export function ShortTile({ v }: { v: VideoCard }) {
   return (
     <Link href={`/${v.path.split('/')[1]}/shorts?start=${encodeURIComponent(v.slug)}`} className="group block w-[150px] shrink-0 snap-start sm:w-[168px]">
-      <span className="relative block overflow-hidden bg-shade" style={{ aspectRatio: '9/16' }}>
+      <span className="tt-wm-box relative block overflow-hidden bg-shade" style={{ aspectRatio: '9/16' }}>
+        {v.thumbnail && <Watermark top />}
         {v.thumbnail && <img src={v.thumbnail} srcSet={v.thumbnailSrcset ?? undefined} sizes="168px" alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />}
         <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/90 to-transparent p-2.5 pt-10">
           <span className="line-clamp-3 font-serif text-[14px] font-semibold leading-snug text-white">{v.title}</span>
@@ -133,7 +136,7 @@ export function PhotoTile({ g, lang, large }: { g: GalleryCard; lang: LanguageCo
   return (
     <Link href={g.path} className="group block">
       <span className="relative block">
-        <Picture img={g.cover} ratio={large ? '4/3' : '3/2'} />
+        <Picture img={g.cover} ratio={large ? '4/3' : '3/2'} markTop />
         <span className="absolute bottom-2 right-2 bg-shade/85 px-2 py-0.5 text-[11px] font-semibold text-white">
           {g.count} {t(lang).ui.photosCount}
         </span>

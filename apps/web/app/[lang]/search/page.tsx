@@ -9,6 +9,7 @@ import { ListStory } from '@/components/news/Story';
 import { getPublic, type Card, type VideoCard } from '@/lib/site';
 import { NAV_LABELS, NAV_SLUGS, parseLang, t } from '@/lib/i18n';
 import { timeAgo } from '@/lib/format';
+import { Watermark } from '@/components/news/Watermark';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { robots: { index: false, follow: true } };
@@ -136,9 +137,10 @@ function GalleryGrid({ items, lang }: { items: Gallery[]; lang: 'en' | 'hi' }) {
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
       {items.map((g) => (
         <Link key={g.slug} href={g.path} className="group block">
-          <span className="relative block aspect-[3/2] overflow-hidden bg-neutral-50">
+          <span className="tt-wm-box relative block aspect-[3/2] overflow-hidden bg-neutral-50">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {g.cover && <img src={g.cover} alt="" loading="lazy" className="tt-zoom h-full w-full object-cover" />}
+            {g.cover && <Watermark top />}
             <span className="absolute bottom-2 right-2 bg-shade/85 px-2 py-0.5 text-[11px] font-semibold text-white">{g.count} {lang === 'hi' ? 'फ़ोटो' : 'photos'}</span>
           </span>
           <span className="mt-2 block font-serif text-[16px] font-semibold leading-snug group-hover:underline">{g.title}</span>
