@@ -8,6 +8,7 @@ import { Notice, td, th } from '@/components/Kit';
 import { api } from '@/lib/api-client';
 import { errorMessage } from '@/lib/use-api';
 import { useAuth } from '@/lib/auth-context';
+import { SimilarList, type SimilarHit } from '@/components/SimilarStories';
 
 /** One prepared story (newsroom-feed file). Everything is filed as a DRAFT for the desk to review. */
 interface Prepared {
@@ -27,6 +28,12 @@ interface Prepared {
   editorialNotes?: string | null;
 }
 type RowState = { state: 'waiting' | 'working' | 'done' | 'skipped' | 'failed'; text?: string; id?: string };
+
+/** Plain text of a story body (ProseMirror JSON), for the repeat check. */
+const plain = (n: unknown): string => {
+  const x = n as { text?: string; content?: unknown[] } | null;
+  return x ? (x.text ?? '') + (x.content ?? []).map(plain).join(' ') : '';
+};
 
 /** This page's own checks (plain errors) keep their message; server errors use the shared wording. */
 const why = (e: unknown) => (e instanceof Error && e.constructor === Error ? e.message : errorMessage(e));
@@ -51,6 +58,9 @@ export default function StoryImportPage() {
   const [rows, setRows] = useState<RowState[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Possible repeats per story; stories that are likely already covered are left out unless ticked.
+  const [similar, setSimilar] = useState<SimilarHit[][]>([]);
+  const [anyway, setAnyway] = useState<Set<number>>(new Set());
   const set = (i: number, s: RowState) => setRows((cur) => cur.map((r, k) => (k === i ? s : r)));
 
   async function load(file: File) {
@@ -59,6 +69,11 @@ export default function StoryImportPage() {
       const list = validate(JSON.parse(await file.text()));
       setItems(list);
       setRows(list.map(() => ({ state: 'waiting' })));
+      setAnyway(new Set());
+      setSimilar([]);
+      api<SimilarHit[][]>('/articles/similar', { method: 'POST', body: JSON.stringify({ language: 'en', items: list.map((x) => ({ headline: x.headline.slice(0, 300), text: [x.subheadline, x.summary, plain(x.body)].filter(Boolean).join('\n').slice(0, 3000) })) }) })
+        .then(setSimilar)
+        .catch(() => setSimilar([]));
     } catch (e) {
       setItems(null);
       setErr(e instanceof SyntaxError ? 'This is not a valid story file (JSON).' : why(e));
@@ -81,6 +96,10 @@ export default function StoryImportPage() {
         return id;
       };
       for (const [i, s] of items.entries()) {
+        if (similar[i]?.some((h) => h.level === 'likely') && !anyway.has(i)) {
+          set(i, { state: 'skipped', text: 'Left out: likely already covered (tick “Import anyway” to add it)' });
+          continue;
+        }
         set(i, { state: 'working' });
         try {
           const categoryId = cats[s.category];
@@ -141,7 +160,7 @@ export default function StoryImportPage() {
             {busy ? 'Creating drafts…' : `Create ${items.length} draft${items.length === 1 ? '' : 's'}`}
           </Button>
         )}
-        {finished && <span className="text-[13.5px]" data-testid="import-summary">{done} draft(s) created. Skipped stories were already in the newsroom.</span>}
+        {finished && <span className="text-[13.5px]" data-testid="import-summary">{done} draft(s) created. Skipped stories were already in the newsroom or likely already covered.</span>}
       </div>
       {items && (
         <table className="w-full border-collapse">
@@ -150,6 +169,7 @@ export default function StoryImportPage() {
               <th className={th}>Section</th>
               <th className={th}>Headline</th>
               <th className={th}>Incident date</th>
+              <th className={th}>Already covered?</th>
               <th className={th}>Result</th>
             </tr>
           </thead>
@@ -161,6 +181,19 @@ export default function StoryImportPage() {
                   <td className={td}>{s.category}</td>
                   <td className={td}>{s.headline}</td>
                   <td className={td}>{s.incidentDate ?? '—'}</td>
+                  <td className={cx(td, 'min-w-[280px] text-[12.5px]')} data-testid="import-similar">
+                    {similar[i]?.length ? (
+                      <>
+                        <SimilarList hits={similar[i]!} compact />
+                        {similar[i]!.some((h) => h.level === 'likely') && r.state === 'waiting' && (
+                          <label className="mt-1 flex items-center gap-1.5 text-[12px]">
+                            <input type="checkbox" checked={anyway.has(i)} onChange={(e) => setAnyway((cur) => { const n = new Set(cur); if (e.target.checked) n.add(i); else n.delete(i); return n; })} data-testid="import-anyway" />
+                            Import anyway
+                          </label>
+                        )}
+                      </>
+                    ) : similar.length ? <span className="text-ink-2">No</span> : '…'}
+                  </td>
                   <td className={cx(td, r.state === 'failed' && 'text-danger', r.state === 'done' && 'text-success')}>
                     {r.state === 'waiting' ? 'Ready' : r.state === 'working' ? 'Working…' : r.text}
                     {r.id && (

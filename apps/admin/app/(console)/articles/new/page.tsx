@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Notice, Select } from '@/components/Kit';
 import { api } from '@/lib/api-client';
 import { errorMessage, useApi } from '@/lib/use-api';
+import { SimilarStories } from '@/components/SimilarStories';
 
 interface Cat {
   id: string;
@@ -22,6 +23,7 @@ function NewArticle() {
   const { data: cats } = useApi<Cat[]>('/categories');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [headline, setHeadline] = useState('');
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -56,7 +58,8 @@ function NewArticle() {
           </div>
         </fieldset>
         <div lang={language}>
-          <Field label={language === 'hi' ? 'शीर्षक (Headline)' : 'Headline'} name="headline" required maxLength={300} autoComplete="off" />
+          <Field label={language === 'hi' ? 'शीर्षक (Headline)' : 'Headline'} name="headline" required maxLength={300} autoComplete="off" onChange={(e) => setHeadline(e.currentTarget.value)} />
+          <SimilarStories headline={headline} language={language} />
         </div>
         <Select label="Section" name="categoryId" required defaultValue="">
           <option value="" disabled>

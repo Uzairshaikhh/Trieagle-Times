@@ -4,7 +4,7 @@ import { CurrentUser, RequireAnyPermission, RequirePermissions } from '../common
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { ArticlesService } from './articles.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { ArticleQueryDto, CorrectionDto, PublishedAtDto, CreateArticleDto, RestoreVersionDto, TransitionDto, UpdateArticleDto } from './dto/article.dto.js';
+import { ArticleQueryDto, SimilarQueryDto, CorrectionDto, PublishedAtDto, CreateArticleDto, RestoreVersionDto, TransitionDto, UpdateArticleDto } from './dto/article.dto.js';
 
 /**
  * Route permissions are the outer gate; ArticlesService applies ownership scoping
@@ -22,6 +22,11 @@ export class ArticlesController {
   @Get() @RequireAnyPermission('articles.read', 'articles.read_own')
   list(@Query() q: ArticleQueryDto, @CurrentUser() u: AuthenticatedUser) {
     return this.svc.list(q, u);
+  }
+  /** Possible repeats: stories already written about the same incident, case or announcement. */
+  @Post('similar') @HttpCode(200) @RequireAnyPermission('articles.read', 'articles.read_own')
+  similar(@Body() dto: SimilarQueryDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.similar(dto, u);
   }
   @Post() @RequirePermissions('articles.create')
   create(@Body() dto: CreateArticleDto, @CurrentUser() u: AuthenticatedUser) {

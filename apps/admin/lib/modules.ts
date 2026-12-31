@@ -21,6 +21,7 @@ export const ADMIN_MODULES: AdminModule[] = [
   { label: 'Import stories', href: '/story-import', permission: 'articles.create', phase: 2, group: 'Editorial' },
   { label: 'Categories', href: '/categories', permission: 'categories.read', phase: 2, group: 'Editorial' },
   { label: 'Tags', href: '/tags', permission: 'tags.read', phase: 2, group: 'Editorial' },
+  { label: 'Topic pages', href: '/topics', permission: 'tags.create', phase: 2, group: 'Editorial' },
   { label: 'Reporters', href: '/reporters', permission: 'reporters.read', phase: 2, group: 'Editorial' },
   { label: 'Assignments', href: '/assignments', permission: 'articles.create', phase: 5, group: 'Editorial' },
   { label: 'Live blogs', href: '/live', permission: 'liveblogs.read', phase: 5, group: 'Editorial' },

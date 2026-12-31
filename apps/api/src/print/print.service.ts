@@ -223,7 +223,9 @@ export class PrintService {
     const archive = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.epaperArchive.findUnique({ where: { newspaperId: issueId } });
       if (existing) await tx.epaperPage.deleteMany({ where: { archiveId: existing.id } });
-      const data = { publicationId: n.publicationId, editionId: n.editionId, language: n.language, frequency: n.frequency, issueDate: n.issueDate, periodEnd: n.periodEnd, issueNumber: n.issueNumber, volumeNumber: n.volumeNumber, pageCount: n.pageCount, pdfMediaId, coverMediaId: pages[0]!.thumbMediaId, status: 'DRAFT' as const, fileVersion: (existing?.fileVersion ?? 0) + 1 };
+      // New files for an issue that is already out stay public (never hide a published e-paper).
+      const keepPublic = existing?.status === 'PUBLISHED' && ['PUBLISHED', 'ARCHIVED'].includes(n.status);
+      const data = { publicationId: n.publicationId, editionId: n.editionId, language: n.language, frequency: n.frequency, issueDate: n.issueDate, periodEnd: n.periodEnd, issueNumber: n.issueNumber, volumeNumber: n.volumeNumber, pageCount: n.pageCount, pdfMediaId, coverMediaId: pages[0]!.thumbMediaId, status: keepPublic ? ('PUBLISHED' as const) : ('DRAFT' as const), fileVersion: (existing?.fileVersion ?? 0) + 1 };
       const a = existing ? await tx.epaperArchive.update({ where: { id: existing.id }, data }) : await tx.epaperArchive.create({ data: { ...data, newspaperId: issueId } });
       await tx.epaperPage.createMany({ data: pages.map((p) => ({ ...p, archiveId: a.id })) });
       return a;

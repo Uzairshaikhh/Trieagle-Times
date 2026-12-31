@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, RequirePermissions } from '../common/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { TaxonomyService } from './taxonomy.service.js';
-import { CreateCategoryDto, CreateSubcategoryDto, CreateTagDto, TagQueryDto, UpdateCategoryDto, UpdateSubcategoryDto, UpdateTagDto } from './dto/taxonomy.dto.js';
+import { CreateTopicDto, CreateCategoryDto, CreateSubcategoryDto, CreateTagDto, TagQueryDto, UpdateCategoryDto, UpdateSubcategoryDto, UpdateTagDto } from './dto/taxonomy.dto.js';
 
 @ApiTags('taxonomy')
 @ApiBearerAuth()
@@ -40,6 +40,14 @@ export class TaxonomyController {
     return this.svc.deleteSubcategory(id, u);
   }
 
+  @Get('topics/suggestions') @RequirePermissions('tags.create')
+  topicSuggestions() {
+    return this.svc.topicSuggestions();
+  }
+  @Post('topics') @RequirePermissions('tags.create')
+  createTopic(@Body() dto: CreateTopicDto, @CurrentUser() u: AuthenticatedUser) {
+    return this.svc.createTopic(dto, u);
+  }
   @Get('tags') @RequirePermissions('tags.read')
   tags(@Query() q: TagQueryDto) {
     return this.svc.tags(q);

@@ -5,6 +5,8 @@ import { useLeaveGuard } from '@/lib/use-leave-guard';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AssistPanel, CaptionIdeas } from '@/components/AssistPanel';
+import { SimilarStories } from '@/components/SimilarStories';
+import { AlertPanel } from '@/components/AlertPanel';
 import { ExpandPanel, type AiExpansion } from '@/components/ExpandPanel';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Badge, Button, Field, cx } from '@trieagle/ui';
@@ -467,6 +469,7 @@ export default function ArticleEditorPage() {
               className="w-full resize-none border-0 bg-transparent font-serif text-[19px] italic leading-snug text-ink-2 focus:outline-none"
             />
           </label>
+          {article.status !== 'PUBLISHED' && <SimilarStories headline={draft.headline} text={[draft.subheadline, draft.summary].filter(Boolean).join('\n')} language={lang} excludeId={article.id} />}
           <RichTextEditor key={editorKey} value={draft.body} onChange={(b) => set('body', b)} language={lang} editable={editable} embeds />
           <div>
             <TextArea
@@ -483,6 +486,11 @@ export default function ArticleEditorPage() {
 
         {/* Sidebar */}
         <aside className="space-y-0 self-start border-t-2 border-ink">
+          {article.status === 'PUBLISHED' && can('articles.publish') && (
+            <Panel title="Breaking-news alert" defaultOpen={false}>
+              <AlertPanel articleId={article.id} language={article.language} headline={article.headline} />
+            </Panel>
+          )}
           <Panel title="Publishing checklist">
             {article.publishBlockers.length === 0 ? (
               <p className="text-[13px] text-success">Ready to publish.</p>

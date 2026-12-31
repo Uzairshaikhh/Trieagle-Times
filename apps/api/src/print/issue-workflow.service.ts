@@ -24,7 +24,25 @@ export class IssueWorkflowService {
     @Inject(forwardRef(() => HindiIssueService)) private readonly hindi: HindiIssueService,
   ) {}
 
+  /** Issues with a submit/publish in progress (checks + PDFs take up to a minute). */
+  private readonly busy = new Set<string>();
+
+  /**
+   * One workflow move per issue at a time. A second click while publishing used to pass the status
+   * check (still "in design"), rebuild the e-paper and so hide the e-paper the first click had just
+   * released (31 Dec 2026, issue No. 3).
+   */
   async transition(id: string, action: string, comment: string | undefined, pages: number[], u: AuthenticatedUser) {
+    if (this.busy.has(id)) throw new ConflictException({ message: 'This issue is already being submitted or published. Please wait a minute and reload the page.', code: 'IN_PROGRESS' });
+    this.busy.add(id);
+    try {
+      return await this.run(id, action, comment, pages, u);
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+
+  private async run(id: string, action: string, comment: string | undefined, pages: number[], u: AuthenticatedUser) {
     const { n, t } = await this.issues.checkMove(id, action, comment, u);
     // Super Admin publishing directly (not submitted first): the submission checks apply too.
     if (action === 'approve_publish' && n.status !== 'PENDING_APPROVAL') {

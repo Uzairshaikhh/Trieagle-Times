@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsUUID, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PageQueryDto } from '../../common/dto/pagination.dto.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -48,4 +48,10 @@ export class CreateTagDto {
 }
 export class UpdateTagDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(1, 60) name!: string;
+}
+
+/** A topic page: an English tag on the chosen stories, the same tag on their Hindi versions. */
+export class CreateTopicDto {
+  @ApiProperty() @Transform(trim) @IsString() @Length(2, 60) name!: string;
+  @ApiProperty({ type: [String] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsUUID('4', { each: true }) articleIds!: string[];
 }

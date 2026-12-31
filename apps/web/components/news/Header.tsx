@@ -4,6 +4,7 @@ import { Logo, ThemeToggle, cx } from '@trieagle/ui';
 import { formatDateLine, NAV_LABELS, NAV_SLUGS, t } from '@/lib/i18n';
 import type { EditionRef } from '@/lib/site';
 import { DropdownManager, EditionPicker } from './client';
+import { AlertsButton } from './AlertsButton';
 
 function SearchForm({ lang, id, autoFocus }: { lang: LanguageCode; id: string; autoFocus?: boolean }) {
   const d = t(lang).ui;
@@ -73,6 +74,7 @@ export function Header({ lang, editions, edition, active }: { lang: LanguageCode
         <div className="mx-auto flex h-9 max-w-[1280px] items-center justify-between gap-3 px-4 text-[12.5px] text-ink-2 lg:px-6">
           <Link href={`/${lang}/date`} className="truncate hover:text-ink hover:underline" title={lang === 'hi' ? 'तारीख़ के अनुसार ख़बरें' : 'News by date'}>{formatDateLine(lang)}</Link>
           <div className="flex shrink-0 items-center gap-4">
+            <AlertsButton lang={lang} />
             <EditionPicker lang={lang} editions={editions} current={edition} label={ui.yourEdition} allLabel={ui.allIndia} />
             <Link href={`/${other}`} hrefLang={other} lang={other} className={`font-semibold text-ink hover:text-brand-red-fg ${other === 'hi' ? 'tt-sysfont' : ''}`}>{d.switchTo}</Link>
             <span className="hidden md:block"><ThemeToggle lang={lang} /></span>

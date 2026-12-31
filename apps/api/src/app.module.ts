@@ -38,6 +38,7 @@ import { NewspapersModule } from './newspapers/newspapers.module.js';
 import { PrintModule } from './print/print.module.js';
 import { PublicCacheInvalidator } from './public-site/public-cache.js';
 
+import { PushModule } from './push/push.module.js';
 @Module({
   imports: [
     ConfigModule,
@@ -63,6 +64,7 @@ import { PublicCacheInvalidator } from './public-site/public-cache.js';
     SiteModule, VideosModule, AssignmentsModule, LiveBlogsModule, EngagementModule, AdEnquiriesModule, TranslationModule,
     NewspapersModule,
     PrintModule,
+    PushModule,
   ],
   controllers: [HealthController, PublicationController, OverviewController, DeletionController],
   providers: [

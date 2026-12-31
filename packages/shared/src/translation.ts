@@ -121,7 +121,82 @@ export function numbersIn(s: string): string[] {
 export interface GlossaryEntry {
   term: string;
   doNotTranslate: boolean;
+  /** { hi: "ट्रेडमार्क", "hi~fix": "व्यापार चिह्न|व्यापार मार्क" } — `~fix`: wrong forms replaced by the agreed word. */
   translations: Record<string, string>;
+}
+
+/** Key under which a glossary entry lists the wrong renderings to replace for one language. */
+export const glossaryFixKey = (lang: string) => `${lang}~fix`;
+
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hasTerm = (source: string, term: string) => new RegExp(`(^|[^\\p{L}])${escapeRe(term)}($|[^\\p{L}])`, 'iu').test(source);
+
+/**
+ * Puts the agreed word in place of known wrong renderings (only when the original contains the
+ * term). The engine is never given mixed-language input: that was tested and garbles sentences.
+ */
+export function applyGlossaryFixes(source: string, output: string, target: string, glossary: GlossaryEntry[] = []): string {
+  let out = output;
+  // Longer terms first, so "Delhi High Court" wins over "High Court".
+  for (const g of [...glossary].sort((a, b) => b.term.length - a.term.length)) {
+    const want = g.doNotTranslate ? null : g.translations[target];
+    const wrong = (g.translations[glossaryFixKey(target)] ?? '').split('|').map((x) => x.trim()).filter((x) => x && x !== want);
+    if (!want || !wrong.length || !hasTerm(source, g.term)) continue;
+    // Whole words only: fixing "रेड" must never touch "क्रेडिट".
+    for (const w of wrong.sort((a, b) => b.length - a.length)) out = out.replace(new RegExp(`(?<![\\p{L}\\p{M}])${escapeRe(w)}(?![\\p{L}\\p{M}])`, 'gu'), want);
+  }
+  return target === 'en' ? out : joinInitials(out);
+}
+
+/** "डी. आर. आई." → "डीआरआई": Hindi papers write abbreviations without dots. */
+export function joinInitials(text: string): string {
+  return text.replace(/(?<![\p{L}\p{M}])((?:[\u0900-\u097F]{1,3}\.\s?){2,})/gu, (m) => {
+    const parts = m.trim().split('.').map((x) => x.trim()).filter(Boolean);
+    return parts.every((x) => x.length <= 3) ? parts.join('') + (/\s$/.test(m) ? ' ' : '') : m;
+  });
+}
+
+const SMALL_WORDS = new Set('a an the and or but nor for so yet of to in on at by as is it its be are was were has have had not no new big top all two one up out off via per vs over into from with amid after than that this who how why what when'.split(' '));
+
+/**
+ * Headlines typed in CAPITALS are read by the translation engine as names and spelt out in Hindi
+ * letters ("रेड ट्रिगर्स मल्टी-स्टेट प्रोब"). Shouting text is put into normal case first; each word
+ * takes the spelling it has elsewhere in the story (names, brands, abbreviations stay right), short
+ * unknown words in capitals stay capitals (DRI, IPR, GI), everything else is lower case.
+ */
+export function unshout(text: string, context = ''): string {
+  const letters = text.match(/\p{L}/gu) ?? [];
+  const upper = letters.filter((c) => c !== c.toLowerCase()).length;
+  if (letters.length < 8 || upper / letters.length < 0.8 || text.trim().split(/\s+/).length < 3) return text;
+  // How each word is written elsewhere (not at the start of a sentence), most frequent form wins.
+  const forms = new Map<string, Map<string, number>>();
+  const re = /[\p{L}\p{N}][\p{L}\p{N}'’.&-]*[\p{L}\p{N}]|\p{L}/gu;
+  for (const m of context.matchAll(re)) {
+    const before = context.slice(Math.max(0, m.index! - 3), m.index).trim();
+    if (!before || /[.!?:"“]$/.test(before)) continue;
+    const w = m[0];
+    const k = w.toLowerCase();
+    const f = forms.get(k) ?? new Map<string, number>();
+    f.set(w, (f.get(w) ?? 0) + 1);
+    forms.set(k, f);
+  }
+  const best = (k: string) => {
+    const f = forms.get(k);
+    return f ? [...f.entries()].sort((a, b) => b[1] - a[1])[0]![0] : null;
+  };
+  const fix = (w: string): string => {
+    const k = w.toLowerCase();
+    const known = best(k);
+    if (known) return known;
+    if (w.includes('-')) return w.split('-').map(fix).join('-'); // "98.51-CRORE" → "98.51-crore"
+    if (/\p{N}/u.test(w)) return w; // model numbers and codes
+    if (w.length <= 3 && !SMALL_WORDS.has(k)) return w; // abbreviations: DRI, IPR, GI, HC
+    return k;
+  };
+  let out = text.replace(re, (w) => fix(w));
+  // Capital letter at the start and after a colon or full stop.
+  out = out.replace(/(^|[:.!?]\s+)(\p{Ll})/gu, (_m, a: string, c: string) => a + c.toUpperCase());
+  return out;
 }
 
 /**
@@ -140,7 +215,7 @@ export function checkTranslation(source: string, output: string, target: string,
   if (quotes(source) > 0 && quotes(output) < quotes(source)) w.push('Some quotation marks are missing — check that every quote and its attribution survived.');
   const lower = output.toLowerCase();
   for (const g of glossary) {
-    if (!new RegExp(`(^|[^\\p{L}])${g.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'iu').test(source)) continue;
+    if (!hasTerm(source, g.term)) continue;
     const want = g.doNotTranslate ? g.term : g.translations[target];
     if (want && !lower.includes(want.toLowerCase())) w.push(`Glossary: “${g.term}” should appear as “${want}”.`);
   }

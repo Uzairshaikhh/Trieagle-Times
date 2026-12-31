@@ -5,7 +5,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { paginate } from '../common/dto/pagination.dto.js';
-import type { CreateCategoryDto, CreateSubcategoryDto, CreateTagDto, TagQueryDto, UpdateCategoryDto, UpdateSubcategoryDto, UpdateTagDto } from './dto/taxonomy.dto.js';
+import { suggestTopics } from './topic-suggest.js';
+import type { CreateTopicDto, CreateCategoryDto, CreateSubcategoryDto, CreateTagDto, TagQueryDto, UpdateCategoryDto, UpdateSubcategoryDto, UpdateTagDto } from './dto/taxonomy.dto.js';
 
 const LANGS = ['en', 'hi'] as const;
 
@@ -137,6 +138,46 @@ export class TaxonomyService {
     const updated = await this.prisma.tag.update({ where: { id }, data: { name: dto.name, slug: slugify(dto.name, 60) } });
     await this.audit.log({ action: 'tag.update', actorId: actor.id, entityType: 'Tag', entityId: id, metadata: { from: tag.name, to: updated.name } });
     return updated;
+  }
+
+  // ── Topic pages (case / brand / bill timelines) ───────────────
+  /** Names running through 2+ published English stories that have no topic page yet. */
+  async topicSuggestions() {
+    const [rows, tags] = await Promise.all([
+      this.prisma.article.findMany({ where: { language: 'en', status: 'PUBLISHED' }, orderBy: { publishedAt: 'desc' }, take: 3000, select: { id: true, headline: true, summary: true, bodyText: true, publishedAt: true } }),
+      this.prisma.tag.findMany({ where: { language: 'en' }, select: { name: true, slug: true } }),
+    ]);
+    const exclude = new Set(tags.flatMap((t) => [t.name.toLowerCase(), t.slug.replace(/-/g, ' ')]));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return suggestTopics(rows.map((r) => ({ id: r.id, headline: r.headline, text: [r.summary, (r.bodyText ?? '').slice(0, 2500)].filter(Boolean).join('\n') })), { exclude }).map((t) => ({
+      name: t.name,
+      stories: t.ids.map((id) => byId.get(id)!).sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0)).map((a) => ({ id: a.id, headline: a.headline, publishedAt: a.publishedAt })),
+    }));
+  }
+
+  /**
+   * Creates (or reuses) the topic tag and puts it on the chosen English stories and their Hindi
+   * versions, so /en/topic/… and /hi/topic/… list the whole case. Remove it any time by deleting
+   * the tag (Tags page): the stories themselves are untouched.
+   */
+  async createTopic(dto: CreateTopicDto, actor: AuthenticatedUser) {
+    const slug = slugify(dto.name, 60);
+    if (!slug) throw new BadRequestException({ message: 'Topic name must contain letters or numbers', code: 'INVALID_TAG' });
+    const en = await this.prisma.article.findMany({ where: { id: { in: dto.articleIds }, language: 'en' }, select: { id: true, storyGroupId: true } });
+    if (!en.length) throw new BadRequestException({ message: 'Choose at least one English story', code: 'NO_STORIES' });
+    const groups = en.map((a) => a.storyGroupId).filter((g): g is string => Boolean(g));
+    const hi = groups.length ? await this.prisma.article.findMany({ where: { language: 'hi', storyGroupId: { in: groups } }, select: { id: true } }) : [];
+    const tagFor = async (language: 'en' | 'hi') =>
+      (await this.prisma.tag.findUnique({ where: { language_slug: { language, slug } } })) ?? (await this.prisma.tag.create({ data: { language, slug, name: dto.name } }));
+    const tEn = await tagFor('en');
+    await this.prisma.articleTag.createMany({ data: en.map((a) => ({ articleId: a.id, tagId: tEn.id })), skipDuplicates: true });
+    let tHi: { id: string } | null = null;
+    if (hi.length) {
+      tHi = await tagFor('hi');
+      await this.prisma.articleTag.createMany({ data: hi.map((a) => ({ articleId: a.id, tagId: tHi!.id })), skipDuplicates: true });
+    }
+    await this.audit.log({ action: 'topic.create', actorId: actor.id, entityType: 'Tag', entityId: tEn.id, metadata: { name: dto.name, english: en.length, hindi: hi.length, hindiTagId: tHi?.id ?? null } });
+    return { slug, english: en.length, hindi: hi.length, paths: { en: `/en/topic/${slug}`, hi: hi.length ? `/hi/topic/${slug}` : null } };
   }
 
   async deleteTag(id: string, actor: AuthenticatedUser) {

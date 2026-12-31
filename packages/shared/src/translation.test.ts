@@ -65,3 +65,52 @@ describe('subtitles', () => {
   });
   it('rejects a file with no cues', () => expect(() => parseSubtitles('just text')).toThrow());
 });
+
+import { applyGlossaryFixes, joinInitials, unshout } from './translation.js';
+
+describe('unshout (capitals before translation)', () => {
+  const body = 'A joint drug department and police raid at Shahid Medical Agency in Gonda seized codeine cough syrup. Police recovered 610 ANREX bottles. The DRI and the Delhi High Court were told.';
+  it('puts a shouting headline into normal case, keeping names from the story', () => {
+    expect(unshout('676 CODEINE COUGH-SYRUP BOTTLES SEIZED AT SHAHID MEDICAL AGENCY: RAID TRIGGERS PROBE', body)).toBe('676 codeine cough-syrup bottles seized at Shahid Medical Agency: Raid triggers probe');
+  });
+  it('keeps abbreviations and brand names in capitals', () => {
+    expect(unshout('DRI SEIZES 610 ANREX BOTTLES IN GONDA', body)).toBe('DRI seizes 610 ANREX bottles in Gonda');
+    expect(unshout('IPR CELL ACTS ON FAKE GOODS', '')).toBe('IPR cell acts on fake goods');
+  });
+  it('lower-cases units joined to numbers', () => {
+    expect(unshout('ZOMATO PARENT ETERNAL FACES ₹98.51-CRORE GST DEMAND', 'Zomato parent Eternal got a GST demand.')).toBe('Zomato parent Eternal faces ₹98.51-crore GST demand');
+  });
+  it('leaves normal text alone', () => {
+    const t = 'Delhi High Court grants injunction to Bajaj Finance';
+    expect(unshout(t, body)).toBe(t);
+    expect(unshout('NEW', body)).toBe('NEW');
+  });
+});
+
+describe('glossary fixes after translation', () => {
+  const gl = [
+    { term: 'Trade Marks', doNotTranslate: false, translations: { hi: 'ट्रेडमार्क', 'hi~fix': 'व्यापार चिह्न|व्यापार मार्क' } },
+    { term: 'High Court', doNotTranslate: false, translations: { hi: 'उच्च न्यायालय', 'hi~fix': 'हाई कोर्ट' } },
+  ];
+  it('replaces the wrong forms with the agreed word', () => {
+    expect(applyGlossaryFixes('Trade Marks Amendment Bill 2026', 'व्यापार चिह्न संशोधन विधेयक 2026', 'hi', gl)).toBe('ट्रेडमार्क संशोधन विधेयक 2026');
+  });
+  it('only when the original has the term', () => {
+    expect(applyGlossaryFixes('Shop sign rules', 'व्यापार चिह्न नियम', 'hi', gl)).toBe('व्यापार चिह्न नियम');
+  });
+  it('no fix list: unchanged', () => {
+    expect(applyGlossaryFixes('Patent case', 'पेटेंट मामला', 'hi', [{ term: 'Patent', doNotTranslate: false, translations: { hi: 'पेटेंट' } }])).toBe('पेटेंट मामला');
+  });
+});
+
+describe('Hindi house style after translation', () => {
+  it('writes abbreviations without dots', () => {
+    expect(joinInitials('राजस्व खुफिया निदेशालय (डी. आर. आई.) और सीमा शुल्क')).toBe('राजस्व खुफिया निदेशालय (डीआरआई) और सीमा शुल्क');
+    expect(joinInitials('भौगोलिक संकेत (जी. आई.) टैग')).toBe('भौगोलिक संकेत (जीआई) टैग');
+    expect(joinInitials('यह एक वाक्य है।')).toBe('यह एक वाक्य है।');
+  });
+  it('replaces whole words only', () => {
+    const gl = [{ term: 'raid', doNotTranslate: false, translations: { hi: 'छापेमारी', 'hi~fix': 'रेड' } }];
+    expect(applyGlossaryFixes('Police raid on credit firm', 'क्रेडिट फर्म पर पुलिस रेड', 'hi', gl)).toBe('क्रेडिट फर्म पर पुलिस छापेमारी');
+  });
+});

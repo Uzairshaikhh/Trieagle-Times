@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { articleBodySchema, bodyToPlainText, countWords, sanitizeArticleBody, slugify } from '@trieagle/validation';
 import type { PrismaClient } from '@prisma/client';
-import { UI_STRINGS_EN, checkTranslation, splitSentences, translateSentences, type Cue, type EngineConfig, type GlossaryEntry, type SiteLanguageDef, type TranslationEngine } from '@trieagle/shared';
+import { UI_STRINGS_EN, applyGlossaryFixes, checkTranslation, splitSentences, unshout, translateSentences, type Cue, type EngineConfig, type GlossaryEntry, type SiteLanguageDef, type TranslationEngine } from '@trieagle/shared';
 
 export type SubjectType = 'ARTICLE' | 'VIDEO' | 'GALLERY' | 'PAGE' | 'CATEGORY' | 'UI';
 export const SUBJECT_TYPES: readonly SubjectType[] = ['ARTICLE', 'VIDEO', 'GALLERY', 'PAGE', 'CATEGORY', 'UI'];
@@ -165,11 +165,14 @@ export async function translateFields(cfg: EngineConfig, fields: TFields, src: S
   // Every text unit → its sentences; translate all sentences in chunks, then put them back.
   type Unit = { key: string; idx: number | null; sentences: string[]; source: string };
   const units: Unit[] = [];
+  // The whole text, so a word in a CAPITALS headline can take its spelling from the story.
+  const context = Object.values(fields).flatMap((v) => (typeof v === 'string' ? [v] : (v as (string | Para)[]).map((i) => (typeof i === 'string' ? i : i.kind === 'embed' ? '' : (i.text ?? ''))))).join('\n');
+  const prep = (t: string) => splitSentences(unshout(t, context));
   for (const [key, v] of Object.entries(fields)) {
-    if (typeof v === 'string') units.push({ key, idx: null, sentences: splitSentences(v), source: v });
+    if (typeof v === 'string') units.push({ key, idx: null, sentences: prep(v), source: v });
     else (v as (string | Para)[]).forEach((item, idx) => {
       const t = typeof item === 'string' ? item : item.kind === 'embed' ? '' : (item.text ?? '');
-      if (t.trim()) units.push({ key, idx, sentences: splitSentences(t), source: t });
+      if (t.trim()) units.push({ key, idx, sentences: prep(t), source: t });
     });
   }
   const all = units.flatMap((u) => u.sentences);
@@ -188,7 +191,7 @@ export async function translateFields(cfg: EngineConfig, fields: TFields, src: S
   const spaceQuotes = (t: string) =>
     tgt.script === 'Latn' ? t : t.replace(/(\S)(['"‘“])(\S[^'"‘’“”]*?)(['"’”])(?=\S)/gu, (_m, a: string, o: string, mid: string, c: string) => `${a} ${o}${mid}${c} `).replace(/(\S)(['"‘“])(?=\S[^'"‘’“”]*?['"’”])/gu, '$1 $2');
   for (const u of units) {
-    const t = spaceQuotes(out.slice(k, k + u.sentences.length).join(' '));
+    const t = applyGlossaryFixes(u.source, spaceQuotes(out.slice(k, k + u.sentences.length).join(' ')), tgt.code, gl);
     k += u.sentences.length;
     if (u.idx === null) result[u.key] = t;
     else {
@@ -199,6 +202,15 @@ export async function translateFields(cfg: EngineConfig, fields: TFields, src: S
   }
   return { fields: result, warnings: [...new Set(warnings)].slice(0, 50), model };
 }
+
+/**
+ * Version of the automatic-Hindi translator. Stored with each machine copy's source hash; older
+ * untouched copies are re-translated in the background (newest first, one at a time).
+ * t2 (2026-12-30): CAPITALS headlines put into normal case first; glossary wrong forms fixed.
+ * t3 (2026-12-31): units joined to numbers ("98.51-CRORE") also put into normal case.
+ */
+export const AUTO_HINDI_VERSION = 't3';
+const stamped = (hash: string) => `${hash}:${AUTO_HINDI_VERSION}`;
 
 /** Runs one queued translation. Never touches the published version. */
 export async function processTranslation(prisma: PrismaClient, id: string): Promise<'done' | 'failed' | 'retry'> {
@@ -414,7 +426,7 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
   for (const c of changed) {
     const src = await translationSource(prisma, 'ARTICLE', c.eid);
     const h = await prisma.article.findUnique({ where: { id: c.id }, select: { autoSourceHash: true } });
-    if (src && h && src.hash !== h.autoSourceHash) {
+    if (src && h && stamped(src.hash) !== h.autoSourceHash && src.hash !== h.autoSourceHash) {
       target = { enId: c.eid, hiId: c.id };
       break;
     }
@@ -430,11 +442,21 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
       take: 20,
     });
     const next = fresh.find((a) => (autoHindiFailures.get(a.id) ?? 0) < Date.now());
-    if (!next) {
-      autoHindiIdleUntil = Date.now() + 15_000;
-      return false;
-    }
-    target = { enId: next.id, hiId: null };
+    if (next) target = { enId: next.id, hiId: null };
+  }
+  // 3. Untouched machine copies made by an older translator version: translate again, newest first.
+  if (!target) {
+    const old = await prisma.$queryRaw<{ id: string; eid: string }[]>`
+      SELECT h.id, e.id AS eid FROM articles h JOIN articles e ON e.id = h.auto_translated_from_id
+      WHERE h.auto_written_version = h.version AND h.status = 'PUBLISHED' AND e.status = 'PUBLISHED'
+        AND (h.auto_source_hash IS NULL OR h.auto_source_hash NOT LIKE ${'%:' + AUTO_HINDI_VERSION})
+      ORDER BY e.published_at DESC NULLS LAST LIMIT 20`;
+    const o = old.find((x) => (autoHindiFailures.get(x.eid) ?? 0) < Date.now());
+    if (o) target = { enId: o.eid, hiId: o.id };
+  }
+  if (!target) {
+    autoHindiIdleUntil = Date.now() + 15_000;
+    return false;
   }
   const en = await prisma.article.findUnique({ where: { id: target.enId }, include: { editions: { include: { edition: true } }, featuredMedia: true } });
   if (!en) return false;
@@ -478,7 +500,7 @@ export async function autoHindiTick(prisma: PrismaClient): Promise<boolean> {
       isSponsored: en.isSponsored,
       sponsorLabel: en.sponsorLabel,
       incidentDate: en.incidentDate,
-      autoSourceHash: src.hash,
+      autoSourceHash: stamped(src.hash),
     };
     // More photos: the same photos, captions translated.
     const enPhotos = await prisma.articlePhoto.findMany({ where: { articleId: en.id }, orderBy: { sortOrder: 'asc' } });
@@ -574,7 +596,7 @@ export async function hindiVersionFor(prisma: PrismaClient, enId: string): Promi
       isSponsored: en.isSponsored,
       sponsorLabel: en.sponsorLabel,
       incidentDate: en.incidentDate,
-      autoSourceHash: src.hash,
+      autoSourceHash: stamped(src.hash),
       language: 'hi',
       slug: await uniqueHindiSlug(prisma, headline),
       status: 'APPROVED',

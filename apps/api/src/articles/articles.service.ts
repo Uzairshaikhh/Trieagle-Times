@@ -26,7 +26,8 @@ import { MediaService } from '../media/media.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { paginate } from '../common/dto/pagination.dto.js';
 import { publishBlockers } from './publish-checks.js';
-import type { ArticleQueryDto, CorrectionDto, CreateArticleDto, TransitionDto, UpdateArticleDto } from './dto/article.dto.js';
+import { buildIndex } from './similar.js';
+import type { ArticleQueryDto, SimilarQueryDto, CorrectionDto, CreateArticleDto, TransitionDto, UpdateArticleDto } from './dto/article.dto.js';
 
 const DETAIL_INCLUDE = {
   category: { include: { translations: true } },
@@ -88,6 +89,44 @@ export class ArticlesService {
     private readonly settings: SettingsService,
     private readonly media: MediaService,
   ) {}
+
+  // ── Possible repeats ────────────────────────────────────────
+  private similarCache = new Map<string, { at: number; ix: ReturnType<typeof buildIndex>; rows: { id: string; headline: string; status: string; authorId: string; publishedAt: Date | null; slug: string; category: { slug: string } }[] }>();
+
+  /**
+   * Stories that may already cover the same incident (see similar.ts). Scores: 0.45 and above
+   * "likely the same story", 0.30–0.45 "similar — check". Calibrated on the live archive
+   * (30 Dec 2026): known repeats scored 0.41–0.72, different stories on one theme under 0.40.
+   * Reporters (read_own) are only shown published stories and their own drafts.
+   */
+  async similar(dto: SimilarQueryDto, user: AuthenticatedUser) {
+    const language = dto.language ?? 'en';
+    let c = this.similarCache.get(language);
+    if (!c || Date.now() - c.at > 60_000) {
+      const rows = await this.prisma.article.findMany({
+        where: { language, status: { notIn: ['REJECTED'] } },
+        orderBy: { updatedAt: 'desc' },
+        take: 4000,
+        select: { id: true, headline: true, subheadline: true, summary: true, bodyText: true, status: true, authorId: true, publishedAt: true, slug: true, category: { select: { slug: true } } },
+      });
+      const ix = buildIndex(rows.map((r) => ({ id: r.id, headline: r.headline, text: [r.subheadline, r.summary, (r.bodyText ?? '').slice(0, 1500)].filter(Boolean).join('\n') })));
+      c = { at: Date.now(), ix, rows: rows.map(({ id, headline, status, authorId, publishedAt, slug, category }) => ({ id, headline, status, authorId, publishedAt, slug, category })) };
+      this.similarCache.set(language, c);
+    }
+    const all = user.permissions.has('articles.read');
+    const byId = new Map(c.rows.map((r) => [r.id, r]));
+    const visible = new Set(c.rows.filter((r) => all || r.status === 'PUBLISHED' || r.authorId === user.id).map((r) => r.id));
+    return dto.items.map((it) =>
+      c!.ix
+        .match(it.headline, (it.text ?? '').slice(0, 3000), { exclude: it.excludeId ? [it.excludeId] : [], limit: 12, min: 0.3 })
+        .filter((m) => visible.has(m.id))
+        .slice(0, 3)
+        .map((m) => {
+          const r = byId.get(m.id)!;
+          return { id: r.id, headline: r.headline, status: r.status, publishedAt: r.publishedAt, url: r.status === 'PUBLISHED' ? `/${language}/${r.category.slug}/${r.slug}` : null, score: m.score, level: m.score >= 0.45 ? 'likely' : 'similar', shared: m.shared };
+        }),
+    );
+  }
 
   // ── Helpers ─────────────────────────────────────────────────
   private async uniqueSlug(language: 'en' | 'hi', base: string, excludeId?: string) {

@@ -87,3 +87,15 @@ export class ArticleQueryDto extends PageQueryDto {
   @ApiPropertyOptional() @IsOptional() @Matches(/^\d{4}-\d{2}-\d{2}$/) to?: string;
   @ApiPropertyOptional({ enum: ['published', 'created', 'updated'] }) @IsOptional() @IsIn(['published', 'created', 'updated']) dateField?: 'published' | 'created' | 'updated';
 }
+
+export class SimilarItemDto {
+  @ApiProperty() @IsString() @MaxLength(300) headline!: string;
+  /** Sub-heading, summary and (the start of) the story text, as far as written. */
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20000) text?: string;
+  /** The story itself, when checking one that already exists. */
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') excludeId?: string;
+}
+export class SimilarQueryDto {
+  @ApiPropertyOptional({ enum: ['en', 'hi'] }) @IsOptional() @IsIn(['en', 'hi']) language?: 'en' | 'hi';
+  @ApiProperty({ type: [SimilarItemDto] }) @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => SimilarItemDto) items!: SimilarItemDto[];
+}
