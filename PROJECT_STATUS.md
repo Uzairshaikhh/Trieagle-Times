@@ -2,6 +2,10 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Masthead v2 (2026-12-31): live
+- Publisher's new masthead (the old one misspelt "INVESTIGATION"). Master = their 2764 × 632 file untouched (`brand/masters/trieagle-times-masthead-banner.png`; v1 kept as `.v1.png`). Derived `brand/derived/masthead-banner-v2.jpg` = the sharp design x 529–2234 with 54 px of top decoration and 10 px of the bottom gold line trimmed (no text touched) = 1706 × 568 px, so it fills the existing 234 × 77.84 mm box at its true shape and nothing on any page moves. New file name so no cache shows the old one. TIMES box proportion checked against the previous design (within 2%: not stretched).
+- Issue No. 3 had been reopened by the publisher; republishing makes the print PDF and e-paper with v2. The translator container was paused during the urgent deploy and resumes automatically after No. 3 is published.
+
 ## More upgrades (2026-12-31): IPR desk, headlines, follow links, listen, ad results, public notices, uptime
 - **IPR desk on the homepage.** New section layout "desk" (Admin → Homepage → layout "Big desk"): about 16 stories (lead + 4 photo stories, a row of 4, a two-column headline list) and topic buttons (Trademark, Patent, Copyright & piracy, Counterfeit, GI tags → section search). English IPR section switched to it; the Hindi homepage got an IPR section (it had none) near the top.
 - **Website headlines.** Headlines typed in CAPITALS are shown on the website in the house title case (`displayHeadline`, shared): names, brands and abbreviations keep the story's spelling (TIBCON, NCLT, GST). Stored headline and print unchanged.

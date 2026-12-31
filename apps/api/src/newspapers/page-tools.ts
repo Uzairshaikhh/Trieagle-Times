@@ -26,13 +26,13 @@ export function threadHead<T extends { id: string; type: string; nextBlockId: st
 /**
  * The publisher's masthead banner (designed by the publisher, 2026-12-24): used on every front page,
  * full width at its natural shape (never stretched), with a thin strip under it for the issue's date,
- * number, pages and price. Served by the admin app (`/brand/masthead-banner.jpg`, 2764 × 632 px).
+ * number, pages and price. Served by the admin app (`/brand/masthead-banner-v2.jpg`, 1706 × 568 px; v2 of 31 Dec 2026).
  */
 // Banner art: the sharp design of the publisher's file 3.0.png (pixels 430–2330 of 2764; the blurred filler at
 // both sides is left out), 1900 × 632 px — drawn at its true shape (~161 × 53.55 mm, centred) in the box.
 // Full width (publisher's choice, option 1): 234 mm wide at its true shape → 234 × 632 / 1900 = 77.84 mm tall (≈ 206 dpi);
 // a 7 mm navy date bar under it.
-export const MASTHEAD_BANNER = { path: '/brand/masthead-banner.jpg', widthPx: 1900, heightPx: 632, boxWidthMm: 234, boxHeightMm: 77.84, stripMm: 7, gapMm: 1.5 } as const;
+export const MASTHEAD_BANNER = { path: '/brand/masthead-banner-v2.jpg', widthPx: 1706, heightPx: 568, boxWidthMm: 234, boxHeightMm: 77.84, stripMm: 7, gapMm: 1.5 } as const;
 /** Height of the banner box for a masthead `w` mm wide (53.55 mm at the house width of 234 mm). */
 export const bannerHeightMm = (w: number) => Math.round(((w * MASTHEAD_BANNER.boxHeightMm) / MASTHEAD_BANNER.boxWidthMm) * 100) / 100;
 /** The publisher's banner (2026-12-24, from 3.0.png) is in place. */
