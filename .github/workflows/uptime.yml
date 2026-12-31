@@ -1,0 +1,28 @@
+# Site-down alert: every 30 minutes GitHub checks the website and admin from outside.
+# If either does not answer (3 tries, 20 s apart), this run fails and GitHub emails the account
+# that owns this workflow (GitHub → Settings → Notifications → Actions: "Failed workflows only").
+name: Uptime check
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Website, Hindi site, admin and API answer
+        run: |
+          fail=0
+          for url in https://trieagletimes.com/en https://trieagletimes.com/hi https://admin.trieagletimes.com/login https://trieagletimes.com/api/v1/public/social; do
+            ok=0
+            for try in 1 2 3; do
+              code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$url" || true)
+              if [ "$code" = 200 ]; then ok=1; break; fi
+              sleep 20
+            done
+            if [ $ok = 1 ]; then echo "OK    $url"; else echo "DOWN  $url (last answer: $code)"; fail=1; fi
+          done
+          exit $fail

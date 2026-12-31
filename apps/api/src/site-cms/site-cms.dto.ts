@@ -27,7 +27,7 @@ export class SectionItemDto {
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') categoryId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') tagId?: string | null;
   @ApiPropertyOptional() @IsOptional() @Transform(trimNull) @IsString() @MaxLength(80) title?: string | null;
-  @ApiPropertyOptional() @IsOptional() @IsIn(['lead-list', 'grid', 'strip', 'text']) layout?: string;
+  @ApiPropertyOptional() @IsOptional() @IsIn(['lead-list', 'grid', 'strip', 'text', 'desk']) layout?: string;
   @ApiProperty() @IsBoolean() isVisible!: boolean;
 }
 export class SectionsDto {

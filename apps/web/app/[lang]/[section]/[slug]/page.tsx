@@ -7,6 +7,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { cx } from '@trieagle/ui';
 import { Shell } from '@/components/news/Shell';
 import { ArticleBody } from '@/components/news/ArticleBody';
+import { ListenButton } from '@/components/news/ListenButton';
 import { PhotoStrip } from '@/components/news/PhotoStrip';
 import { StoryFooter, type StoryFooterData } from '@/components/news/StoryFooter';
 import { FeatureStory, Picture } from '@/components/news/Story';
@@ -154,6 +155,7 @@ export default async function ArticlePage({ params }: { params: P }) {
             </figure>
           )}
           <div className="mt-7">
+            <div className="mb-4"><ListenButton lang={lang} parts={[a.headline, ...(a.summary ? [a.summary] : []), ...speakable(a.body)]} /></div>
             <ArticleBody body={a.body} lang={lang} dropCap />
           </div>
           <AdSlot ad={adFor('article-inline')} lang={lang} className="mt-8" />
@@ -218,4 +220,20 @@ export default async function ArticlePage({ params }: { params: P }) {
       </div>
     </Shell>
   );
+}
+
+/** Paragraph and heading text of the story, in order, for "Listen to this story". */
+function speakable(body: unknown): string[] {
+  const out: string[] = [];
+  const text = (n: unknown): string => {
+    const x = n as { text?: string; content?: unknown[] } | null;
+    return x ? (x.text ?? '') + (x.content ?? []).map(text).join('') : '';
+  };
+  for (const n of ((body as { content?: unknown[] } | null)?.content ?? []) as { type?: string }[]) {
+    if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'blockquote' || n.type === 'bulletList' || n.type === 'orderedList') {
+      const t = text(n).trim();
+      if (t) out.push(t);
+    }
+  }
+  return out;
 }

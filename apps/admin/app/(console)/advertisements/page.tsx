@@ -104,7 +104,7 @@ function WebsiteAds({ manage }: { manage: boolean }) {
                 </td>
                 <td className={td}>{a.slots.map(slotLabel).join(' · ')}</td>
                 <td className={td}>{a.languages.map((l) => (l === 'hi' ? 'Hindi' : 'English')).join(' + ')}<br /><span className="text-ink-2">{a.startAt ? fmtDate(a.startAt) : 'now'} – {a.endAt ? fmtDate(a.endAt) : 'no end'}</span></td>
-                <td className={td}>{a.views} · {a.clicks}</td>
+                <td className={td}>{a.views} · {a.clicks}<br /><a href={`/advertisements/${a.id}/report`} className="text-[12px] text-navy underline" data-testid="ad-report-link">Results report</a></td>
                 <td className={td}>
                   {manage && (
                     <div className="flex flex-wrap gap-1">

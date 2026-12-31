@@ -160,6 +160,7 @@ export default function HomepageCmsPage() {
                 {['CATEGORY', 'TAG', 'STATE', 'BIG_NEWS'].includes(s.type) && (
                   <select aria-label="Layout" value={s.layout} onChange={(e) => patch(i, { layout: e.target.value })} className="h-8 rounded-sm border border-border px-1">
                     <option value="lead-list">Lead + list</option>
+                    <option value="desk">Big desk (about 16 stories, topic buttons)</option>
                     <option value="grid">Photo grid</option>
                   </select>
                 )}

@@ -2,6 +2,16 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## More upgrades (2026-12-31): IPR desk, headlines, follow links, listen, ad results, public notices, uptime
+- **IPR desk on the homepage.** New section layout "desk" (Admin → Homepage → layout "Big desk"): about 16 stories (lead + 4 photo stories, a row of 4, a two-column headline list) and topic buttons (Trademark, Patent, Copyright & piracy, Counterfeit, GI tags → section search). English IPR section switched to it; the Hindi homepage got an IPR section (it had none) near the top.
+- **Website headlines.** Headlines typed in CAPITALS are shown on the website in the house title case (`displayHeadline`, shared): names, brands and abbreviations keep the story's spelling (TIBCON, NCLT, GST). Stored headline and print unchanged.
+- **Follow links.** Settings → Social media was empty (no follow buttons anywhere). YouTube (@trieagletimes, verified) and Instagram added by a system step (audit `settings.social.update`); Facebook left for the publisher to paste (Facebook blocks automated checks).
+- **Listen to this story.** Story pages read the headline, summary and text aloud with the reader's own device voice (Web Speech API; English and Hindi voices on Android, iPhone, Windows, Mac). Free, no server work; hidden where the device has no voice.
+- **Ad results report.** Advertisements → "Results report" per ad (`GET /web-ads/:id/report`): times seen, clicks, click rate, day by day, English/Hindi split; "Print / Save as PDF" for the advertiser.
+- **Public notices.** Admin → Public notices (Commercial; ad_bookings permissions): legal notices, change of name, lost documents, tenders; drafts, publish/unpublish, optional end date, delete. Website /en/notices and /hi/notices with kind filter, one page per notice, footer link. Shown exactly as typed, never translated, never in news sections. Table `public_notices` (migration `20261231200000_public_notices`).
+- **Site-down alert.** `.github/workflows/uptime.yml`: GitHub checks the website, Hindi site, admin and API every 30 minutes (3 tries); a failed run emails the GitHub account. Free (public repository).
+- **Off-server backup: NOT yet running.** Backups (database dumps every deploy and nightly 02:00, 3.2 GB of files) are only on the server. The office pull (`infrastructure/office-backup/`) is ready but its login was never created; needs the publisher at the office computer (see the steps given on 31 Dec).
+
 ## Publish fix (2026-12-31)
 - Issue No. 3 was published at 12:12 IST, but repeated Publish clicks (publishing takes about a minute) each passed the status check, rebuilt the e-paper and reset it to DRAFT, then failed with "approve_publish is not possible while the issue is published". The e-paper was restored by a system step (audit `epaper.restore`). Fixes: one workflow move per issue at a time (`IssueWorkflowService.busy`, 409 IN_PROGRESS), and `epaperAssets` keeps an already-published e-paper public. The automatic Hindi edition of No. 3 did not start (no log); the publisher can use "Make Hindi edition now" on the issue page.
 

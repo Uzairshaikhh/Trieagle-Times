@@ -125,6 +125,29 @@ export interface GlossaryEntry {
   translations: Record<string, string>;
 }
 
+const TITLE_SMALL = new Set('a an the and or but nor for so yet of to in on at by as vs via per from with into over amid'.split(' '));
+
+/**
+ * Website display of a headline typed in CAPITALS: the house title case used by the other
+ * headlines ("Delhi High Court Restrains…"). Names, brands and abbreviations keep the spelling the
+ * story uses (TIBCON, DRI, GST). Headlines in normal case and Hindi are returned unchanged; print
+ * keeps the capitals as typed.
+ */
+export function displayHeadline(headline: string, context = ''): string {
+  const clean = headline.replace(/\u00AD/g, ''); // soft hyphens pasted from other sites split words
+  const normal = unshout(clean, context);
+  if (normal === clean) return clean;
+  let first = true;
+  return normal.replace(/[\p{L}\p{N}][\p{L}\p{N}'’.&-]*|[:—–]/gu, (w) => {
+    if (/^[:—–]$/.test(w)) { first = true; return w; }
+    const startOfPart = first;
+    first = false;
+    if (!startOfPart && TITLE_SMALL.has(w)) return w;
+    // Each part of "court-ordered" / "TIBCON-tepcon"; a part with capitals is a name or abbreviation.
+    return w.split('-').map((p) => (!p || p !== p.toLowerCase() ? p : p[0]!.toUpperCase() + p.slice(1))).join('-');
+  });
+}
+
 /** Key under which a glossary entry lists the wrong renderings to replace for one language. */
 export const glossaryFixKey = (lang: string) => `${lang}~fix`;
 
@@ -156,7 +179,8 @@ export function joinInitials(text: string): string {
   });
 }
 
-const SMALL_WORDS = new Set('a an the and or but nor for so yet of to in on at by as is it its be are was were has have had not no new big top all two one up out off via per vs over into from with amid after than that this who how why what when'.split(' '));
+const SMALL_WORDS = new Set(('a an the and or but nor for so yet of to in on at by as is it its be are was were has have had not no new big top all two one up out off via per vs over into from with amid after than that this who how why what when ' +
+  'war law ban row man men son kid gas oil tax act set cut hit win end age pay job bid cop mob raw low run ran get got put say own may can due day key six ten few far bad hot sex old far air sea war fan app web bus car van fee use let bar arm leg eye box cap mix lab ads').split(' '));
 
 /**
  * Headlines typed in CAPITALS are read by the translation engine as names and spelt out in Hindi
@@ -190,7 +214,8 @@ export function unshout(text: string, context = ''): string {
     if (known) return known;
     if (w.includes('-')) return w.split('-').map(fix).join('-'); // "98.51-CRORE" → "98.51-crore"
     if (/\p{N}/u.test(w)) return w; // model numbers and codes
-    if (w.length <= 3 && !SMALL_WORDS.has(k)) return w; // abbreviations: DRI, IPR, GI, HC
+    // Short words in capitals are abbreviations (DRI, IPR, GI, GST), except ordinary short words.
+    if (w.length <= 3 && !SMALL_WORDS.has(k)) return w;
     return k;
   };
   let out = text.replace(re, (w) => fix(w));

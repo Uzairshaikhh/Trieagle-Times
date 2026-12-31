@@ -108,7 +108,7 @@ export interface EditionRef {
   type: string;
 }
 export type Section =
-  | { id: string; type: 'CATEGORY' | 'STATE' | 'TAG' | 'LATEST' | 'BIG_NEWS' | 'OPINION'; layout: string; title: string; viewAll: string; items: Card[] }
+  | { id: string; type: 'CATEGORY' | 'STATE' | 'TAG' | 'LATEST' | 'BIG_NEWS' | 'OPINION'; layout: string; title: string; viewAll: string; items: Card[]; slug?: string }
   | { id: string; type: 'REGIONAL'; layout: string; title: string; viewAll: string; items: Card[]; edition: EditionRef; editions: EditionRef[] }
   | { id: string; type: 'VIDEOS' | 'SHORT_VIDEOS'; layout: string; title: string; viewAll: string; items: VideoCard[] }
   | { id: string; type: 'PHOTOS'; layout: string; title: string; viewAll: string; items: GalleryCard[] };

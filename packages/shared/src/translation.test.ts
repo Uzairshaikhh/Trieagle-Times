@@ -66,7 +66,7 @@ describe('subtitles', () => {
   it('rejects a file with no cues', () => expect(() => parseSubtitles('just text')).toThrow());
 });
 
-import { applyGlossaryFixes, joinInitials, unshout } from './translation.js';
+import { applyGlossaryFixes, displayHeadline, joinInitials, unshout } from './translation.js';
 
 describe('unshout (capitals before translation)', () => {
   const body = 'A joint drug department and police raid at Shahid Medical Agency in Gonda seized codeine cough syrup. Police recovered 610 ANREX bottles. The DRI and the Delhi High Court were told.';
@@ -112,5 +112,16 @@ describe('Hindi house style after translation', () => {
   it('replaces whole words only', () => {
     const gl = [{ term: 'raid', doNotTranslate: false, translations: { hi: 'छापेमारी', 'hi~fix': 'रेड' } }];
     expect(applyGlossaryFixes('Police raid on credit firm', 'क्रेडिट फर्म पर पुलिस रेड', 'hi', gl)).toBe('क्रेडिट फर्म पर पुलिस छापेमारी');
+  });
+});
+
+describe('website headline display', () => {
+  it('shows a CAPITALS headline in title case, keeping names and abbreviations', () => {
+    expect(displayHeadline('TIBCON-TEPCON BRAND WAR HEATS UP: COURT-ORDERED RAID UNCOVERS LOOKALIKE CAPACITORS IN DELHI', 'A raid on TIBCON lookalikes in Delhi. Tepcon capacitors were seized.')).toBe('TIBCON-Tepcon Brand War Heats Up: Court-Ordered Raid Uncovers Lookalike Capacitors in Delhi');
+    expect(displayHeadline('ZOMATO PARENT ETERNAL FACES ₹98.51-CRORE GST DEMAND', 'Zomato parent Eternal got a GST demand.')).toBe('Zomato Parent Eternal Faces ₹98.51-Crore GST Demand');
+  });
+  it('leaves normal headlines and Hindi alone', () => {
+    expect(displayHeadline('Delhi High Court restrains fraudsters', '')).toBe('Delhi High Court restrains fraudsters');
+    expect(displayHeadline('दिल्ली उच्च न्यायालय का आदेश', '')).toBe('दिल्ली उच्च न्यायालय का आदेश');
   });
 });

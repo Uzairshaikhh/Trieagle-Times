@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDate, IsIn, IsOptional, IsString, IsUrl, IsUUID, Length, MaxLength } from 'class-validator';
@@ -66,6 +66,40 @@ export class WebAdsController {
       views: n(r.id, 'AD_VIEW'),
       clicks: n(r.id, 'AD_CLICK'),
     }));
+  }
+
+  /**
+   * Results report for one website ad: day-by-day views (shown on screen) and clicks between two
+   * dates, for the advertiser. Counts only — nothing about readers is stored.
+   */
+  @Get(':id/report') @RequirePermissions('ad_bookings.read')
+  async report(@Param('id', ParseUUIDPipe) id: string, @Query('from') fromQ?: string, @Query('to') toQ?: string) {
+    const ad = await this.prisma.webAd.findUnique({ where: { id }, include: { media: true } });
+    if (!ad) throw new NotFoundException();
+    const day = (s: string | undefined, fallback: Date) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00.000Z`) : fallback);
+    const to = day(toQ, new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z'));
+    const from = day(fromQ, ad.startAt ? new Date(ad.startAt.toISOString().slice(0, 10) + 'T00:00:00.000Z') : new Date(to.getTime() - 29 * 86_400_000));
+    const rows = await this.prisma.websiteAnalyticsDaily.findMany({ where: { dimension: { in: ['AD_VIEW', 'AD_CLICK'] }, dimensionKey: id, date: { gte: from, lte: to } }, orderBy: { date: 'asc' } });
+    const days = new Map<string, { date: string; views: number; clicks: number; en: number; hi: number }>();
+    for (const r of rows) {
+      const k = r.date.toISOString().slice(0, 10);
+      const d = days.get(k) ?? { date: k, views: 0, clicks: 0, en: 0, hi: 0 };
+      if (r.languageScope === 'all') {
+        if (r.dimension === 'AD_VIEW') d.views += r.pageViews;
+        else d.clicks += r.pageViews;
+      } else if (r.dimension === 'AD_VIEW' && (r.languageScope === 'en' || r.languageScope === 'hi')) d[r.languageScope] += r.pageViews;
+      days.set(k, d);
+    }
+    const list = [...days.values()];
+    const views = list.reduce((a, d) => a + d.views, 0);
+    const clicks = list.reduce((a, d) => a + d.clicks, 0);
+    return {
+      ad: { id: ad.id, title: ad.title, clickUrl: ad.clickUrl, slots: ad.slots.map((k) => WEB_AD_SLOTS.find((s) => s.key === k)?.label ?? k), languages: ad.languages, startAt: ad.startAt, endAt: ad.endAt, image: this.storage.signFilePath(ad.mediaId, 'thumb') },
+      from: from.toISOString().slice(0, 10),
+      to: to.toISOString().slice(0, 10),
+      totals: { views, clicks, ctr: views ? Math.round((clicks / views) * 10000) / 100 : 0, english: list.reduce((a, d) => a + d.en, 0), hindi: list.reduce((a, d) => a + d.hi, 0) },
+      days: list,
+    };
   }
 
   private async checkMedia(mediaId: string) {

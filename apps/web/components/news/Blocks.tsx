@@ -210,6 +210,62 @@ function Grid({ items, lang }: { items: Card[]; lang: LanguageCode }) {
   );
 }
 
+/** Topic buttons for the IPR desk: site search within the section. */
+const DESK_TOPICS: Record<string, { en: string; hi: string; q: { en: string; hi: string } }[]> = {
+  ipr: [
+    { en: 'Trademark', hi: 'ट्रेडमार्क', q: { en: 'trademark', hi: 'ट्रेडमार्क' } },
+    { en: 'Patent', hi: 'पेटेंट', q: { en: 'patent', hi: 'पेटेंट' } },
+    { en: 'Copyright & piracy', hi: 'कॉपीराइट और पायरेसी', q: { en: 'copyright', hi: 'कॉपीराइट' } },
+    { en: 'Counterfeit', hi: 'नकली सामान', q: { en: 'counterfeit', hi: 'नकली' } },
+    { en: 'GI tags', hi: 'जीआई टैग', q: { en: 'geographical indication', hi: 'भौगोलिक संकेत' } },
+  ],
+};
+
+/**
+ * The big section ("desk" layout, used for IPR): lead + four photo stories, a row of four more,
+ * then a two-column headline list — about 16 stories — with topic buttons under the title.
+ */
+function Desk({ items, lang, slug }: { items: Card[]; lang: LanguageCode; slug?: string }) {
+  const topics = slug ? DESK_TOPICS[slug] : undefined;
+  const [lead, ...rest] = items;
+  if (!lead) return null;
+  const side = rest.slice(0, 4);
+  const row = rest.slice(4, 8).filter((c) => c.image);
+  const list = [...rest.slice(4, 8).filter((c) => !c.image), ...rest.slice(8)];
+  return (
+    <div className="space-y-6" data-testid="section-desk">
+      {topics && (
+        <nav aria-label={lang === 'hi' ? 'विषय' : 'Topics'} className="-mt-2 flex flex-wrap gap-2">
+          {topics.map((tp) => (
+            <Link key={tp.en} href={`/${lang}/search?${new URLSearchParams({ q: tp.q[lang === 'hi' ? 'hi' : 'en'], section: slug! }).toString()}`} className="rounded-full border border-border bg-paper px-3 py-1 text-[13px] font-semibold text-ink hover:border-brand-red hover:text-brand-red-fg">
+              {lang === 'hi' ? tp.hi : tp.en}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <FeatureStory card={lead} lang={lang} ratio="16/10" showSummary />
+        <div className="space-y-4 divide-y divide-border [&>*+*]:pt-4">{side.map((c) => <ThumbStory key={c.id} card={c} lang={lang} />)}</div>
+      </div>
+      {row.length > 0 && (
+        <div className="grid gap-6 border-t border-border pt-5 sm:grid-cols-2 lg:grid-cols-4">
+          {row.map((c) => <FeatureStory key={c.id} card={c} lang={lang} ratio="16/10" />)}
+        </div>
+      )}
+      {list.length > 0 && (
+        <ul className="grid gap-x-8 gap-y-3 border-t border-border pt-4 md:grid-cols-2">
+          {list.map((c) => (
+            <li key={c.id} className="flex gap-2">
+              <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 bg-brand-red" />
+              <TextStory card={c} lang={lang} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function SectionBlock({ s, lang, currentEdition, tone = 'light' }: { s: Section; lang: LanguageCode; currentEdition?: string; tone?: 'light' | 'dark' }) {
   const d = t(lang).ui;
   switch (s.type) {
@@ -327,7 +383,7 @@ export function SectionBlock({ s, lang, currentEdition, tone = 'light' }: { s: S
           <div id={`s-${s.id}`}>
             <SectionHeader title={s.title} href={s.viewAll} lang={lang} tone={tone} />
           </div>
-          {s.layout === 'grid' || s.type === 'BIG_NEWS' ? <Grid items={s.items} lang={lang} /> : <LeadList items={s.items} lang={lang} />}
+          {s.layout === 'desk' ? <Desk items={s.items} lang={lang} slug={'slug' in s ? s.slug : undefined} /> : s.layout === 'grid' || s.type === 'BIG_NEWS' ? <Grid items={s.items} lang={lang} /> : <LeadList items={s.items} lang={lang} />}
         </section>
       );
   }

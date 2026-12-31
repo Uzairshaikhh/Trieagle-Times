@@ -1,4 +1,4 @@
-import { FOOTER_PAGE_ORDER, fillContact, fillContactText, type SiteContact } from '@trieagle/shared';
+import { FOOTER_PAGE_ORDER, fillContact, fillContactText, type SiteContact, displayHeadline } from '@trieagle/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { vimeoEmbedUrl, youTubeEmbedUrl, youTubeThumbnail } from '@trieagle/shared';
 import { Prisma, type Language, type Media } from '@trieagle/database';
@@ -117,7 +117,7 @@ export class PublicContentService {
       slug: a.slug,
       path: `/${a.language}/${a.category.slug}/${encodeURIComponent(a.slug)}`,
       language: a.language,
-      headline: a.headline,
+      headline: displayHeadline(a.headline, a.summary ?? ''),
       summary: a.summary,
       section: { slug: a.category.slug, name },
       byline: a.reporter ? ((a.language === 'hi' ? a.reporter.displayNameHi : null) ?? a.reporter.displayNameEn) : null,
@@ -297,9 +297,10 @@ export class PublicContentService {
         case 'STATE': {
           const c = s.categoryId ? cats.get(s.categoryId) : [...cats.values()].find((x) => x.slug === 'state');
           if (!c?.isActive) break;
-          const items = await this.cards({ ...base, ...this.inSection(c.id, c.slug) }, 7);
+          // "desk": a big section (the IPR desk) — about 16 stories and topic buttons.
+          const items = await this.cards({ ...base, ...this.inSection(c.id, c.slug) }, s.layout === 'desk' ? 16 : 7);
           if (!items.length) break;
-          sections.push({ id: s.id, type: s.type, layout: s.layout, title: s.title ?? c.translations.find((x) => x.language === language)?.name ?? c.slug, viewAll: `/${language}/${c.slug}`, items });
+          sections.push({ id: s.id, type: s.type, layout: s.layout, title: s.title ?? c.translations.find((x) => x.language === language)?.name ?? c.slug, viewAll: `/${language}/${c.slug}`, slug: c.slug, items });
           break;
         }
         case 'TAG': {
@@ -603,7 +604,8 @@ export class PublicContentService {
       language,
       slug: a.slug,
       path: `/${language}/${a.category.slug}/${encodeURIComponent(a.slug)}`,
-      headline: a.headline,
+      // CAPITALS headlines shown in the house title case on the website (print keeps the capitals).
+      headline: displayHeadline(a.headline, `${a.summary ?? ''}\n${(a.bodyText ?? '').slice(0, 3000)}`),
       subheadline: a.subheadline,
       summary: a.summary,
       seoTitle: a.seoTitle,
