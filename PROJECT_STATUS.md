@@ -2,6 +2,10 @@
 
 _Last updated: 2026-12-16 · all phases built · LIVE at https://trieagletimes.com and https://admin.trieagletimes.com · whole-page translation into 21 Indian languages, automatic Hindi, direct Super Admin publishing, dates, new Shorts layout_
 
+## Photo correction fix (2027-01-02)
+- A light blue photo (Welspun story) came out pure white. Cause: `analyse()` in `apps/worker/src/image-pipeline.ts` read `sharp(...).greyscale().stats()`, but sharp's stats() describes the input before the pipeline — it measured the red channel only (brightness 24 instead of 160), so the photo was "underexposed", lifted ×2.4 and washed out. Sharpness (convolve → stats) had the same flaw. Fixed by writing the grey/edge images out before measuring (sRGB, alpha flattened on white). New safety net: if a correction moves average brightness by more than 60 or adds 25 % pure white/black, it is discarded and the photo used as uploaded (warning in the report). Colour balance now only for mild tints (14–40); strong deliberate colour (logos, brand blue) is left alone.
+- Immediate fix: the two washed-out photos (76453fbd Welspun, 74c62cfb IPRS story) were switched to their originals, then all 113 photos the faulty measurement had corrected were re-processed (audit `media.reprocess`).
+
 ## Masthead v2 (2026-12-31): live
 - Publisher's new masthead (the old one misspelt "INVESTIGATION"). Master = their 2764 × 632 file untouched (`brand/masters/trieagle-times-masthead-banner.png`; v1 kept as `.v1.png`). Derived `brand/derived/masthead-banner-v2.jpg` = the sharp design x 529–2234 with 54 px of top decoration and 10 px of the bottom gold line trimmed (no text touched) = 1706 × 568 px, so it fills the existing 234 × 77.84 mm box at its true shape and nothing on any page moves. New file name so no cache shows the old one. TIMES box proportion checked against the previous design (within 2%: not stretched).
 - Issue No. 3 had been reopened by the publisher; republishing makes the print PDF and e-paper with v2. The translator container was paused during the urgent deploy and resumes automatically after No. 3 is published.

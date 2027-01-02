@@ -46,22 +46,27 @@ interface Analysis {
   verdicts: string[];
 }
 
-async function analyse(buf: Buffer): Promise<Analysis> {
+export async function analyse(buf: Buffer): Promise<Analysis> {
   const img = sharp(buf, { limitInputPixels: MAX_PIXELS }).rotate();
   const meta = await sharp(buf, { limitInputPixels: MAX_PIXELS }).metadata();
   const rotated = (meta.orientation ?? 1) >= 5;
   const width = (rotated ? meta.height : meta.width) ?? 0;
   const height = (rotated ? meta.width : meta.height) ?? 0;
   // Work on a 512 px copy: fast and stable across image sizes.
-  const small = await img.clone().resize({ width: 512, height: 512, fit: 'inside', withoutEnlargement: true }).removeAlpha().toBuffer();
-  const grey = sharp(small).greyscale();
+  // sRGB, transparency flattened on white (screenshots are often Display-P3 PNGs with an alpha channel).
+  const small = await img.clone().resize({ width: 512, height: 512, fit: 'inside', withoutEnlargement: true }).toColourspace('srgb').flatten({ background: '#ffffff' }).removeAlpha().png().toBuffer();
+  // stats() describes the image as it was read, BEFORE any operation in the same pipeline: the grey
+  // copy must be written out first. (It used to measure the red channel only — a light blue photo
+  // read as "very dark", was brightened ×2.4 and came out white. Fixed 2 Jan 2027.)
+  const greyBuf = await sharp(small).greyscale().png().toBuffer();
+  const grey = sharp(greyBuf);
   const g = (await grey.clone().stats()).channels[0]!;
   const rgb = (await sharp(small).stats()).channels;
   const meanAll = (rgb[0]!.mean + rgb[1]!.mean + rgb[2]!.mean) / 3;
   const castRaw = { r: rgb[0]!.mean - meanAll, g: rgb[1]!.mean - meanAll, b: rgb[2]!.mean - meanAll };
   const castMag = Math.max(Math.abs(castRaw.r), Math.abs(castRaw.g), Math.abs(castRaw.b));
   // Sharpness: standard deviation of a Laplacian (edge) response.
-  const edges = await grey.clone().convolve({ width: 3, height: 3, kernel: [0, 1, 0, 1, -4, 1, 0, 1, 0], offset: 128 }).stats();
+  const edges = await sharp(await grey.clone().convolve({ width: 3, height: 3, kernel: [0, 1, 0, 1, -4, 1, 0, 1, 0], offset: 128 }).png().toBuffer()).stats();
   const sharpness = edges.channels[0]!.stdev;
   // Noise: how much a 3×3 median removes (fine grain), measured on the grey copy.
   const med = await grey.clone().median(3).raw().toBuffer();
@@ -101,7 +106,9 @@ async function analyse(buf: Buffer): Promise<Analysis> {
   if (g.mean < 90) verdicts.push('underexposed');
   else if (g.mean > 190) verdicts.push('overexposed');
   if (g.stdev < 30) verdicts.push('low contrast');
-  if (castMag > 14) verdicts.push('colour cast');
+  // A mild tint is a camera/lighting error; a very strong one is intentional (logos, brand colours,
+  // sunsets, stage lights) and is left alone.
+  if (castMag > 14 && castMag <= 40) verdicts.push('colour cast');
   if (sharpness < 9) verdicts.push('soft / blurry');
   if (noise > 6) verdicts.push('noisy');
   if (meta.format === 'jpeg' && blockiness > 1.35 && bitsPerPixel < 1.2) verdicts.push('heavily compressed');
@@ -113,7 +120,7 @@ async function analyse(buf: Buffer): Promise<Analysis> {
     megapixels: Math.round((width * height) / 100_000) / 10,
     brightness: Math.round(g.mean),
     contrast: Math.round(g.stdev),
-    colourCast: castMag > 14 ? { r: Math.round(castRaw.r), g: Math.round(castRaw.g), b: Math.round(castRaw.b) } : null,
+    colourCast: castMag > 14 && castMag <= 40 ? { r: Math.round(castRaw.r), g: Math.round(castRaw.g), b: Math.round(castRaw.b) } : null,
     sharpness: Math.round(sharpness * 10) / 10,
     noise: Math.round(noise * 10) / 10,
     bitsPerPixel: Math.round(bitsPerPixel * 100) / 100,
@@ -124,7 +131,7 @@ async function analyse(buf: Buffer): Promise<Analysis> {
 }
 
 /** Applies only the corrections the analysis calls for; a good photo passes through untouched. */
-function correct(input: sharp.Sharp, a: Analysis) {
+export function correct(input: sharp.Sharp, a: Analysis) {
   const edits: string[] = [];
   let p = input.rotate();
   if (a.verdicts.includes('heavily compressed')) {
@@ -186,10 +193,28 @@ export async function processImage(prisma: PrismaClient, storage: Storage, media
   const a = await analyse(original);
 
   await stage('EDITING');
-  const { pipeline, edits } = correct(sharp(original, { limitInputPixels: MAX_PIXELS, animated: false }), a);
+  const fixed = correct(sharp(original, { limitInputPixels: MAX_PIXELS, animated: false }), a);
+  let edits = fixed.edits;
   // The corrected master (PNG in memory keeps quality before the final encode).
-  const corrected = await pipeline.png().toBuffer();
+  let corrected = await fixed.pipeline.png().toBuffer();
   const plain = await sharp(original, { limitInputPixels: MAX_PIXELS, animated: false }).rotate().toColourspace('srgb').png().toBuffer();
+  // Safety net: a correction must never wash a photo out (or black it in). If the corrected photo is
+  // much brighter or darker than the original, or mostly pure white / black, keep the photo as uploaded.
+  const skipped: string[] = [];
+  if (edits.length) {
+    const look = async (b: Buffer) => {
+      const px = await sharp(b).resize({ width: 256, height: 256, fit: 'inside' }).flatten({ background: '#ffffff' }).greyscale().raw().toBuffer();
+      let sum = 0, white = 0, black = 0;
+      for (const v of px) { sum += v; if (v >= 250) white++; if (v <= 5) black++; }
+      return { mean: sum / px.length, white: white / px.length, black: black / px.length };
+    };
+    const [c, o] = await Promise.all([look(corrected), look(plain)]);
+    if (Math.abs(c.mean - o.mean) > 60 || c.white - o.white > 0.25 || c.black - o.black > 0.25) {
+      skipped.push(`Automatic corrections (${edits.join(', ')}) were not applied: they would have made the photo ${c.mean > o.mean ? 'washed out' : 'too dark'}. The photo is used as uploaded.`);
+      corrected = plain;
+      edits = [];
+    }
+  }
 
   await stage('RESIZING');
   const month = new Date().toISOString().slice(0, 7).replace('-', '/');
@@ -252,6 +277,7 @@ export async function processImage(prisma: PrismaClient, storage: Storage, media
   if (a.verdicts.includes('soft / blurry')) warnings.push('The photo is soft; sharpening helps only a little.');
 
   if (upscaled) warnings.push('Some versions were enlarged by interpolation — this adds no real detail.');
+  warnings.push(...skipped);
   const old = (m.renditions ?? {}) as Record<string, R | Record<string, R>>;
   const active = m.activeVersion === 'original' ? orig : auto;
   const renditions = { ...(old['print'] ? { print: old['print'] } : {}), web: active['web'], thumb: active['thumb'], auto, original: orig } as unknown as Prisma.InputJsonValue;
